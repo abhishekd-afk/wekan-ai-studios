@@ -74,7 +74,7 @@ export const proposalStatus: Record<ProposalStatus, { label: string; tone: 'gray
   presented: { label: 'Presented', tone: 'blue' },
   revising: { label: 'Changes requested', tone: 'amber' },
   approved: { label: 'Approved', tone: 'violet' },
-  agreement: { label: 'Agreement sent', tone: 'violet' },
+  agreement: { label: 'Awaiting signature', tone: 'violet' },
   won: { label: 'Won', tone: 'green' },
   declined: { label: 'Declined', tone: 'red' },
 };

@@ -33,6 +33,7 @@ export function ProposalDetail({ id, tab }: { id: string; tab: string }) {
   const needsReview = reviewRequired(p) && !reviewCurrent(p);
   const base = `proposals/${id}`;
   const st = proposalStatus[p.status];
+  const selfReview = s.orgs.find(o => o.id === p.orgId)?.hasDevelopers ?? false;
   // After an objection, the guidance is the main action until the proposal has actually been revised.
   const revised = !p.objection || p.revisions.some(r => r.date > p.objection!.date);
 
@@ -45,14 +46,15 @@ export function ProposalDetail({ id, tab }: { id: string; tab: string }) {
   const agreement = () => {
     const r = prepareAgreement(id);
     if (!r.ok) return;
-    if (r.value === 'review') { toast('A technical review is needed first — the agreement will be prepared as soon as it’s recorded', 'info'); go(`${base}/technical`); setModal('review'); }
+    if (r.value === 'review') { toast('A technical review is needed first — the agreement will be prepared as soon as it’s recorded', 'info'); go(`${base}/technical`); setModal(selfReview ? 'review' : 'consult'); }
     else { toast('Agreement prepared'); go(`${base}/agreement`); }
   };
   const primary = {
     draft: <Button variant="primary" icon={<PresentIcon size={15} />} onClick={present}>Present to client</Button>,
     presented: <Button variant="primary" onClick={() => setModal('response')}>Record client response</Button>,
     revising: <Button variant={revised ? 'primary' : 'secondary'} icon={<PresentIcon size={15} />} onClick={present}>Present revised proposal</Button>,
-    approved: p.pendingAction === 'agreement' && needsReview ? <Button variant="primary" onClick={() => { go(`${base}/technical`); setModal('review'); }}>Record technical review</Button> : <Button variant="primary" onClick={agreement}>Prepare agreement</Button>,
+    approved: p.pendingAction === 'agreement' && needsReview ? (s.requests.some(r => r.proposalId === id && r.kind === 'consultation' && r.status === 'requested') ? <Button variant="secondary" onClick={() => go(`${base}/technical`)}>Waiting for developer review</Button>
+      : <Button variant="primary" onClick={() => { go(`${base}/technical`); setModal(selfReview ? 'review' : 'consult'); }}>{selfReview ? 'Record technical review' : 'Ask a developer to review'}</Button>) : <Button variant="primary" onClick={agreement}>Prepare agreement</Button>,
     agreement: <Button variant="primary" onClick={() => setModal('accept')}>Record acceptance</Button>,
     won: project ? <Button variant="primary" onClick={() => go(`projects/${project.id}`)}>Open project <ArrowRight size={15} /></Button> : null,
     declined: <Button onClick={() => { reopenProposal(id); toast('Proposal reopened'); }} icon={<Undo2 size={15} />}>Reopen</Button>,
@@ -68,10 +70,10 @@ export function ProposalDetail({ id, tab }: { id: string; tab: string }) {
         ...(p.status !== 'declined' && p.status !== 'won' ? ['sep' as const, { label: 'Mark as declined', danger: true, icon: <X size={15} />, onSelect: () => setModal('response') }] : []),
       ]} /></>} />
 
-    <StatusBanner p={p} needsReview={needsReview} onReview={() => { go(`${base}/technical`); setModal('review'); }} onPhase={() => setModal('phase')} onConsult={() => { go(`${base}/technical`); setModal('consult'); }} />
+    <StatusBanner p={p} needsReview={needsReview} selfReview={selfReview} onReview={() => { go(`${base}/technical`); setModal('review'); }} onPhase={() => setModal('phase')} onConsult={() => { go(`${base}/technical`); setModal('consult'); }} />
 
     <Tabs base={base} active={tab} tabs={[{ id: '', label: 'Overview' }, { id: 'pricing', label: 'Pricing', dot: e.profit < 0 || pricingErrors(p.pricing).length > 0 }, { id: 'technical', label: 'Technical', dot: needsReview && ['approved', 'agreement'].includes(p.status) || Boolean(p.review && !reviewCurrent(p)) }, { id: 'agreement', label: 'Agreement', count: p.agreements.length || undefined }]} />
-    {tab === 'pricing' ? <PricingTab p={p} onPhase={() => setModal('phase')} />
+    {tab === 'pricing' ? <PricingTab p={p} onPhase={() => setModal('phase')} onImplement={() => setModal('implement')} />
       : tab === 'technical' ? <TechnicalTab p={p} onReview={() => setModal('review')} onConsult={() => setModal('consult')} onImplement={() => setModal('implement')} />
       : tab === 'agreement' ? <AgreementTab p={p} onAccept={() => setModal('accept')} onPrepare={agreement} />
       : <OverviewTab p={p} />}
@@ -90,13 +92,13 @@ export function ProposalDetail({ id, tab }: { id: string; tab: string }) {
 
 const contextFor = (p: Proposal, client: string) => [`Client: ${client}`, `Solution: ${p.title}`, `Template: ${templateById(p.templateId)?.name ?? 'Custom'}`, `Scope: ${activeFeatures(p).map(f => f.name).join('; ')}`, `Integrations: ${p.integrations.map(i => `${i.name} (${i.readiness})`).join('; ') || 'none'}`, p.customNotes && `Requirement: ${p.customNotes}`].filter(Boolean).join('\n');
 
-function StatusBanner({ p, needsReview, onReview, onPhase, onConsult }: { p: Proposal; needsReview: boolean; onReview: () => void; onPhase: () => void; onConsult: () => void }) {
+function StatusBanner({ p, needsReview, selfReview, onReview, onPhase, onConsult }: { p: Proposal; needsReview: boolean; selfReview: boolean; onReview: () => void; onPhase: () => void; onConsult: () => void }) {
   const s = useStore(); const project = s.projects.find(j => j.proposalId === p.id);
   const pending = s.requests.find(r => r.proposalId === p.id && r.kind === 'consultation' && r.status === 'requested');
   const box = (el: JSX.Element) => <div style={{ marginBottom: 20 }}>{el}</div>;
-  if (p.status === 'declined') return box(<Callout tone="info" title={`Declined ${day(p.declined?.date)}`}>{p.declined?.reason || 'No reason recorded.'} The client record and its history are unchanged.</Callout>);
-  if (p.pendingAction === 'agreement' && needsReview) return box(<Callout tone="warning" title="Agreement waiting on technical review" action={!pending && <Button size="sm" onClick={onReview}>Record review</Button>}>
-    {pending ? 'A developer consultation is in progress. The agreement will be prepared automatically when it’s answered.' : 'Record the review and the agreement will be prepared automatically — you won’t need to start again.'}</Callout>);
+  if (p.status === 'declined') return box(<Callout tone="info" title={`Declined ${day(p.declined?.date)}`}>{p.declined?.reason ? p.declined.reason.replace(/[.\s]*$/, '.') : 'No reason recorded.'} The client record and its history are unchanged.</Callout>);
+  if (p.pendingAction === 'agreement' && needsReview) return box(<Callout tone="warning" title="Agreement waiting on technical review" action={!pending && <div className="row"><Button size="sm" onClick={selfReview ? onReview : onConsult}>{selfReview ? 'Record review' : 'Ask a NitroStack developer'}</Button><Button size="sm" variant="ghost" onClick={selfReview ? onConsult : onReview}>{selfReview ? 'Ask a developer' : 'Review it myself'}</Button></div>}>
+    {pending ? 'A developer consultation is in progress. The agreement will be prepared automatically when it’s answered.' : selfReview ? 'Record the review and the agreement will be prepared automatically — you won’t need to start again.' : 'No developers on your team? A NitroStack developer can confirm it’s feasible. The agreement is prepared automatically once they answer.'}</Callout>);
   if (awaitingReacceptance(p)) return box(<Callout tone="warning" title="Accepted terms changed">Price or scope changed after the client accepted. Prepare a new agreement version and record acceptance again. {project && 'Deployment is paused until then; setup and testing can continue.'}</Callout>);
   if (p.status === 'won' && project) return box(<Callout tone="success" title="Won — project created">Agreement v{p.agreements[p.agreements.length - 1].version} accepted by {p.agreements[p.agreements.length - 1].accepted?.by}.</Callout>);
   if (p.status === 'revising' && p.objection) return box(<ObjectionGuide p={p} onPhase={onPhase} onConsult={onConsult} revised={p.revisions.some(r => r.date > p.objection!.date)} />);
@@ -107,7 +109,7 @@ function ObjectionGuide({ p, onPhase, onConsult, revised }: { p: Proposal; onPha
   const kind = p.objection!.kind; const base = `proposals/${p.id}`;
   const v = revised ? 'secondary' : 'primary';
   const guide: Record<Objection, { title: string; body: string; actions: JSX.Element }> = {
-    price: { title: 'Client said: too expensive', body: 'Offer a smaller first phase or remove optional features rather than discounting the same scope.', actions: <><Button size="sm" variant={v} onClick={onPhase}>Propose a smaller phase 1</Button><Button size="sm" onClick={() => go(`${base}/pricing`)}>Review pricing</Button></> },
+    price: { title: 'Client said: too expensive', body: 'Offer a smaller first phase or remove optional features rather than discounting the same scope. A partner may also build it for less than your team’s time.', actions: <>{!p.phase && <Button size="sm" variant={v} onClick={onPhase}>Propose a smaller phase 1</Button>}<Button size="sm" onClick={() => go(`${base}/pricing`)}>Review pricing</Button></> },
     value: { title: 'Client is unsure about the value', body: 'Confirm the value assumptions with them — volumes and time spent — and show the result in the presentation.', actions: <><Button size="sm" variant={v} onClick={() => go(`${base}/pricing`)}>Validate value assumptions</Button></> },
     technical: { title: 'Client has technical concerns', body: 'Get a developer’s view on feasibility and share the conditions with the client.', actions: <Button size="sm" variant={v} onClick={onConsult}>Ask a NitroStack developer</Button> },
     existing: { title: 'Client already has something', body: 'Show what this adds to their current tool. If it truly covers the need, close the proposal — the relationship stays intact.', actions: <><Button size="sm" variant={v} onClick={() => go(base)}>Adjust scope to complement it</Button><Button size="sm" variant="ghost" onClick={() => { recordResponse(p.id, 'declined', 'Existing tool already covers the need.'); toast('Closed as no fit. The client record is unchanged.'); }}>Close as no fit</Button></> },
@@ -174,10 +176,11 @@ function Num({ label, value, onCommit, prefix, suffix, hint, step = 1 }: { label
   return <Input label={label} type="number" inputMode="decimal" min={0} step={step} value={v} prefix={prefix} suffix={suffix} hint={hint} error={bad ? 'Enter a number of zero or more.' : undefined} onChange={e => setV(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); }} />;
 }
 
-function PricingTab({ p, onPhase }: { p: Proposal; onPhase: () => void }) {
+function PricingTab({ p, onPhase, onImplement }: { p: Proposal; onPhase: () => void; onImplement?: () => void }) {
   const t = templateById(p.templateId); const e = economics(p.pricing); const errs = pricingErrors(p.pricing);
   const locked = p.status === 'won' && !awaitingReacceptance(p);
   const set = (fn: (d: Proposal) => void, reason = 'Pricing updated') => {
+    if (!locked && ['approved', 'agreement'].includes(p.status) && /Price/.test(reason) && !confirm(`The client approved ${usd(p.pricing.price)}. Changing the price means confirming it with them again${p.status === 'agreement' ? ', and the prepared agreement will be regenerated' : ''}. Continue?`)) return;
     if (locked && !confirm('These terms were accepted. Changing them requires the client to accept a new agreement version. Continue?')) return;
     const r = editProposal(p.id, fn, reason);
     if (r.ok) toast(r.value.reacceptance ? 'Updated — the client must accept a new agreement' : 'Pricing updated');
@@ -194,6 +197,7 @@ function PricingTab({ p, onPhase }: { p: Proposal; onPhase: () => void }) {
       <div><Stat label="Gross margin" value={pct(e.margin)} tone={e.margin !== null && e.margin < 0 ? 'bad' : undefined} /><p className="formula">Target {p.pricing.targetMargin}%</p></div>
     </div>
 
+    {p.pricing.delegatedHours ? <Callout tone="info" title="Implementation partner quote applied">A partner delivers {p.pricing.delegatedHours} h of the build; their fee is in direct costs ({usd(p.pricing.directCosts)}). Your team’s hours dropped to {p.pricing.hours} h. The client’s price hasn’t changed — raise it if you want to keep your target margin{e.targetPrice ? ` (${usd(e.targetPrice)})` : ''}.</Callout> : null}
     {errs.length > 0 && <Callout tone="error" title="Check these inputs">{errs.map(x => <div key={x}>{x}</div>)}</Callout>}
     {!errs.length && e.profit < 0 && <Callout tone="error" title={`This price loses ${usd(-e.profit)}`}>
       Break-even is {usd(e.breakEven)}. Choose how to recover:
@@ -212,8 +216,8 @@ function PricingTab({ p, onPhase }: { p: Proposal; onPhase: () => void }) {
         <div className="stack">
           <Num label="Implementation fee" value={p.pricing.price} prefix="$" step={50} onCommit={v => set(d => { d.pricing.price = v; }, 'Price changed')} hint={e.targetPrice ? `${p.pricing.targetMargin}% target margin → ${usd(e.targetPrice)}` : undefined} />
           <dl className="kv" style={{ fontSize: 13 }}>
-            <div><dt>After sales effort</dt><dd><strong>{usd(e.contribution)}</strong> <span className="subtle">({p.pricing.presalesHours} h presales = {usd(e.presales)})</span></dd></div>
-            <div><dt>Ongoing</dt><dd>Client pays {usd(e.clientMonthly)}/mo · you keep {usd(e.maintenanceProfit)}/mo</dd></div>
+            <div><dt>After unpaid sales time</dt><dd><strong>{usd(e.contribution)}</strong> <span className="subtle">({p.pricing.presalesHours} h preparing and selling = {usd(e.presales)})</span></dd></div>
+            <div><dt>Each month</dt><dd>Client pays {usd(e.clientMonthly)} ({usd(p.pricing.maintenanceFee)} support + {usd(p.pricing.monthlyRunning)} hosting & AI, passed through). Your support time costs {usd(e.maintenanceCost)}, so you earn <strong>{usd(e.maintenanceProfit)}/month</strong>.</dd></div>
           </dl>
         </div>
       </Card>
@@ -231,21 +235,22 @@ function PricingTab({ p, onPhase }: { p: Proposal; onPhase: () => void }) {
     <Disclosure summary="Edit cost assumptions">
       <div className="stack">
         <div className="assump">
-          <Num label="Loaded hourly cost" value={p.pricing.hourlyCost} prefix="$" step={0.5} onCommit={v => set(d => { d.pricing.hourlyCost = v; })} hint="From your rate card" />
+          <Num label="Loaded hourly cost" value={p.pricing.hourlyCost} prefix="$" step={0.5} onCommit={v => set(d => { d.pricing.hourlyCost = v; })} hint="What an hour of your team costs you: pay, overheads, tools" />
           <Num label="Other direct costs" value={p.pricing.directCosts} prefix="$" onCommit={v => set(d => { d.pricing.directCosts = v; })} hint="Licences, partner fees" />
-          <Num label="Presales hours" value={p.pricing.presalesHours} suffix="h" onCommit={v => set(d => { d.pricing.presalesHours = v; })} />
-          <Num label="Target margin" value={p.pricing.targetMargin} suffix="%" onCommit={v => set(d => { d.pricing.targetMargin = v; })} />
+          <Num label="Unpaid sales hours" value={p.pricing.presalesHours} suffix="h" onCommit={v => set(d => { d.pricing.presalesHours = v; })} />
+          <Num label="Target margin" value={p.pricing.targetMargin} suffix="%" onCommit={v => { if (v >= 100) return toast('Target margin must be below 100%.', 'error'); set(d => { d.pricing.targetMargin = v; }); }} hint={p.pricing.targetMargin === 0 ? '0% prices at cost — no profit' : undefined} />
           <Num label="Hosting & AI usage" value={p.pricing.monthlyRunning} prefix="$" suffix="/mo" onCommit={v => set(d => { d.pricing.monthlyRunning = v; })} hint="Estimate — confirm current NitroCloud pricing" />
           <Num label="Support & maintenance fee" value={p.pricing.maintenanceFee} prefix="$" suffix="/mo" onCommit={v => set(d => { d.pricing.maintenanceFee = v; })} />
           <Num label="Support hours per month" value={p.pricing.maintenanceHours} suffix="h" onCommit={v => set(d => { d.pricing.maintenanceHours = v; })} />
         </div>
         <div><h4 style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Effort by feature</h4>
-          {activeFeatures(p).map(f => <div key={f.id} className="feature-row"><span>{f.name}</span><input className="input" style={{ width: 90 }} type="number" min={0} defaultValue={f.hours} aria-label={`Hours for ${f.name}`} onBlur={ev => { const v = Number(ev.target.value); if (v >= 0 && v !== f.hours) set(d => { d.features.find(x => x.id === f.id)!.hours = v; }, 'Effort updated'); }} /></div>)}
+          <div className="assump">{activeFeatures(p).map(f => <Num key={f.id} label={f.name} value={f.hours} suffix="h" onCommit={v => set(d => { d.features.find(x => x.id === f.id)!.hours = v; }, 'Effort updated')} />)}</div>
           {p.pricing.delegatedHours ? <div className="feature-row"><span>Delivered by implementation partner</span><span className="subtle">−{p.pricing.delegatedHours} h</span></div> : null}
           <div className="feature-row"><strong>Your team’s hours</strong><strong>{p.pricing.hours} h</strong></div>
         </div>
       </div>
     </Disclosure>
+    {!p.pricing.delegatedHours && onImplement && <p className="muted" style={{ fontSize: 13 }}>No one to build it? <button className="text-link" onClick={onImplement}>Request implementation help</button> — a partner quote flows straight into these numbers.</p>}
     <p className="subtle" style={{ fontSize: 12.5 }}>Cost = hours × loaded hourly cost + direct costs. Gross profit = price − cost. Margin = profit ÷ price. Figures are your own estimates, not market prices.</p>
   </div>;
 }
@@ -311,7 +316,7 @@ function AgreementTab({ p, onAccept, onPrepare }: { p: Proposal; onAccept: () =>
     </div>
     <aside className="aside">
       <Card title="Acceptance">{latest.accepted ? <dl className="kv"><div><dt>Accepted by</dt><dd>{latest.accepted.by}{latest.accepted.title && `, ${latest.accepted.title}`}</dd></div><div><dt>Date</dt><dd>{day(latest.accepted.date)}</dd></div><div><dt>Method</dt><dd>{latest.accepted.method}</dd></div></dl>
-        : <div className="stack-sm"><p className="muted" style={{ fontSize: 13 }}>Send the agreement however you normally do. When the client accepts, record it here.</p>{!outdated && <Button variant="primary" onClick={onAccept}>Record acceptance</Button>}</div>}</Card>
+        : <div className="stack-sm">{(() => { const e = economics(p.pricing); return e.margin !== null && e.margin < p.pricing.targetMargin ? <Callout tone="warning" title="Check before sending">Margin is {pct(e.margin)}, below your {p.pricing.targetMargin}% target. Only you see this.</Callout> : null; })()}<p className="muted" style={{ fontSize: 13 }}>Download or print it and send it the way you normally do — Agency Kit doesn’t email it. When the client accepts, record it here.</p>{!outdated && <Button variant="primary" onClick={onAccept}>Record acceptance</Button>}</div>}</Card>
       {p.agreements.length > 1 && <Card title="History"><div className="stack-sm">{[...p.agreements].reverse().map(a => <div key={a.version} className="row-between" style={{ fontSize: 13 }}><span>Version {a.version}</span><span className="subtle">{a.accepted ? `Accepted ${day(a.accepted.date)}` : a.superseded ? 'Superseded' : day(a.created)}</span></div>)}</div></Card>}
     </aside>
   </div>;
@@ -320,7 +325,9 @@ function AgreementTab({ p, onAccept, onPrepare }: { p: Proposal; onAccept: () =>
 /* ---------------- Modals ---------------- */
 function ResponseModal({ open, onClose, p }: { open: boolean; onClose: () => void; p: Proposal }) {
   const [outcome, setOutcome] = useState<'approved' | 'changes' | 'declined' | ''>(''); const [obj, setObj] = useState<Objection | ''>(''); const [note, setNote] = useState('');
-  const [prev, setPrev] = useState(open); if (prev !== open) { setPrev(open); if (open) { setOutcome(''); setObj(''); setNote(''); } }
+  const s = useStore();
+  const lastTalk = s.activities.filter(a => a.clientId === p.clientId && a.kind !== 'system' && a.body.trim() && (!p.presentedAt || a.date >= p.presentedAt)).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const [prev, setPrev] = useState(open); if (prev !== open) { setPrev(open); if (open) { setOutcome(''); setObj(''); setNote(lastTalk?.body ?? ''); } }
   const save = () => {
     if (!outcome) return toast('Choose what the client said.', 'error');
     if (outcome === 'changes' && !obj) return toast('Choose the main concern.', 'error');
@@ -329,7 +336,7 @@ function ResponseModal({ open, onClose, p }: { open: boolean; onClose: () => voi
   return <Modal open={open} onClose={onClose} title="How did the client respond?" footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!outcome}>Save response</Button></>}>
     <Choice name="Response" value={outcome} onChange={setOutcome} options={[{ value: 'approved', label: 'Approved', description: 'Ready for an agreement' }, { value: 'changes', label: 'Wants changes', description: 'Has a concern or asked for something different' }, { value: 'declined', label: 'Declined', description: 'Not going ahead — the client record is kept' }]} />
     {outcome === 'changes' && <Select label="Main concern" value={obj} onChange={e => setObj(e.target.value as Objection)} options={[{ value: '', label: 'Choose…' }, ...objections.map(o => ({ value: o.value, label: o.label }))]} />}
-    {outcome && <Textarea label={outcome === 'declined' ? 'Reason' : 'Notes'} optional value={note} onChange={e => setNote(e.target.value)} rows={3} placeholder={outcome === 'changes' ? 'What exactly did they say?' : ''} />}
+    {outcome && <Textarea label={outcome === 'declined' ? 'Reason' : 'Notes'} optional value={note} onChange={e => setNote(e.target.value)} rows={3} placeholder={outcome === 'changes' ? 'What exactly did they say?' : ''} hint={lastTalk && note === lastTalk.body ? `From your ${lastTalk.kind} “${lastTalk.title}” — edit if needed.` : undefined} />}
   </Modal>;
 }
 
@@ -380,7 +387,7 @@ function PhaseModal({ open, onClose, p }: { open: boolean; onClose: () => void; 
   const [prev, setPrev] = useState(open); if (prev !== open) { setPrev(open); if (open) setCut(optional.length ? optional.map(f => f.id) : []); }
   const hours = activeFeatures(p).filter(f => !cut.includes(f.id)).reduce((s, f) => s + f.hours, 0) - (p.pricing.delegatedHours ?? 0);
   const after = economics({ ...p.pricing, hours: Math.max(0, hours) });
-  const price = after.targetPrice ? Math.ceil(after.targetPrice / 50) * 50 : p.pricing.price;
+  const price = cut.length && after.targetPrice ? Math.ceil(after.targetPrice / 50) * 50 : p.pricing.price;
   const now = economics(p.pricing); const next = economics({ ...p.pricing, hours: Math.max(0, hours), price });
   const apply = () => {
     if (!cut.length) return toast('Choose at least one feature to move to a later phase.', 'error');
@@ -388,7 +395,7 @@ function PhaseModal({ open, onClose, p }: { open: boolean; onClose: () => void; 
     if (r.ok) { toast('Phase 1 ready — present the revised proposal'); onClose(); }
   };
   return <Modal open={open} onClose={onClose} wide title="Propose a smaller first phase" description="Move features to a later phase. Price is recalculated at your target margin."
-    footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={apply}>Apply phase 1</Button></>}>
+    footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={apply} disabled={!cut.length}>Apply phase 1</Button></>}>
     <div><span className="eyebrow">Move to a later phase</span>{activeFeatures(p).map(f => <label key={f.id} className="check"><input type="checkbox" checked={cut.includes(f.id)} onChange={e => setCut(e.target.checked ? [...cut, f.id] : cut.filter(x => x !== f.id))} />{f.name} <span className="subtle">· {f.hours} h</span></label>)}</div>
     {!optional.length && keep.length > 0 && <p className="subtle" style={{ fontSize: 12.5 }}>No optional features left — moving core features changes what the client gets; check the walkthrough still holds.</p>}
     <div className="grid-2"><div className="card"><div className="card-body"><span className="eyebrow">Now</span><Stat label="Client pays" value={usd(p.pricing.price)} sub={`${usd(now.profit)} profit · ${pct(now.margin)}`} /></div></div>

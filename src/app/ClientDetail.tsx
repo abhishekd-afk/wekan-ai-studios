@@ -123,7 +123,9 @@ function ActivityTab({ clientId, items, contacts }: { clientId: string; items: A
 }
 
 function ContactsTab({ clientId, contacts }: { clientId: string; contacts: Contact[] }) {
-  const [edit, setEdit] = useState<Contact | null>(null); const [err, setErr] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useDraft(`contact-${clientId}`, { c: null as Contact | null });
+  const edit = draft.c; const setEdit = (c: Contact | null | ((x: Contact | null) => Contact | null)) => setDraft(d => ({ c: typeof c === 'function' ? c(d.c) : c }));
+  const [err, setErr] = useState<Record<string, string>>({});
   const blank = (): Contact => ({ id: uid('ct'), clientId, name: '', title: '', email: '', phone: '', primary: contacts.length === 0 });
   const save = () => {
     if (!edit) return; const e: Record<string, string> = {};

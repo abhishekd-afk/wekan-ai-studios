@@ -170,6 +170,8 @@ export function editProposal(id: string, fn: (p: Proposal) => void, reason = 'Pr
     if (commercialChanged && ['presented', 'revising', 'approved', 'agreement', 'won'].includes(before.status)) {
       const e = economics(draft.pricing);
       const rev = { id: uid('r'), date: now(), reason, summary: `${draft.features.length - draft.disabled.length} features · ${draft.pricing.hours} h`, price: draft.pricing.price, cost: e.cost };
+      // Keep the version the client originally saw as the first entry in the history.
+      if (!draft.revisions.length) { const b = economics(before.pricing); draft.revisions.push({ id: uid('r'), date: before.presentedAt ?? before.created, reason: 'Original proposal', summary: `${before.features.length - before.disabled.length} features · ${before.pricing.hours} h`, price: before.pricing.price, cost: b.cost }); }
       const last = draft.revisions[draft.revisions.length - 1];
       // Coalesce rapid successive edits of the same kind into one revision entry.
       if (last && last.reason === reason && Date.now() - new Date(last.date).getTime() < 120000) draft.revisions[draft.revisions.length - 1] = { ...rev, id: last.id }; else draft.revisions.push(rev);
@@ -196,7 +198,7 @@ export function recordResponse(id: string, outcome: 'approved' | 'changes' | 'de
     if (outcome === 'changes') { p.status = 'revising'; p.objection = { kind: objection ?? 'other', note, date: now() }; log(s, p.clientId, 'note', 'Client requested changes', note, id); }
     if (outcome === 'declined') { p.status = 'declined'; p.declined = { reason: note, date: now() }; p.pendingAction = null; log(s, p.clientId, 'system', 'Proposal declined', note, id); }
   });
-  return ok(id, outcome === 'approved' ? 'Approval recorded' : outcome === 'changes' ? 'Changes requested — guidance below' : 'Proposal closed as declined. The client record is unchanged.');
+  return ok(id, outcome === 'approved' ? 'Approval recorded' : outcome === 'changes' ? 'Changes requested — see the guidance at the top' : 'Proposal closed as declined. The client record is unchanged.');
 }
 export const reopenProposal = (id: string) => update(s => { const p = s.proposals.find(x => x.id === id)!; p.status = 'revising'; p.declined = undefined; log(s, p.clientId, 'system', 'Proposal reopened', p.title, id); });
 

@@ -23,6 +23,7 @@ export function Launcher() {
   };
   return <div className="launcher"><div className="launcher-inner">
     <div className="row-between"><Brand /><span className="sim-tag">Prototype · all data stays in this browser</span></div>
+    {location.hash.replace(/^#\/?/, '') && <div style={{ marginTop: 24 }} className="callout callout-warning" role="alert"><div className="callout-body"><strong>That link isn’t a page in this demo</strong>Choose a scenario below.</div></div>}
     <div style={{ marginTop: 40 }}>
       <h1 style={{ fontSize: 30, letterSpacing: '-.03em', fontWeight: 600 }}>Demo scenarios</h1>
       <p className="muted" style={{ marginTop: 6, maxWidth: 620 }}>Each scenario is independent and remembers its progress. External services — email, client systems, NitroStack assistance and NitroCloud deployment — are simulated and labelled.</p>
@@ -32,7 +33,7 @@ export function Launcher() {
         <h3>{s.title}</h3><p>{s.description}</p>
         <div className="row-between">
           <a className="btn btn-secondary btn-sm" href={href(s.start, s.id)}>Open <ArrowRight size={14} /></a>
-          <span className="row">{s.persona && <span className="persona">{s.persona}</span>}{scenarioTouched(s.id) && <button className="icon-btn" title={`Reset ${s.title}`} aria-label={`Reset ${s.title}`} onClick={() => reset(s.id, s.title)}><RotateCcw size={14} /></button>}</span>
+          <span className="row">{s.persona && <span className="persona">{s.persona}</span>}{scenarioTouched(s.id) && <button className="btn btn-ghost btn-sm" aria-label={`Reset ${s.title}`} onClick={() => reset(s.id, s.title)}><RotateCcw size={13} />Reset</button>}</span>
         </div>
       </article>)}
     </div>

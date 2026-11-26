@@ -45,7 +45,7 @@ export function DiscoverPage({ clientId }: { clientId: string }) {
 
     {!result && <Card>
       <div className="stack">
-        <div className="row-between"><h3 className="section-title" style={{ margin: 0 }}>Use what you already know</h3><FillDemo onFill={() => setD({ ...d, extra: 'From our last call: the owner says staff answer the same product-fit and sizing questions every day by email, and shoppers abandon when they can’t tell what fits. They use Shopify and don’t have chat on the site.' })} /></div>
+        <div className="row-between"><h3 className="section-title" style={{ margin: 0 }}>Use what you already know</h3><FillDemo onFill={() => setD({ ...d, extra: demoNotes(c.industry) })} /></div>
         {sources.length ? <div className="stack-sm">{sources.map(x => <label key={x.key} className="check"><input type="checkbox" checked={x.on} onChange={e => setD({ ...d, [x.key]: e.target.checked })} /><span className="row">{x.icon}{x.label}</span></label>)}
           {docs.map(x => <label key={x.id} className="check"><input type="checkbox" checked={docIds.includes(x.id)} onChange={e => setD({ ...d, docIds: e.target.checked ? [...docIds, x.id] : docIds.filter(i => i !== x.id) })} /><span className="row"><FileText size={15} />{x.name}{!x.readable && <Badge tone="amber">Not readable</Badge>}</span></label>)}
         </div> : <p className="muted">There’s nothing saved about {c.name} yet — add a few sentences below.</p>}
@@ -101,6 +101,15 @@ export function DiscoverPage({ clientId }: { clientId: string }) {
       </>}
     </div>}
   </div>;
+}
+
+/** Demo meeting notes that match the client's industry, so the demo never suggests a mismatched solution. */
+function demoNotes(industry: string) {
+  if (/shopify|retail|e-commerce/i.test(industry)) return 'From our last call: staff answer the same product-fit and sizing questions every day by email, and shoppers abandon when they can’t tell what fits. They use Shopify and don’t have chat on the site.';
+  if (/professional|accounting|legal/i.test(industry)) return 'From our last call: two staff spend most mornings re-typing client intake forms and invoices into the practice system. Errors cause rework before deadlines. Forms arrive as PDFs by email.';
+  if (/health|dental|clinic/i.test(industry)) return 'From our last call: the front desk is overwhelmed by booking calls, and patients can only book by phone during office hours.';
+  if (/logistic|transport|freight/i.test(industry)) return 'From our last call: customers call dispatch hundreds of times a month asking where their shipment is. Tracking data exists in the dispatch system API.';
+  return 'From our last call: the team answers the same customer questions every day and wants staff time back. Answers already exist in their FAQ and help pages.';
 }
 
 function OpportunityCard({ o, recommended }: { o: Candidate; recommended: boolean }) {

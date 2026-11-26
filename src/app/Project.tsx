@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Activity as Pulse, ArrowRight, Check, CircleAlert, ExternalLink, KeyRound, Plus, RotateCcw, TrendingUp, X } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { go, href } from '../lib/router';
-import { completeBuild, completeSetup, createProposal, deployBlocker, deployDuration, editProposal, finishDeploy, goLive, healthCheck, patchProject, reportIssue, resolveIssue, runTests, setupMissing, startDeploy } from '../lib/actions';
+import { completeBuild, completeSetup, logActivity, createProposal, deployBlocker, deployDuration, editProposal, finishDeploy, goLive, healthCheck, patchProject, reportIssue, resolveIssue, runTests, setupMissing, startDeploy } from '../lib/actions';
 import { accepted, awaitingReacceptance, configFields, openIssues, projectStageLabel } from '../lib/model';
 import { ago, day, uid, usd } from '../lib/format';
 import { deliveryHelp, deliveryLabel, templateById } from '../lib/templates';
@@ -40,7 +40,7 @@ export function ProjectDetail({ id }: { id: string }) {
         {requests.length > 0 && <section className="stack-sm"><h2 className="section-title">Assistance</h2>{requests.map(r => <RequestCard key={r.id} r={r} />)}</section>}
       </div>
       <aside className="aside">
-        <Card title="Delivery"><p className="muted" style={{ fontSize: 13 }}>{deliveryHelp[j.delivery]}</p></Card>
+        <Card title="Delivery"><p className="muted" style={{ fontSize: 13 }}>{j.stage === 'live' ? `Live on NitroCloud since ${day(j.live!.since)}. Delivered as ${deliveryLabel[j.delivery].toLowerCase()}.` : deliveryHelp[j.delivery]}</p></Card>
         <Card title="Get help"><div className="stack-sm">
           <Button onClick={() => setHelp('consultation')}>Developer consultation</Button><p className="subtle" style={{ fontSize: 12.5 }}>Advice on architecture, failures or troubleshooting.</p>
           <Button onClick={() => setHelp('implementation')}>Implementation help</Button><p className="subtle" style={{ fontSize: 12.5 }}>A partner builds part or all of it for a quoted fee.</p>
@@ -175,6 +175,9 @@ function Live({ j }: { j: Project }) {
       <Card><div className="stack-sm"><span className="eyebrow">Usage</span><span style={{ fontSize: 22, fontWeight: 600 }}>{l.usage.toLocaleString()}</span><span className="subtle" style={{ fontSize: 12.5 }}>{l.usageLabel}</span></div></Card>
       <Card><div className="stack-sm"><span className="eyebrow">Running cost this month</span><span style={{ fontSize: 22, fontWeight: 600, color: over ? 'var(--red)' : undefined }}>{usd(l.monthlyCost)} <span className="subtle" style={{ fontSize: 13, fontWeight: 400 }}>of {usd(l.budget)}</span></span><div className={`meter ${over ? 'over' : ''}`}><i style={{ width: `${Math.min(100, l.monthlyCost / Math.max(1, l.budget) * 100)}%` }} /></div>{over && <span style={{ fontSize: 12.5, color: 'var(--red)' }}>{usd(l.monthlyCost - l.budget)} over the agreed estimate</span>}</div></Card>
     </div>
+    {over && !issues.length && <Callout tone="warning" title={`Running cost is ${usd(l.monthlyCost - l.budget)} over the agreed ${usd(l.budget)} estimate`}
+      action={<div className="row"><Button size="sm" onClick={() => { logActivity({ clientId: c.id, kind: 'email', title: 'Usage overage explained', body: `This month's hosting and AI usage was ${usd(l.monthlyCost)} against the ${usd(l.budget)} estimate, caused by repeated hand-offs while the escalation email was failing. That is now fixed; we expect next month to return to the estimate.` }); toast('Explanation logged in the client’s activity'); }}>Log explanation to client</Button><Button size="sm" variant="ghost" onClick={() => go(`proposals/${p.id}/pricing`)}>Revise the estimate</Button></div>}>
+      This month’s spend already happened. If the cause is fixed, tell the client; if usage has grown for good, revise the monthly estimate (the client will need to accept the change).</Callout>}
     <section id="issues" className="stack-sm"><div className="row-between"><h2 className="section-title" style={{ margin: 0 }}>Issues</h2><Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => setReporting(true)}>Report issue</Button></div>
       {issues.map(i => <div key={i.id} className="card" style={{ borderColor: '#f5c6c6' }}><div className="card-body stack">
         <div className="row-between"><strong>{i.title}</strong><Badge tone="red">{i.severity === 'high' ? 'High' : 'Medium'} · opened {ago(i.opened)}</Badge></div>

@@ -11,7 +11,7 @@ const empty = (): Store => ({
 });
 
 const account = (id: string, name: string, email: string): Account => ({ id, name, email, password: 'demo-password', verified: true, created: daysAgo(120) });
-const org = (id: string, name: string, hasDevelopers = true): Organization => ({ id, name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), created: daysAgo(120), rates: { ...defaultRates }, active: true, hasDevelopers });
+const org = (id: string, name: string, hasDevelopers = true): Organization => ({ id, name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), created: daysAgo(420), rates: { ...defaultRates }, active: true, hasDevelopers });
 let seq = 0;
 const client = (orgId: string, id: string, name: string, website: string, industry: string, size: string, description: string, created = 60): Client =>
   ({ id, orgId, name, website, industry, size, description, owner: 'Jordan Lee', created: daysAgo(created), updated: daysAgo(2), status: 'active' });
@@ -82,7 +82,7 @@ function liveProject(s: Store, o: Organization, c: Client, withIssue: boolean): 
   } satisfies Partial<Project>);
   if (withIssue) j.issues.push({
     id: 'iss_1', title: 'Order-status questions are failing', severity: 'high', opened: daysAgo(1),
-    detail: '64 conversations this month asked “where is my order?”. The assistant can only answer from help pages, so it hands them off — and the hand-off email bounced after Harbor changed their support address. Usage is also $37 over the $40 monthly budget.',
+    detail: '64 conversations this month asked “where is my order?”. The assistant can only answer from help pages, so it hands them off — and the hand-off email bounced after Harbor moved support to support@harborhome.example. Usage is also $37 over the $40 monthly budget.',
     steps: ['Update the escalation email to the new support address', 'Run the health check', 'Confirm with the client and resolve'], done: [],
   });
   s.activities.push(act(c.id, 'system', 'Solution went live', 'Customer Support Assistant deployed to NitroCloud.', 170));

@@ -10,7 +10,7 @@ import { ClientLogo } from './Clients';
 
 type F = 'open' | 'won' | 'declined' | 'all';
 export function ProposalsPage() {
-  const s = useStore(); const [f, setF] = useState<F>('open'); const [creating, setCreating] = useState(false);
+  const s = useStore(); const [f, setF] = useState<F>(() => s.proposals.some(p => p.orgId === s.session.orgId && !['won', 'declined'].includes(p.status)) ? 'open' : 'all'); const [creating, setCreating] = useState(false);
   const all = s.proposals.filter(p => p.orgId === s.session.orgId);
   const isOpen = (st: string) => !['won', 'declined'].includes(st);
   const list = all.filter(p => f === 'all' || (f === 'open' ? isOpen(p.status) : p.status === f)).sort((a, b) => b.updated.localeCompare(a.updated));
