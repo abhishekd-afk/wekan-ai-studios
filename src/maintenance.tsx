@@ -12,6 +12,7 @@ export function Maintenance({client,agency,templates,save,go}:Props) {
   const releases=client.deployments??[];
   const [active,setActive]=useState(releases.at(-1)?.id);
   const [remediation,setRemediation]=useState('');
+  const [permissionsChecked,setPermissionsChecked]=useState(false);
   const [editing,setEditing]=useState(false);
   const selected=releases.find(item=>item.id===active)??releases.at(-1);
   if(!selected)return <Note>Launch and verify a release to begin maintenance. <button className="text-control" onClick={()=>go('Launch')}>Open Launch</button></Note>;
@@ -19,26 +20,27 @@ export function Maintenance({client,agency,templates,save,go}:Props) {
   const issue=Boolean(release.issue&&!release.resolved);
   const overBudget=release.monthly>release.budget;
   const activeProposal=client.execution.status!=='live'&&client.feedback.at(-1)?.outcome!=='rejected'&&Boolean(client.selection.title||client.selection.ids.length||client.contract);
+  const previouslyExplored=releases.some(item=>item.extensionOrigin===release.id)||client.extensionOrigin===release.id;
   const orders=templates.find(asset=>asset.id==='shopify'&&asset.active);
   function update(patch:Partial<Deployment>,message:string) {
     return save({...client,deployments:releases.map(item=>item.id===release.id?{...item,...patch}:item)},message);
   }
   function retest() {
-    const pass=!issue||Boolean(remediation.trim());
-    update({testedRemediation:pass?remediation.trim():undefined,latestTest:{date:new Date().toISOString(),functional:pass,access:pass,detail:pass?'Simulated catalogue and access checks passed.':'Simulated connection check failed. Review read access and test against an approved record.'}},'Maintenance test recorded');
+    const pass=!issue||Boolean(remediation.trim()&&permissionsChecked);
+    update({testedRemediation:pass?remediation.trim():undefined,latestTest:{date:new Date().toISOString(),functional:pass,access:pass,detail:pass?`Simulated functional and access checks passed for ${release.title}.`:'Simulated access check failed. Verify owner-approved configuration and run the checks again.'}},'Maintenance test recorded');
   }
   function followOn() {
-    if(activeProposal||!orders||!release.unmetOrders)return;
+    if(activeProposal||!orders||!release.unmetOrders||releases.some(item=>item.extensionOrigin===release.id)||client.extensionOrigin===release.id)return;
     const intake={...client.intake,path:'known' as const,manual:`Explore authorized order status for ${client.company}. ${release.unmetOrders} order-status inquiries were recorded in the sample baseline. Keep the catalogue release in service.`,transcript:'',files:[],analyzed:true};
     const updated={...client,intake};
     const selection={ids:[orders.id],opportunity:'orders' as const,mode:'template' as const,title:'Authorized order status',scope:'Look up order status for authorized customers and route exceptions to support.',problem:'Customers ask for order updates that the catalogue experience does not cover.',requirementsSnapshot:requirementsFingerprint(updated)};
     const commercial={...defaultCommercial,rate:agency.preferences?.rate??defaultCommercial.cost/defaultCommercial.effort,target:agency.preferences?.margin??40};
-    if(save({...updated,selection,commercial,feedback:[],contract:null,assessment:undefined,execution:blankExecution(),revisions:recordRevision(client,templates,'Follow-on proposal started')},'Follow-on proposal prepared'))go('Solution');
+    if(save({...updated,selection,commercial,feedback:[],contract:null,assessment:undefined,extensionOrigin:release.id,execution:blankExecution(),revisions:recordRevision(client,templates,'Follow-on proposal started')},'Follow-on proposal prepared'))go('Solution');
   }
   return <div className="stage-stack">
     <Panel title={release.title} detail={`Owner ${release.owner} · Released ${date(release.date)}`} action={<Badge tone={issue?'orange':'green'}>{issue?'Degraded':'Healthy'}</Badge>}>
       <div className="form-section">
-        {releases.length>1&&<Field label="Deployment"><select value={release.id} onChange={event=>{setActive(event.target.value);setRemediation('');setEditing(false);}}>{releases.map(item=><option value={item.id} key={item.id}>{item.title} · {date(item.date)}</option>)}</select></Field>}
+        {releases.length>1&&<Field label="Deployment"><select value={release.id} onChange={event=>{setActive(event.target.value);setRemediation('');setPermissionsChecked(false);setEditing(false);}}>{releases.map(item=><option value={item.id} key={item.id}>{item.title} · {date(item.date)}</option>)}</select></Field>}
         <div className="row-actions"><a href={demoLink(readDemoRoute().scenario,`release/${client.id}/${release.id}`)}>Open application preview</a><a href="https://docs.nitrostack.ai/docs/cloud/apps" target="_blank" rel="noreferrer">NitroCloud monitoring guide</a></div>
         <div className="commercial-metrics">{[[release.visits.toLocaleString(),'Requests'],[release.credits.toLocaleString(),'AI credits'],[usd(release.monthly),'Monthly running cost'],[usd(release.fee),'Monthly service fee']].map(([value,label])=><div key={label} className="financial-card"><span>{label}</span><strong>{value}</strong></div>)}</div>
         <div className="row-actions"><Badge>Simulated or manually recorded snapshot</Badge><button className="text-control" onClick={()=>setEditing(!editing)}>{editing?'Close snapshot editor':'Update usage or report issue'}</button></div>
@@ -51,18 +53,18 @@ export function Maintenance({client,agency,templates,save,go}:Props) {
       <div className="form-section">
         {issue?<Note tone="warn">{release.issue}</Note>:<p>{release.resolved?`Resolved: ${release.resolved}`:'No open issues in this snapshot.'}</p>}
         {release.latestTest&&<p>{date(release.latestTest.date)} · {release.latestTest.detail}</p>}
-        {issue&&<Field label="Troubleshooting action" hint="For example, ask the owner to restore authorized catalogue access and verify the scopes."><input value={remediation} onChange={event=>setRemediation(event.target.value)}/></Field>}
-        <div className="actions"><button className="btn" onClick={retest}>Run maintenance tests</button>{issue&&<button className="btn primary" disabled={!release.latestTest?.functional||!release.latestTest.access||!remediation.trim()||release.testedRemediation!==remediation.trim()} onClick={()=>update({resolved:remediation.trim()},'Maintenance issue resolved')}>Mark issue resolved</button>}</div>
+        {issue&&<Field label="Troubleshooting action" hint="For example, ask the owner to restore authorized catalogue access and verify the scopes."><input value={remediation} onChange={event=>{setRemediation(event.target.value);setPermissionsChecked(false);}}/></Field>}
+        {issue&&remediation.trim()&&<label className="check-row"><input type="checkbox" checked={permissionsChecked} onChange={event=>setPermissionsChecked(event.target.checked)}/>Client-approved access and configuration were checked for this remediation</label>}
+        <div className="actions"><button className={issue&&(!release.latestTest?.functional||release.testedRemediation!==remediation.trim())?'btn primary':'btn'} onClick={retest}>Run maintenance tests</button>{issue&&<button className="btn primary" disabled={!permissionsChecked||!release.latestTest?.functional||!release.latestTest.access||!remediation.trim()||release.testedRemediation!==remediation.trim()} onClick={()=>update({resolved:remediation.trim()},'Maintenance issue resolved')}>Mark issue resolved</button>}</div>
       </div>
     </Panel>
-    {release.unmetOrders ? <Panel title="Follow-on opportunity" detail="Authorized order status"><div className="form-section">
-      <p>{release.unmetOrders} order-status inquiries in the fictional support baseline suggest a gap adjacent to catalogue discovery. Reuse the store identity and authorization patterns after verifying them with the merchant.</p>
-      <p>Check whether the store’s existing order tracking already covers these requests. If there is a gap, confirm per-customer authorization and use the support volume to price a small pilot.</p>
-      {issue&&<Note>Resolve the current issue before opening an expansion proposal.</Note>}
-      {activeProposal&&<Note>The client already has an active proposal. The deployed release remains available here.</Note>}
-      {!orders&&<Note>The order template is unavailable. Review the requirement with a developer before committing.</Note>}
-      <div className="actions"><button className="btn primary" disabled={issue||activeProposal||!orders} onClick={followOn}>Prepare follow-on proposal</button></div>
-    </div></Panel> : <Note>Add validated client demand or usage evidence before recommending an extension.</Note>}
+    {!issue&&release.unmetOrders&&!previouslyExplored?<Panel title="Explore an extension" detail="Authorized order status"><div className="form-section">
+      <p>{release.unmetOrders} order-status enquiries in the sample baseline point to a possible support gap. Check native tracking and customer ownership before pricing a limited pilot.</p>
+      {activeProposal&&<Note>Finish the active proposal before opening an extension.</Note>}
+      {!orders&&<Note>The order template is unavailable. Ask a developer to review a custom path.</Note>}
+      <div className="actions"><button className="btn primary" disabled={activeProposal||!orders} onClick={followOn}>Explore extension</button></div>
+    </div></Panel>:!issue&&previouslyExplored?<Note>An order-status extension has already been explored for this release. The original deployment stays available.</Note>:null}
+
   </div>;
 }
 

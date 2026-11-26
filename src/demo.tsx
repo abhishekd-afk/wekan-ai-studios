@@ -24,6 +24,7 @@ export function DemoRoot({workspace}: {workspace:(scenario:Scenario,session:Sess
   if(path==='launcher')return <Launcher/>;
   if(path.startsWith('invite/'))return <Invite key={path} scenario={scenario} token={path.split('/')[1]}/>;
   if(['signup','setup','signin'].includes(path)||!session) return <Authentication key={scenario+path} scenario={scenario} path={path} session={session}/>;
+  if(session.role==='admin'&&!path.startsWith('admin'))return <Frame title="NitroStack Admin"><p>Agency workspaces open through an invitation or an agency demo.</p><a className="btn primary" href={demoLink(scenario,'admin/agencies')}>Back to agencies</a></Frame>;
   if(path.startsWith('admin')&&session.role!=='admin')return <Frame title="Admin access required"><p>Open the NitroStack Admin demo from the scenario launcher.</p><a className="btn primary" href={demoLink(scenario,'clients')}>Return to Clients</a></Frame>;
   return <div key={scenario+refresh}>{workspace(scenario,session,signOut)}</div>;
 }

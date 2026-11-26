@@ -119,34 +119,37 @@ export function LaunchStage({client,templates,save,go}:Props) {
     const stamp=new Date().toISOString();
     const totals=economics(client.commercial);
     const release={id:id(),title:plan.title,scope:plan.scope,date:stamp,owner:client.contact,account:execution.account,config:execution.config,
-      monthly:totals.running,fee:totals.maintenanceFee,budget:totals.running,visits:0,credits:0,issue:'',unmetOrders:client.selection.opportunity==='product'?client.orderDemandBaseline:undefined,latestTest:{date:stamp,functional:true,access:true,detail:'Simulated endpoint and authorized access verification passed after deployment.'}};
+      monthly:totals.running,fee:totals.maintenanceFee,budget:totals.running,visits:0,credits:0,issue:'',extensionOrigin:client.extensionOrigin,unmetOrders:client.selection.opportunity==='product'?client.orderDemandBaseline:undefined,latestTest:{date:stamp,functional:true,access:true,detail:'Simulated endpoint and authorized access verification passed after deployment.'}};
     const next={...client,deployments:[...(client.deployments??[]),release],execution:{...execution,status:'live' as const,releaseVerified:true,verificationFailed:false,deployedAt:stamp}};
     if(save(next,'Release verified · Live'))go('Maintain');
   }
   return <div className="stage-stack">
-    <Panel title="Release checks" detail="Complete the client and access checks, then run simulated functional and access tests.">
+    <Panel title={done?'Release verified':'Test and launch'} detail={plan.title} action={<Badge tone={done?'green':execution.status==='failed'?'orange':'purple'}>{done?'Live':pendingVerification?'Awaiting verification':deploying?'Deploying':execution.status==='failed'?'Deployment failed':'Simulation'}</Badge>}>
       <div className="form-section">
-        {checks.map(([key,label])=><label key={key} className="check-row"><input type="checkbox" checked={Boolean(execution[key])} disabled={frozen} onChange={event=>update({[key]:event.target.checked,...(key==='permissions'&&!failedTest?{test:undefined}:{})})}/>{label}</label>)}
-        <p><a href="https://docs.nitrostack.ai/docs/studio/test-cases" target="_blank" rel="noreferrer">NitroStudio test cases</a> · Use the customer’s authorization and configure secrets in their Cloud account.</p>
-        {execution.test&&<Note tone={testsPassed?'success':'warn'}>{execution.test.detail}</Note>}
-        {needsRemediation&&<div className="form-section flush"><Field label="Remediation performed"><input value={remediation} onChange={event=>setRemediation(event.target.value)} placeholder="e.g. corrected the status mapping and limited the credential scope"/></Field><div><button className="btn" disabled={!remediation.trim()} onClick={()=>update({testRemediation:remediation.trim()},'Remediation recorded. Retest the solution.')}>Record remediation</button></div></div>}
-        {!done&&<div className="actions spread"><label className="check-row"><input type="checkbox" checked={testFailure} disabled={frozen} onChange={event=>setTestFailure(event.target.checked)}/>Simulate functional test failure</label><button className="btn" disabled={frozen||needsRemediation} onClick={runTests}>{testRunning?'Running simulated tests…':execution.test?'Run tests again':'Run tests'}</button></div>}
-      </div>
-    </Panel>
-    <Panel title="NitroCloud deployment" action={<Badge tone={done?'green':execution.status==='failed'?'orange':'purple'}>{done?'Live':pendingVerification?'Awaiting verification':deploying?'Deploying':execution.status==='failed'?'Failed':'Simulation'}</Badge>}>
-      <div className="form-section">
-        {done?<Note tone="success">Release verified on {date(execution.deployedAt)}. <button className="text-control" onClick={()=>go('Maintain')}>Open maintenance</button></Note>:
+        {!done&&!pendingVerification&&!deploying&&<fieldset className="choice-set"><legend>Release prerequisites</legend>{checks.map(([key,label])=><label key={key} className="check-row"><input type="checkbox" checked={Boolean(execution[key])} disabled={frozen} onChange={event=>update({[key]:event.target.checked,...(key==='permissions'&&!failedTest?{test:undefined}:{})})}/>{label}</label>)}</fieldset>}
+        {execution.test&&!deploying&&!pendingVerification&&!done&&<Note tone={testsPassed?'success':'warn'}>{execution.test.detail}</Note>}
+        {needsRemediation&&!frozen&&<Field label="Remediation performed" hint="Update the approved source, authorization or mapping before rerunning tests."><input value={remediation} onChange={event=>setRemediation(event.target.value)}/></Field>}
+        {done?<Note tone="success">Release verified on {date(execution.deployedAt)}. The deployment record is available in Maintain.</Note>:
         deploying?<><span role="status">Deploying to simulated NitroCloud · {progress}%</span><progress aria-label="Deployment progress" max="100" value={progress}/></>:
-        pendingVerification?<><Note>Deployment completed. Check the endpoint and authorized access before marking it live.</Note>{execution.verificationFailed&&<Note tone="warn">The simulated endpoint is not ready. Review readiness and access in NitroCloud, then verify again. The deployment remains saved.</Note>}<label className="check-row"><input type="checkbox" checked={verifyFailure} onChange={event=>setVerifyFailure(event.target.checked)}/>Simulate release verification failure</label><div className="actions"><button className="btn primary" onClick={verifyRelease} disabled={!ready}>Verify release and go live</button></div></>:
-        <>{execution.status==='failed'&&<Note tone="warn">The simulated upload failed. Configuration and test results are saved. Retry or use the guided handoff.</Note>}
-          {!ready&&<Note>All release checks and passing functional and access tests are required.</Note>}
-          <label className="check-row"><input type="checkbox" checked={deployFailure} onChange={event=>setDeployFailure(event.target.checked)}/>Simulate a deployment failure</label>
-          <div className="actions"><button className="btn primary" disabled={!ready||testRunning} onClick={()=>{
+        pendingVerification?<><Note>Deployment completed. Verify endpoint readiness and authorized access.</Note>{execution.verificationFailed&&<Note tone="warn">The simulated endpoint is not ready. Review readiness and access in NitroCloud, then verify again. The deployment remains saved.</Note>}</>:
+        execution.status==='failed'?<Note tone="warn">The simulated upload failed. Configuration and test results are saved. Retry or use the guided handoff.</Note>:null}
+        {!done&&!deploying&&<details><summary>Simulation controls</summary><div className="optional-fields">
+          {pendingVerification?<label className="check-row"><input type="checkbox" checked={verifyFailure} onChange={event=>setVerifyFailure(event.target.checked)}/>Simulate release verification failure</label>:
+          <><label className="check-row"><input type="checkbox" checked={testFailure} disabled={frozen} onChange={event=>setTestFailure(event.target.checked)}/>Simulate functional test failure</label>
+          <label className="check-row"><input type="checkbox" checked={deployFailure} onChange={event=>setDeployFailure(event.target.checked)}/>Simulate a deployment failure</label></>}
+        </div></details>}
+        <details><summary>Guided NitroCloud handoff</summary><ol className="fact-list"><li>Open the client’s organization and create or link the app.</li><li>Connect the approved repository or upload its ZIP. Configure credentials in the client’s Cloud organization.</li><li>Confirm app billing, deploy, and verify the endpoint, tests and access policy.</li></ol><div className="row-actions"><a href={cloudGuide} target="_blank" rel="noreferrer"><Cloud size={16}/> NitroCloud documentation</a><a href="https://docs.nitrostack.ai/docs/studio/test-cases" target="_blank" rel="noreferrer">NitroStudio test cases</a></div></details>
+        <div className="actions">
+          {done?<button className="btn primary" onClick={()=>go('Maintain')}>Open Maintain</button>:
+          pendingVerification?<button className="btn primary" onClick={verifyRelease} disabled={!ready}>Verify release and go live</button>:
+          deploying?null:
+          needsRemediation?<button className="btn primary" disabled={!remediation.trim()} onClick={()=>update({testRemediation:remediation.trim()},'Remediation recorded. Retest the solution.')}>Record remediation</button>:
+          ready?<><button className="btn" disabled={testRunning} onClick={runTests}>Run tests again</button><button className="btn primary" disabled={testRunning} onClick={()=>{
             const startedAt=Date.now();setNow(startedAt);
             if(update({status:'deploying',startedAt,fail:deployFailure},'Simulated deployment started'))setDeployFailure(false);
-          }}><Rocket size={16}/>{execution.status==='failed'?'Retry deployment':'Deploy to demo Cloud'}</button></div>
-        </>}
-        <details><summary>Guided NitroCloud handoff</summary><ol className="fact-list"><li>Open the client’s organization and create or link the MCP app.</li><li>Connect the approved repository or upload its ZIP. Set environment variables and credentials in NitroCloud.</li><li>Check app billing, deploy and verify the endpoint, functional tests and access policy.</li></ol><a href={cloudGuide} target="_blank" rel="noreferrer"><Cloud size={16}/> NitroCloud documentation</a></details>
+          }}><Rocket size={16}/>{execution.status==='failed'?'Retry deployment':'Deploy to demo Cloud'}</button></>:
+          <button className="btn primary" disabled={testRunning} onClick={runTests}>{testRunning?'Running simulated tests…':execution.test?'Run tests again':'Run tests'}</button>}
+        </div>
       </div>
     </Panel>
   </div>;

@@ -5,7 +5,7 @@ import { blankClient, opportunities } from './seed';
 import { createProposal, id, nextStage, requirement, status, stepLabels, validWebsite } from './domain';
 import type { Agency, Client, Intake, Member, Stage, Template } from './model';
 import { Uploads } from './intake';
-import { Badge, ClientIcon, Field, Modal, Note, Panel, Status } from './ui';
+import { Badge, ClientIcon, Field, Modal, Panel, Status } from './ui';
 
 export function Dashboard({agency,clients,templates,add,open,explore,fill}: {agency:Agency;clients:Client[];templates:Template[];add:()=>void;open:(client:Client)=>void;explore:()=>void;fill:()=>void}) {
   const [search,setSearch]=useState('');

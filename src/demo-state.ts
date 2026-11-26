@@ -71,5 +71,6 @@ export function endSession(scenario:Scenario) {
 export function resetScenario(scenario:Scenario) {
   storeScenario(scenario,scenarioSeed(scenario));
   endSession(scenario);
+  sessionStorage.removeItem('nitrostack-signup-'+scenario);
   for(const key of Object.keys(sessionStorage))if(key.startsWith('agency-kit-draft-'+scenario+'/'))sessionStorage.removeItem(key);
 }

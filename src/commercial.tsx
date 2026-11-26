@@ -3,7 +3,7 @@ import { useDraft } from './drafts';
 import { recordRevision, solution, usd } from './domain';
 import { economics, phasedScenario } from './economics';
 import type { Agency, Client, Commercial, Template } from './model';
-import { Badge, Field, Note, Panel } from './ui';
+import { Field, Note, Panel } from './ui';
 import type { GoStage, SaveClient } from './workflow-types';
 
 type NumberKey = Exclude<keyof Commercial,'benefitBasis'|'cost'>;

@@ -110,7 +110,7 @@ function App({scenario,session,signOut}:{scenario:Scenario;session:Session;signO
       <button className="brand" onClick={()=>navigate(admin?'admin/agencies':'clients')}><Logo/><span><strong>NitroStack</strong><small>Agency Kit</small></span></button>
       <div className="sidebar-main">
         <div className="profile-wrap"><button className="workspace-switch" aria-expanded={profile} onClick={()=>setProfile(!profile)}><span className="workspace-avatar">{admin?<ShieldCheck size={17}/>:agency.name.charAt(0)}</span><span className="workspace-name"><strong>{admin?'NitroStack Admin':agency.name}</strong><small>{admin?'Administration':'Agency workspace'}</small></span><ChevronsUpDown size={14} className="switch-arrows"/></button>
-        {profile&&<><button className="dismiss-menu" aria-label="Close workspace menu" onClick={()=>setProfile(false)}/><div className="popover"><p>{admin?'Administrator': 'Switch demo account'}</p>{!admin&&store.agencies.filter(item=>item.active).map(item=><button key={item.id} onClick={()=>{setProfile(false);login(item);}}><Building2 size={15}/>{item.name}{agency.id===item.id&&<Check size={14}/>}</button>)}<button onClick={signOut}>Sign out</button></div></>}
+        {profile&&<><button className="dismiss-menu" aria-label="Close workspace menu" onClick={()=>setProfile(false)}/><div className="popover"><p>{admin?'Administrator': 'Switch demo account'}</p>{!admin&&store.agencies.filter(item=>item.active&&(scenario==='existing-agency'||item.email===session.email||item.members.some(member=>member.email===session.email))).map(item=><button key={item.id} onClick={()=>{setProfile(false);login(item);}}><Building2 size={15}/>{item.name}{agency.id===item.id&&<Check size={14}/>}</button>)}<button onClick={signOut}>Sign out</button></div></>}
 
         </div>
         <div className="nav-label">{admin?'Administration':'Workspace'}</div>
@@ -119,7 +119,7 @@ function App({scenario,session,signOut}:{scenario:Scenario;session:Session;signO
       <div className="sidebar-bottom"><div className="utility-nav">
       {!admin&&<button onClick={()=>setModal('settings')}><Settings size={16}/>Agency preferences</button>}
       <button onClick={()=>navigate('launcher')}><LayoutTemplate size={16}/>Return to demo launcher</button>
-      <button onClick={()=>setModal('reset')}><RotateCcw size={16}/>Reset current scenario</button>
+      {(scenario!=='admin-demo'||admin)&&<button onClick={()=>setModal('reset')}><RotateCcw size={16}/>Reset current scenario</button>}
     </div>
         <button className="user-control" onClick={()=>setProfile(!profile)} aria-label="Account menu"><span className="avatar">{admin?'NS':initials}</span><span><strong>{admin?'NitroStack Admin':agency.members.find(item=>item.email===session.email)?.name??agency.owner}</strong><small>{admin?'Demo administrator':'Demo account'}</small></span><ChevronDown size={14}/></button>
       </div>
@@ -143,7 +143,7 @@ function App({scenario,session,signOut}:{scenario:Scenario;session:Session;signO
       navigate(clientRoute(item.id,step));return true;
     }}/>}
     {modal==='edit'&&client&&<ClientForm client={client} agency={agency.id} save={item=>saveClient(item,'Client profile updated')} close={()=>setModal(undefined)}/>}
-    {modal==='reset'&&<Modal title="Reset this scenario?" onClose={()=>setModal(undefined)}><div className="dialog-content"><p>Resetting replaces saved data for this scenario only.</p><div className="modal-actions"><button className="btn" onClick={()=>setModal(undefined)}>Cancel</button><button className="btn destructive" onClick={()=>{
+    {modal==='reset'&&<Modal title="Reset this scenario?" onClose={()=>setModal(undefined)}><div className="dialog-content"><p>Resetting replaces saved data for this scenario only.</p><div className="modal-actions"><button className="btn" onClick={()=>setModal(undefined)}>Keep changes</button><button className="btn destructive" onClick={()=>{
       try{
         resetScenario(scenario);
         setModal(undefined);setRevision(value=>value+1);

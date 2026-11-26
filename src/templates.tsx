@@ -6,7 +6,7 @@ import { id, recordRevision } from './domain';
 import { blankClient } from './seed';
 import type { Agency, Client, Store, Template } from './model';
 import { AssetDetails } from './dashboard';
-import { Badge, Field, Modal, Note, Panel } from './ui';
+import { Field, Modal, Note, Panel } from './ui';
 
 const icons=[MessageCircle,Activity,AppWindow,Cable];
 export function visibleOffers(store:Store) {

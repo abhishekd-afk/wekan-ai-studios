@@ -45,6 +45,7 @@ function AgencyRecord({agency,store,change}: {agency?:Agency;store:Store;change:
   const [edit,setEdit]=useState(false);
   const [invite,setInvite]=useState(false);
   const [copied,setCopied]=useState(false);
+  const [copyFailed,setCopyFailed]=useState(false);
   const [error,setError]=useState('');
   if(!agency)return <div className="page"><h1>Agency unavailable</h1><a className="btn" href={demoLink(readDemoRoute().scenario,'admin/agencies')}>Back to agencies</a></div>;
   const agencyId=agency.id;
@@ -55,7 +56,7 @@ function AgencyRecord({agency,store,change}: {agency?:Agency;store:Store;change:
   return <div className="page">
     <a className="text-control" href={demoLink(readDemoRoute().scenario,'admin/agencies')}>Back to agencies</a>
     <div className="page-title section-gap"><div><h1>{agency.name}</h1><p>{agency.owner} · {agency.email}</p></div><button className="btn" onClick={()=>{setError('');setEdit(true);}}>Edit agency</button></div>
-    <div className="stage-stack"><Panel title="Agency invitation" detail={agency.active?'The local invitation is ready to review.':'Activate this agency to enable invitations.'} action={<button className="btn primary" disabled={!agency.active} onClick={()=>{setCopied(false);setInvite(true);}}><Mail size={16}/>Review invitation</button>}><div className="form-section"><small>{agency.active?'Active workspace':'Inactive workspace'} · Created {date(agency.created)}</small></div></Panel>
+    <div className="stage-stack"><Panel title="Agency invitation" detail={agency.active?'The local invitation is ready to review.':'Activate this agency to enable invitations.'} action={<button className="btn primary" disabled={!agency.active} onClick={()=>{setCopied(false);setCopyFailed(false);setInvite(true);}}><Mail size={16}/>Review invitation</button>}><div className="form-section"><small>{agency.active?'Active workspace':'Inactive workspace'} · Created {date(agency.created)}</small></div></Panel>
     <Team agency={agency} embedded change={updated=>update(updated,'Agency members updated')}/></div>
     {edit&&<AgencyForm draft={agency} title="Edit agency" error={error} close={()=>setEdit(false)} save={value=>{
       if(store.agencies.some(item=>item.id!==value.id&&item.email.toLowerCase()===value.email.toLowerCase())){setError('Another agency already uses that email.');return;}
@@ -65,23 +66,26 @@ function AgencyRecord({agency,store,change}: {agency?:Agency;store:Store;change:
     {invite&&<Modal title="Onboarding email preview" subtitle={`To ${agency.email} · Simulated`} onClose={()=>setInvite(false)}><div className="dialog-content">
       <p>Hi {agency.owner}, join {agency.name} in NitroStack Agency Kit.</p>
       <Field label="Local invitation link"><input readOnly value={invitation} onFocus={event=>event.currentTarget.select()}/></Field>
-      <div className="actions"><button className="btn" onClick={async()=>{try{await navigator.clipboard.writeText(invitation);setCopied(true);}catch{setCopied(false);}}}>{copied?'Copied':'Copy link'}</button><a className="btn primary" href={invitation}>Open invitation preview</a></div>
+      <div className="actions"><button className="btn" onClick={async()=>{try{await navigator.clipboard.writeText(invitation);setCopied(true);setCopyFailed(false);}catch{setCopied(false);setCopyFailed(true);}}}>{copied?'Copied':'Copy link'}</button><a className="btn primary" href={invitation}>Open invitation preview</a></div>
+      {copyFailed&&<p role="status">Copy is unavailable. Select the local invitation link and copy it manually.</p>}
     </div></Modal>}
   </div>;
 }
 
 function AgencyForm({draft,title,error,close,save}: {draft:Agency;title:string;error:string;close:()=>void;save:(agency:Agency)=>void}) {
   const [value,setValue]=useState(draft);
+  const [validation,setValidation]=useState('');
   return <Modal title={title} onClose={close}><form className="dialog-content" onSubmit={event=>{
     event.preventDefault();
-    if(!value.name.trim()||!value.owner.trim())return;
+    if(!value.name.trim()||!value.owner.trim()){setValidation('Enter the agency and owner names.');return;}
+    setValidation('');
     save({...value,name:value.name.trim(),owner:value.owner.trim(),email:value.email.trim().toLowerCase()});
   }}>
     <Field label="Agency name"><input required value={value.name} onChange={event=>setValue({...value,name:event.target.value})}/></Field>
     <Field label="Owner name"><input required value={value.owner} onChange={event=>setValue({...value,owner:event.target.value})}/></Field>
     <Field label="Owner email"><input required type="email" value={value.email} onChange={event=>setValue({...value,email:event.target.value})}/></Field>
     {title==='Edit agency'&&<label className="check-row"><input type="checkbox" checked={value.active} onChange={event=>setValue({...value,active:event.target.checked})}/>Workspace active</label>}
-    {error&&<p role="alert" className="error">{error}</p>}
+    {(validation||error)&&<p role="alert" className="error">{validation||error}</p>}
     <div className="actions"><button className="btn primary">{title==='Create agency'?'Create agency':'Save agency'}</button></div>
   </form></Modal>;
 }

@@ -20,7 +20,7 @@ export type TestRun = { date: string; functional: boolean; access: boolean; deta
 export type Deployment = {
   id: string; title: string; scope: string; date: string; owner: string; account: string; config: string;
   visits: number; credits: number; monthly: number; fee: number; budget: number; issue: string;
-  resolved?: string; testedRemediation?: string; unmetOrders?: number; latestTest?: TestRun;
+  resolved?: string; extensionOrigin?: string; testedRemediation?: string; unmetOrders?: number; latestTest?: TestRun;
 };
 export type Execution = {
   account: string; config: string; checked: string[]; files: FileNote[]; repo: string;
