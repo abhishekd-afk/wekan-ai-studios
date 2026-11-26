@@ -33,6 +33,8 @@ export function ProposalDetail({ id, tab }: { id: string; tab: string }) {
   const needsReview = reviewRequired(p) && !reviewCurrent(p);
   const base = `proposals/${id}`;
   const st = proposalStatus[p.status];
+  // After an objection, the guidance is the main action until the proposal has actually been revised.
+  const revised = !p.objection || p.revisions.some(r => r.date > p.objection!.date);
 
   const present = () => {
     const errs = pricingErrors(p.pricing);
@@ -49,7 +51,7 @@ export function ProposalDetail({ id, tab }: { id: string; tab: string }) {
   const primary = {
     draft: <Button variant="primary" icon={<PresentIcon size={15} />} onClick={present}>Present to client</Button>,
     presented: <Button variant="primary" onClick={() => setModal('response')}>Record client response</Button>,
-    revising: <Button variant="primary" icon={<PresentIcon size={15} />} onClick={present}>Present revised proposal</Button>,
+    revising: <Button variant={revised ? 'primary' : 'secondary'} icon={<PresentIcon size={15} />} onClick={present}>Present revised proposal</Button>,
     approved: p.pendingAction === 'agreement' && needsReview ? <Button variant="primary" onClick={() => { go(`${base}/technical`); setModal('review'); }}>Record technical review</Button> : <Button variant="primary" onClick={agreement}>Prepare agreement</Button>,
     agreement: <Button variant="primary" onClick={() => setModal('accept')}>Record acceptance</Button>,
     won: project ? <Button variant="primary" onClick={() => go(`projects/${project.id}`)}>Open project <ArrowRight size={15} /></Button> : null,
@@ -97,21 +99,22 @@ function StatusBanner({ p, needsReview, onReview, onPhase, onConsult }: { p: Pro
     {pending ? 'A developer consultation is in progress. The agreement will be prepared automatically when it’s answered.' : 'Record the review and the agreement will be prepared automatically — you won’t need to start again.'}</Callout>);
   if (awaitingReacceptance(p)) return box(<Callout tone="warning" title="Accepted terms changed">Price or scope changed after the client accepted. Prepare a new agreement version and record acceptance again. {project && 'Deployment is paused until then; setup and testing can continue.'}</Callout>);
   if (p.status === 'won' && project) return box(<Callout tone="success" title="Won — project created">Agreement v{p.agreements[p.agreements.length - 1].version} accepted by {p.agreements[p.agreements.length - 1].accepted?.by}.</Callout>);
-  if (p.status === 'revising' && p.objection) return box(<ObjectionGuide p={p} onPhase={onPhase} onConsult={onConsult} />);
+  if (p.status === 'revising' && p.objection) return box(<ObjectionGuide p={p} onPhase={onPhase} onConsult={onConsult} revised={p.revisions.some(r => r.date > p.objection!.date)} />);
   return null;
 }
 
-function ObjectionGuide({ p, onPhase, onConsult }: { p: Proposal; onPhase: () => void; onConsult: () => void }) {
+function ObjectionGuide({ p, onPhase, onConsult, revised }: { p: Proposal; onPhase: () => void; onConsult: () => void; revised: boolean }) {
   const kind = p.objection!.kind; const base = `proposals/${p.id}`;
+  const v = revised ? 'secondary' : 'primary';
   const guide: Record<Objection, { title: string; body: string; actions: JSX.Element }> = {
-    price: { title: 'Client said: too expensive', body: 'Offer a smaller first phase or remove optional features rather than discounting the same scope.', actions: <><Button size="sm" variant="primary" onClick={onPhase}>Propose a smaller phase 1</Button><Button size="sm" onClick={() => go(`${base}/pricing`)}>Review pricing</Button></> },
-    value: { title: 'Client is unsure about the value', body: 'Confirm the value assumptions with them — volumes and time spent — and show the result in the presentation.', actions: <><Button size="sm" variant="primary" onClick={() => go(`${base}/pricing`)}>Validate value assumptions</Button></> },
-    technical: { title: 'Client has technical concerns', body: 'Get a developer’s view on feasibility and share the conditions with the client.', actions: <Button size="sm" variant="primary" onClick={onConsult}>Ask a NitroStack developer</Button> },
-    existing: { title: 'Client already has something', body: 'Show what this adds to their current tool. If it truly covers the need, close the proposal — the relationship stays intact.', actions: <><Button size="sm" onClick={() => go(base)}>Adjust scope to complement it</Button><Button size="sm" variant="ghost" onClick={() => { recordResponse(p.id, 'declined', 'Existing tool already covers the need.'); toast('Closed as no fit. The client record is unchanged.'); }}>Close as no fit</Button></> },
-    other: { title: 'Client asked for changes', body: 'Update the scope or pricing, then present the revised proposal.', actions: <Button size="sm" onClick={() => go(base)}>Edit scope</Button> },
+    price: { title: 'Client said: too expensive', body: 'Offer a smaller first phase or remove optional features rather than discounting the same scope.', actions: <><Button size="sm" variant={v} onClick={onPhase}>Propose a smaller phase 1</Button><Button size="sm" onClick={() => go(`${base}/pricing`)}>Review pricing</Button></> },
+    value: { title: 'Client is unsure about the value', body: 'Confirm the value assumptions with them — volumes and time spent — and show the result in the presentation.', actions: <><Button size="sm" variant={v} onClick={() => go(`${base}/pricing`)}>Validate value assumptions</Button></> },
+    technical: { title: 'Client has technical concerns', body: 'Get a developer’s view on feasibility and share the conditions with the client.', actions: <Button size="sm" variant={v} onClick={onConsult}>Ask a NitroStack developer</Button> },
+    existing: { title: 'Client already has something', body: 'Show what this adds to their current tool. If it truly covers the need, close the proposal — the relationship stays intact.', actions: <><Button size="sm" variant={v} onClick={() => go(base)}>Adjust scope to complement it</Button><Button size="sm" variant="ghost" onClick={() => { recordResponse(p.id, 'declined', 'Existing tool already covers the need.'); toast('Closed as no fit. The client record is unchanged.'); }}>Close as no fit</Button></> },
+    other: { title: 'Client asked for changes', body: 'Update the scope or pricing, then present the revised proposal.', actions: <Button size="sm" variant={v} onClick={() => go(base)}>Edit scope</Button> },
   };
   const g = guide[kind];
-  return <div className="callout callout-warning"><CircleHelp size={16} className="callout-icon" /><div className="callout-body stack-sm"><div><strong>{g.title}</strong>{p.objection!.note && <span className="muted">“{p.objection!.note}” · </span>}{g.body}</div><div className="row wrap">{g.actions}</div></div></div>;
+  return <div className="callout callout-warning"><CircleHelp size={16} className="callout-icon" /><div className="callout-body stack-sm"><div><strong>{g.title}</strong>{revised && <span className="muted">Revised — present it when ready. </span>}{p.objection!.note && <span className="muted">“{p.objection!.note}” · </span>}{g.body}</div><div className="row wrap">{g.actions}</div></div></div>;
 }
 
 /* ---------------- Overview ---------------- */

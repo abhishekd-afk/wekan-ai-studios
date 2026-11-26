@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Code2, Hammer } from 'lucide-react';
 import { useStore } from '../lib/store';
-import { applyQuote, requestAssistance, simulateResponse, feasibilityLabel } from '../lib/actions';
+import { applyQuote, requestAssistance, retryRequest, simulateResponse, simulateUnavailable, feasibilityLabel } from '../lib/actions';
 import { ago, usd } from '../lib/format';
 import { Badge, Button, Callout, Modal, Simulated, Textarea, Input, feedback, toast } from '../ui';
 import type { AssistanceKind, AssistanceRequest } from '../lib/types';
@@ -29,11 +29,12 @@ export function RequestCard({ r }: { r: AssistanceRequest }) {
   const s = useStore(); const info = assistanceInfo[r.kind];
   const p = s.proposals.find(x => x.id === r.proposalId);
   return <div className="card"><div className="card-body stack-sm">
-    <div className="row-between"><span className="row" style={{ fontWeight: 500 }}>{info.icon}{info.name}</span>{r.status === 'requested' ? <Badge tone="amber" dot>Waiting for response</Badge> : <Badge tone="green" dot>Answered</Badge>}</div>
+    <div className="row-between"><span className="row" style={{ fontWeight: 500 }}>{info.icon}{info.name}</span>{r.status === 'requested' ? <Badge tone="amber" dot>Waiting for response</Badge> : r.status === 'unavailable' ? <Badge tone="red" dot>Unavailable</Badge> : <Badge tone="green" dot>Answered</Badge>}</div>
     <p className="muted" style={{ fontSize: 13 }}>“{r.question}” · {ago(r.created)}</p>
     {r.status === 'requested' && <div className="row-between wrap" style={{ marginTop: 4 }}><span className="subtle" style={{ fontSize: 12.5 }}>You can keep working. Anything waiting on this resumes when it’s answered.</span>
-      <Button size="sm" onClick={() => { const res = simulateResponse(r.id); if (res.ok && /agreement prepared/.test(res.message ?? '') && r.proposalId) toast(res.message!, 'success', { label: 'View agreement', to: `proposals/${r.proposalId}/agreement` }); else feedback(res); }}>Simulate response</Button></div>}
-    {r.response && <Callout tone={r.response.feasibility === 'not-feasible' ? 'error' : 'success'} title={r.response.feasibility ? feasibilityLabel[r.response.feasibility] : r.response.quote ? `Quote: ${usd(r.response.quote)}` : 'Response'}>
+      <Button size="sm" onClick={() => { const res = simulateResponse(r.id); if (res.ok && /agreement prepared/.test(res.message ?? '') && r.proposalId) toast(res.message!, 'success', { label: 'View agreement', to: `proposals/${r.proposalId}/agreement` }); else feedback(res); }}>Simulate response</Button><Button size="sm" variant="ghost" onClick={() => feedback(simulateUnavailable(r.id))}>Simulate unavailable</Button></div>}
+    {r.status === 'unavailable' && <Callout tone="warning" title="No developer available right now" action={<Button size="sm" onClick={() => { retryRequest(r.id); toast('Request sent again (simulated)'); }}>Ask again</Button>}>Your work is still saved. {r.kind === 'consultation' ? 'You can record the technical review yourself — e.g. “Feasible with conditions” — or ask again later.' : 'Deliver it with your own team, or ask again later.'} <Simulated /></Callout>}
+    {r.response && r.status === 'answered' && <Callout tone={r.response.feasibility === 'not-feasible' ? 'error' : 'success'} title={r.response.feasibility ? feasibilityLabel[r.response.feasibility] : r.response.quote ? `Quote: ${usd(r.response.quote)}` : 'Response'}>
       {r.response.text} <Simulated />
       {r.response.quote && p && <div style={{ marginTop: 8 }}>{p.pricing.delegatedHours ? <span className="subtle">Applied to pricing.</span> : <Button size="sm" variant="primary" onClick={() => feedback(applyQuote(r.id))}>Apply to pricing</Button>}</div>}
     </Callout>}

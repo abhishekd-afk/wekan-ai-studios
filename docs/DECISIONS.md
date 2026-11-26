@@ -1,0 +1,29 @@
+# Decision log
+
+| # | Decision | Why |
+| --- | --- | --- |
+| 1 | Rebuild the data model: Account → Membership → Organization → Client → Contact / Activity / Document → Proposal → Project | The previous `Client` held one selection, quote, contract and execution, so adding a client forced an opportunity and a client could have only one deal. HubSpot-style associations (company ↔ contacts ↔ deals) are the familiar model. |
+| 2 | Navigation = Clients · Proposals · Projects · Templates · Settings | Recognisable CRM/PSA nouns. The internal stages (Discover…Maintain) became statuses and actions on objects, never labels. |
+| 3 | Proposal status machine with one header action per status | One central idea and one dominant action per state (see `docs/SITEMAP.md`). Secondary actions live in the ⋯ menu or tabs. |
+| 4 | Feasibility is an inline gate with `pendingAction` | Fixes the old "go back to a generic screen" deadlock: the agreement is generated automatically the moment a review (or a simulated consultation answer) is feasible. |
+| 5 | Two fingerprints: technical (components, integrations) and commercial (scope, integrations, price, fees) | Price edits never invalidate a technical review; scope edits do. Material commercial changes after acceptance require a new agreement version and block deploy. |
+| 6 | Hours are derived from enabled features (minus partner-delivered hours) | Scope and pricing can't drift apart; phasing and quotes propagate automatically. |
+| 7 | Solution-specific value models (support, leads, conversion, processing, time, access) | No universal ROI formula. Every input is an editable, labelled estimate until marked "confirmed with the client". |
+| 8 | Discovery is deterministic keyword/evidence matching with honest "couldn't read" reporting | Websites can't be crawled in a local prototype; seeded demo domains are labelled "demo observations". Thin input → ask for detail; no match → say so and offer next steps. |
+| 9 | 25 candidate templates share 4 walkthrough renderers and one data shape | Repeatability over breadth; no 25 separate apps. Shopify gets a dedicated collection (4 templates). |
+| 10 | Client presentation is a separate route that never renders cost, profit, margin, rates or hours | Confidential agency economics stay private (asserted in browser and unit tests). |
+| 11 | Assistance = Developer consultation vs Implementation help, both simulated and labelled | Distinguishes advice from delivery. Implementation quotes become a direct cost and reduce agency hours once. |
+| 12 | Delivery paths from the template: one-click, configure & deploy, custom build | One-click skips build; others require a repository link and build tasks. Deploy requires accepted terms, passing tests and ownership confirmation. |
+| 13 | Each demo scenario has its own localStorage key; the launcher never writes data | Reset is per scenario and never corrupts another. |
+| 14 | Kept React 18 + Vite + handwritten CSS + lucide; no router or state library | Small surface, no migration cost. Hash routes give back/forward/refresh/direct links. |
+
+## Assumptions (unverified, labelled in the UI)
+- No NitroStack Agency Kit API, assistance service, OAuth broker or deployment API was available: verification email, client authorization, consultation answers, partner quotes, tests and NitroCloud deployment are simulations.
+- Template economics come from the agency's own rate card, not market prices. Hosting/AI usage figures are placeholders to confirm against current NitroCloud pricing.
+- "Documented API" means the third-party platform publishes an API (e.g. Shopify Admin, HubSpot); it does not mean a NitroStack-built connector exists.
+
+## Evidence for capability claims
+- NitroStack SDK, MCP tools/resources and interactive widgets; Studio inspection and testing; NitroCloud repository/ZIP deployment, environment variables, monitoring and hosted NitroChat: [SDK overview](https://docs.nitrostack.ai/docs/getting-started/overview), [Studio](https://docs.nitrostack.ai/docs/studio/overview), [Cloud](https://docs.nitrostack.ai/docs/cloud/overview), [Widgets](https://docs.nitrostack.ai/docs/getting-started/core-concepts/widgets).
+- Public template directory lists community connections; it does not establish deployability of the candidate templates here: [Templates](https://nitrostack.ai/templates). Pricing context: [Cloud pricing](https://nitrostack.ai/cloud/pricing).
+- Third-party APIs referenced by templates: [Shopify Admin API](https://shopify.dev/docs/api/admin-graphql), [HubSpot API](https://developers.hubspot.com/docs/api-reference/overview), [Salesforce REST](https://developer.salesforce.com/docs/platform/api-rest/guide/intro-rest.html), [Google Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
+- Interaction principles: [NN/g heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/), [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/), [EAST](https://www.bi.team/east-tool/methodology/), [COM-B](https://pmc.ncbi.nlm.nih.gov/articles/PMC3096582/); onboarding/workspace conventions from [Vercel accounts](https://vercel.com/docs/accounts) and [Linear workspaces](https://linear.app/docs/workspaces).

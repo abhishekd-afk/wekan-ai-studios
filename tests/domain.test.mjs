@@ -176,3 +176,18 @@ test('scenario reset is isolated', () => {
   globalThis.location.hash = '#/agency/clients';
   assert.ok(L.getStore().clients.some(c => c.name === 'Temp Co'), 'other scenario untouched');
 });
+
+test('consultation unavailable keeps the agreement pending; unknown integration becomes custom work and stales the review', () => {
+  use('agency');
+  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id;
+  L.recordResponse(id, 'approved', ''); L.prepareAgreement(id);
+  const req = L.requestAssistance('consultation', { clientId: 'c_bloom', proposalId: id, topic: 't', question: 'Can we?', context: '' });
+  L.simulateUnavailable(req.value);
+  let p = L.getStore().proposals.find(x => x.id === id);
+  assert.equal(p.pendingAction, 'agreement'); assert.equal(p.status, 'approved');
+  assert.equal(L.recordReview(id, 'conditions', 'Self-review', 'Client supplies API key').value, 'resumed');
+  const r = L.editProposal(id, d => { d.integrations.push({ id: 'x', name: 'Legacy ERP', readiness: 'custom', authorization: 'tbd' }); }, 'Integration added');
+  assert.equal(r.value.reviewStale, true);
+  p = L.getStore().proposals.find(x => x.id === id);
+  assert.equal(p.status, 'approved', 'sent agreement must be regenerated after a material change');
+});

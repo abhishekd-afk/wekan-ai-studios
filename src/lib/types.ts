@@ -64,7 +64,7 @@ export type Proposal = {
 export type AssistanceKind = 'consultation' | 'implementation';
 export type AssistanceRequest = {
   id: ID; orgId: ID; kind: AssistanceKind; proposalId?: ID; projectId?: ID; clientId: ID;
-  topic: string; question: string; context: string; status: 'requested' | 'answered';
+  topic: string; question: string; context: string; status: 'requested' | 'answered' | 'unavailable';
   created: string; response?: { date: string; text: string; feasibility?: Feasibility; quote?: number; hours?: number };
 };
 

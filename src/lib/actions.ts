@@ -282,6 +282,13 @@ export function simulateResponse(id: string): Result {
   update(d => { const x = d.requests.find(y => y.id === id)!; x.status = 'answered'; x.response = { date: now(), text: `Simulated partner quote: ${hours} hours of build work at $95/h. Your team keeps client management, configuration review and testing.`, quote, hours }; });
   return ok(id, 'Quote received (simulated)');
 }
+/** Demo-only: no developer available. The pending action stays parked; the user can review it themselves or ask again. */
+export function simulateUnavailable(id: string): Result {
+  update(d => { const x = d.requests.find(y => y.id === id)!; x.status = 'unavailable'; x.response = { date: now(), text: 'No NitroStack developer is available for this request right now.' }; });
+  return ok(id, 'Marked unavailable (simulated)');
+}
+export const retryRequest = (id: string) => update(d => { const x = d.requests.find(y => y.id === id)!; x.status = 'requested'; x.response = undefined; x.created = now(); });
+
 /** Applies an implementation-help quote: partner fee becomes a direct cost, agency hours drop to oversight. */
 export function applyQuote(reqId: string): Result {
   const r = getStore().requests.find(x => x.id === reqId)!;
