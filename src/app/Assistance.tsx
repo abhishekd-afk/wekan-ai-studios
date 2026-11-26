@@ -3,7 +3,7 @@ import { Code2, Hammer } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { applyQuote, requestAssistance, simulateResponse, feasibilityLabel } from '../lib/actions';
 import { ago, usd } from '../lib/format';
-import { Badge, Button, Callout, Modal, Simulated, Textarea, Input, feedback } from '../ui';
+import { Badge, Button, Callout, Modal, Simulated, Textarea, Input, feedback, toast } from '../ui';
 import type { AssistanceKind, AssistanceRequest } from '../lib/types';
 
 export const assistanceInfo: Record<AssistanceKind, { name: string; icon: JSX.Element; what: string }> = {
@@ -32,7 +32,7 @@ export function RequestCard({ r }: { r: AssistanceRequest }) {
     <div className="row-between"><span className="row" style={{ fontWeight: 500 }}>{info.icon}{info.name}</span>{r.status === 'requested' ? <Badge tone="amber" dot>Waiting for response</Badge> : <Badge tone="green" dot>Answered</Badge>}</div>
     <p className="muted" style={{ fontSize: 13 }}>“{r.question}” · {ago(r.created)}</p>
     {r.status === 'requested' && <div className="row-between wrap" style={{ marginTop: 4 }}><span className="subtle" style={{ fontSize: 12.5 }}>You can keep working. Anything waiting on this resumes when it’s answered.</span>
-      <Button size="sm" onClick={() => feedback(simulateResponse(r.id))}>Simulate response</Button></div>}
+      <Button size="sm" onClick={() => { const res = simulateResponse(r.id); if (res.ok && /agreement prepared/.test(res.message ?? '') && r.proposalId) toast(res.message!, 'success', { label: 'View agreement', to: `proposals/${r.proposalId}/agreement` }); else feedback(res); }}>Simulate response</Button></div>}
     {r.response && <Callout tone={r.response.feasibility === 'not-feasible' ? 'error' : 'success'} title={r.response.feasibility ? feasibilityLabel[r.response.feasibility] : r.response.quote ? `Quote: ${usd(r.response.quote)}` : 'Response'}>
       {r.response.text} <Simulated />
       {r.response.quote && p && <div style={{ marginTop: 8 }}>{p.pricing.delegatedHours ? <span className="subtle">Applied to pricing.</span> : <Button size="sm" variant="primary" onClick={() => feedback(applyQuote(r.id))}>Apply to pricing</Button>}</div>}

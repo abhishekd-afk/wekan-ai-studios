@@ -21,18 +21,22 @@ function save(s: Scenario, store: Store) {
   try { localStorage.setItem(key(s), JSON.stringify(store)); } catch { /* storage full or blocked: keep working in memory */ }
 }
 
+let idle: Store | null = null;
 export function getStore(): Store {
-  const s = parse().scenario ?? 'agency';
+  const s = parse().scenario;
+  // The launcher has no scenario: return an unsaved placeholder so browsing it never creates scenario data.
+  if (!s) { idle ??= seed('empty'); return idle; }
   if (!current || currentScenario !== s) { current = load(s); currentScenario = s; }
   return current;
 }
 
 /** Apply a mutation to a copy of the store, persist it, notify subscribers. */
 export function update(fn: (draft: Store) => void) {
+  if (!parse().scenario) return;
   const draft = structuredClone(getStore());
   fn(draft);
   current = draft;
-  save(currentScenario!, draft);
+  if (currentScenario) save(currentScenario, draft);
   listeners.forEach(l => l());
 }
 
