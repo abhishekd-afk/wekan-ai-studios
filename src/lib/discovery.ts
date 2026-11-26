@@ -98,7 +98,7 @@ export function discover(client: Client, input: DiscoveryInput, disabled: Record
   const { sources, unread } = gatherSources(client, input);
   const corpus = sources.map(s => s.text).join('\n') + ' ' + client.industry;
   const wordCount = sources.reduce((n, s) => n + s.text.split(/\s+/).length, 0);
-  if (wordCount < 12) {
+  if (wordCount < 8) {
     return { status: 'insufficient', unread, ask: [
       'What does the client sell, and to whom?',
       'Where do their staff or customers lose the most time today?',

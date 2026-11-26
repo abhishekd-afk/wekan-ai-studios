@@ -1,170 +1,178 @@
+// Domain tests: economics, discovery honesty, proposal state machine and regression cases.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blankClient, initialStore, defaultCommercial } from '../.test-build/seed.js';
-import { assess, conflictingRequirements, contractFingerprint, deploymentReady, discover, executionTasks, nextStage, migrateStore, reconcile, renderContract, solution, technicalKey, requirementsFingerprint, validRepo, validWebsite } from '../.test-build/domain.js';
-import { economics, phasedScenario } from '../.test-build/economics.js';
-import { invitationLink, provisionAccount } from '../.test-build/simulations.js';
 
-test('seed restores isolated client records across the new journey starts', () => {
-  const store = initialStore();
-  assert.deepEqual(store.clients.map(client=>nextStage(client)), ['Requirements','Maintain','Opportunities','Requirements','Solution']);
-  store.clients[0].company = 'Changed';
-  assert.equal(initialStore().clients[0].company, 'Alder & Beam');
+// Minimal browser shims so the store runs under Node.
+const mem = new Map();
+globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
+globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+globalThis.location = { hash: '#/agency/clients' };
+globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
+
+const L = await import('../.test-build/lib.mjs');
+const use = (scenario) => { globalThis.location.hash = `#/${scenario}/clients`; L.resetScenario(scenario); return L.getStore(); };
+const pricing = (o = {}) => ({ hours: 24, hourlyCost: 62.5, directCosts: 0, presalesHours: 4, price: 4000, targetMargin: 50, monthlyRunning: 60, maintenanceFee: 300, maintenanceHours: 3, value: {}, valueConfirmed: false, ...o });
+
+test('financial reference case: $1,500 cost, $4,000 price → $2,500 profit, 62.5% margin', () => {
+  const e = L.economics(pricing());
+  assert.equal(e.cost, 1500); assert.equal(e.profit, 2500); assert.equal(e.margin, 62.5);
+  assert.equal(e.targetPrice, 3000); // 1500 / (1 − 0.5)
+  assert.equal(e.contribution, 2250); // after 4 h presales
 });
 
-test('explicit tracking matches freight, and the dental profile can start without requirements', () => {
-  const { clients: [alder,,acme,lumen], templates } = initialStore();
-  assert.equal(discover(alder,templates)[0].sector,'product');
-  const woo={...alder,industry:'WooCommerce furniture',description:'WooCommerce furniture storefront',websiteContext:undefined};
-  assert.deepEqual(discover(woo,templates)[0].templates.map(item=>item.id),['woo-catalogue','widget']);
-  assert.deepEqual(discover(acme, templates).map(item => item.sector), ['shipment']);
-  assert.equal(discover(lumen, templates)[0].sector, 'support');
-  const newClient = blankClient('new', acme.agencyId);
-  newClient.industry = 'Consulting';
-  assert.deepEqual(discover(newClient, templates), []);
-  newClient.intake.path = 'known';
-  newClient.intake.transcript = 'The client needs Shopify order status.';
-  assert.equal(discover(newClient, templates)[0].sector, 'orders');
-  newClient.intake.manual = 'Do not include shipment tracking.';
-  assert.ok(!discover(newClient,templates).some(item=>item.sector==='shipment'));
-  newClient.intake.transcript += ' Add shipment tracking.';
-  assert.ok(conflictingRequirements(newClient).includes('shipment'));
+test('negative margin exposes break-even and target price; invalid inputs are reported', () => {
+  const e = L.economics(pricing({ price: 1200 }));
+  assert.ok(e.profit < 0); assert.equal(e.breakEven, 1500); assert.equal(e.targetPrice, 3000);
+  assert.deepEqual(L.pricingErrors(pricing({ price: 0, hours: -1, targetMargin: 100 })).length, 3);
 });
 
-test('composed templates expose underlying components and cross-asset work', () => {
-  const { clients: [client], templates } = initialStore();
-  client.selection.ids=['carrier','dispatch'];
-  const plan = solution(client, templates);
-  assert.deepEqual(plan.selected.map(item => item.id), ['dispatch', 'carrier'].sort((a,b)=>templates.findIndex(item=>item.id===a)-templates.findIndex(item=>item.id===b)));
-  assert.equal(plan.route, 'Configurable');
-  assert.ok(plan.setup.includes('Verify data handoffs between selected templates'));
-  client.selection.ids = [];
-  assert.equal(solution(client, templates).ready, false);
+test('seeded Bloom proposal matches the reference case', () => {
+  const s = use('agency');
+  const p = s.proposals.find(x => x.clientId === 'c_bloom');
+  const e = L.economics(p.pricing);
+  assert.equal(e.cost, 1500); assert.equal(p.pricing.price, 4000); assert.equal(e.margin, 62.5);
 });
 
-test('legacy data maps bundled applications to MCP selections and requires contract review', () => {
-  const old = initialStore();
-  delete old.version;
-  old.templates.push({ ...old.templates[0], id:'shipment', kind:'solution', name:'Shipment Tracking Assistant', components:['carrier'] });
-  const client = old.clients[0];
-  client.selection.ids = ['shipment'];
-  client.salesNotes = { Pitch:'Excluded document' };
-  client.feedback.push({outcome:'approved', note:'', date:'2026-11-23'});
-  client.contract = { text:'Previous agreement', fingerprint:'previous', accepted:'2026-11-23', signer:'Client' };
-  client.execution.repo = 'https://github.com/acme/release';
-  client.execution.status='live';
-  client.execution.deployedAt='2026-11-24T10:00:00Z';
-  const migrated = reconcile(migrateStore(old));
-  assert.equal(migrated.version, 3);
-  assert.ok(!migrated.templates.some(item => item.id === 'shipment'));
-  assert.deepEqual(migrated.clients[0].selection.ids, ['carrier']);
-  assert.ok(!('salesNotes' in migrated.clients[0]));
-  assert.equal(migrated.clients[0].contract.accepted, '');
-  assert.equal(migrated.clients[0].execution.repo, 'https://github.com/acme/release');
-  assert.equal(migrated.clients[0].deployments[0].id,'legacy-alder');
+test('adding a client does not create a proposal; duplicates are blocked by name or domain', () => {
+  const s = use('empty');
+  const r = L.addClient({ name: 'Oak & Ember Home', website: 'https://oakandember.example', industry: '', size: '', description: '' });
+  assert.ok(r.ok);
+  assert.equal(L.getStore().proposals.length, 0);
+  assert.equal(L.addClient({ name: 'Oak and Ember Home Inc.', website: '', industry: '', size: '', description: '' }).ok, false);
+  assert.equal(L.addClient({ name: 'Different', website: 'www.oakandember.example/shop', industry: '', size: '', description: '' }).ok, false);
+  void s;
 });
 
-test('requirements revision invalidates a prepared solution and accepted execution', () => {
-  const store = initialStore();
-  const {clients:[client], agencies:[agency], templates}=store;
-  client.selection.ids=['catalogue'];
-  client.selection.requirementsSnapshot=requirementsFingerprint(client);
-  client.feedback.push({outcome:'approved',note:'',date:'2026-11-23'});
-  client.contract = {text:'Agreement',fingerprint:contractFingerprint(client,agency,templates),accepted:'2026-11-23',signer:'Client'};
-  client.intake.transcript += ' Include dispatch approval.';
-  assert.equal(solution(client,templates).ready,false);
-  assert.equal(nextStage(client),'Solution');
-  assert.equal(deploymentReady(client,templates),false);
-  assert.equal(reconcile(store).clients[0].contract.accepted,'');
+test('discovery never claims to read an unknown website and asks for more when information is thin', () => {
+  const s = use('agency');
+  const c = { ...s.clients[0], website: 'https://unknown-site.example', description: '', industry: '' };
+  const r = L.discover(c, { website: c.website, description: '', notes: '', documents: [] });
+  assert.equal(r.status, 'insufficient');
+  assert.match(r.unread[0], /could not be read/);
+  const ok = L.discover(c, { website: '', description: 'Shopify store; shoppers ask product sizing questions and abandon carts.', notes: '', documents: [] });
+  assert.equal(ok.status, 'ok'); assert.equal(ok.recommended.template.id, 'shopify-shopping'); assert.ok(ok.alternatives.length <= 2);
+  const none = L.discover(c, { website: '', description: 'We are a small family bakery that is happy with how everything works today and has no plans to change.', notes: '', documents: [] });
+  assert.equal(none.status, 'no-fit');
+  const unreadable = L.discover(c, { website: '', description: 'Shopify store with sizing questions from shoppers.', notes: '', documents: [{ id: 'd', clientId: c.id, name: 'scan.pdf', size: 1, kind: 'reference', text: '', readable: false, added: '' }] });
+  assert.ok(unreadable.unread.some(u => u.includes('scan.pdf')));
 });
 
-test('commercial metrics cover updated prices, zero revenue and negative gross profit', () => {
-  const commercial=defaultCommercial;
-  assert.deepEqual(assess(commercial), { gross: 2500, margin: 62.5, hours: 24 });
-  assert.equal(assess({ ...commercial, price: 5000 }).gross, 3500);
-  assert.equal(assess({ ...commercial, price: 5000 }).margin, 70);
-  assert.equal(assess({ ...commercial, price: 0 }).margin, null);
-  assert.equal(assess({ ...commercial, price: 1000 }).margin, -50);
+test('feasibility gate parks the agreement and resumes it automatically after review', () => {
+  use('agency');
+  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id;
+  L.recordResponse(id, 'approved', '');
+  const r = L.prepareAgreement(id);
+  assert.equal(r.value, 'review');
+  assert.equal(L.getStore().proposals.find(x => x.id === id).pendingAction, 'agreement');
+  const rv = L.recordReview(id, 'feasible', 'Documented API', '');
+  assert.equal(rv.value, 'resumed');
+  const p = L.getStore().proposals.find(x => x.id === id);
+  assert.equal(p.status, 'agreement'); assert.equal(p.agreements.length, 1); assert.equal(p.pendingAction, null);
+  assert.ok(!/1,500|62\.5|profit|margin/i.test(p.agreements[0].text), 'agreement must not expose agency economics');
 });
 
-test('contracts use current scope and client-facing fees', () => {
-  const { clients: [client], agencies: [agency], templates, defaults } = initialStore();
-  client.commercial.price = 5000;
-  client.selection.scope = 'Validate live carrier milestones.';
-  defaults.terms = 'Changed term';
-  const agreement = renderContract(client, agency, templates, defaults);
-  for (const item of ['Alder & Beam','Northstar Studio','Changed term','Validate live carrier milestones.','$5,000']) {
-    assert.ok(agreement.includes(item), item);
-  }
-  assert.doesNotMatch(agreement, /\{\{/);
-  const original = contractFingerprint(client, agency, templates);
-  client.commercial.price = 5550;
-  assert.notEqual(contractFingerprint(client, agency, templates), original);
+test('price change does not invalidate review; scope change does', () => {
+  use('agency');
+  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id;
+  L.recordReview(id, 'feasible', '', '');
+  L.editProposal(id, d => { d.pricing.price = 4200; }, 'Price changed');
+  assert.ok(L.reviewCurrent(L.getStore().proposals.find(x => x.id === id)));
+  const r = L.editProposal(id, d => { d.disabled = []; }, 'Scope changed');
+  assert.equal(r.value.reviewStale, true);
+  assert.ok(!L.reviewCurrent(L.getStore().proposals.find(x => x.id === id)));
 });
 
-test('deployment requires approval, acceptance, configuration and route-specific checks', () => {
-  const {clients: [,,acme,lumen,nova], templates} = initialStore();
-  acme.selection.ids=['carrier','dispatch'];
-  lumen.selection.ids = ['faq'];
-  assert.equal(solution(lumen, templates).route, 'One-click');
-  assert.equal(solution(nova, templates).route, 'Custom development');
-  for (const client of [acme,lumen,nova]) {
-    client.feedback.push({ outcome:'approved',note:'',date:'2026-11-23' });
-    assert.equal(deploymentReady(client, templates), false);
-    client.contract = { text:'', fingerprint:'', accepted:'2026-11-23', signer:'Client' };
-    assert.equal(deploymentReady(client, templates), false);
-    client.execution.account = provisionAccount(client.company);
-    client.execution.config = 'Approved staging profile';
-    if (client.id !== 'lumen') assert.equal(deploymentReady(client, templates), false);
-    client.execution.checked = executionTasks(client, templates);
-    if (client.id === 'nova') {
-      assert.equal(deploymentReady(client, templates), false);
-      client.execution.repo = 'https://github.com/nova/launch-workspace';
-    }
-    assert.equal(deploymentReady(client,templates),false);
-    client.assessment={key:technicalKey(client,templates),note:'Access verified'};
-    client.execution.permissions=true;
-    client.execution.ownership=true;
-    client.execution.production=true;
-    client.execution.test={date:'2026-11-23',functional:true,access:false,detail:'Access failed'};
-    assert.equal(deploymentReady(client,templates),false);
-    client.execution.test.access=true;
-    assert.equal(deploymentReady(client, templates), true);
-    client.feedback.push({ outcome:'rejected',note:'Closed by client',date:'2026-11-24' });
-    assert.equal(deploymentReady(client, templates), false);
-  }
+test('consultation pending keeps the action; simulated answer resumes it', () => {
+  use('agency');
+  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id;
+  L.recordResponse(id, 'approved', '');
+  L.prepareAgreement(id);
+  const req = L.requestAssistance('consultation', { clientId: 'c_bloom', proposalId: id, topic: 't', question: 'Can we?', context: '' });
+  const dup = L.requestAssistance('consultation', { clientId: 'c_bloom', proposalId: id, topic: 't', question: 'Again?', context: '' });
+  assert.equal(req.value, dup.value, 'duplicate clicks reuse the open request');
+  assert.equal(L.getStore().proposals.find(x => x.id === id).status, 'approved');
+  L.simulateResponse(req.value);
+  assert.equal(L.getStore().proposals.find(x => x.id === id).status, 'agreement');
 });
 
-test('URLs and local invite links require the intended format', () => {
-  assert.equal(validWebsite('https://example.com'), true);
-  assert.equal(validWebsite('javascript:alert(1)'), false);
-  assert.equal(validWebsite('https://name:secret@example.com'), false);
-  assert.equal(validRepo('https://github.com/nitro/sample-repo'), true);
-  assert.equal(validRepo('https://github.com/nitro/sample-repo/issues'), false);
-  assert.equal(validRepo('https://github.com.example.com/nitro/sample-repo'), false);
-  assert.equal(invitationLink(initialStore().agencies[0], 'http://localhost:5173'), 'http://localhost:5173/#invite/northstar');
+test('acceptance creates one project; changed price after acceptance blocks deploy until re-accepted', () => {
+  use('agency');
+  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id;
+  L.recordResponse(id, 'approved', ''); L.recordReview(id, 'feasible', '', ''); L.prepareAgreement(id);
+  const a = L.recordAcceptance(id, 'Elena Park', 'Head of E-commerce', new Date().toISOString(), 'E-signature');
+  assert.ok(a.ok);
+  assert.equal(L.getStore().projects.filter(j => j.proposalId === id).length, 1);
+  const r = L.editProposal(id, d => { d.pricing.price = 4600; }, 'Price changed');
+  assert.equal(r.value.reacceptance, true);
+  const p = L.getStore().proposals.find(x => x.id === id);
+  assert.ok(L.awaitingReacceptance(p)); assert.equal(p.status, 'approved');
+  const j = L.getStore().projects.find(x => x.proposalId === id);
+  assert.match(L.deployBlocker(j), /accept the updated agreement/);
+  assert.equal(L.recordAcceptance(id, 'Elena', '', '', 'Email').ok, false, 'cannot accept an outdated agreement version');
+  L.prepareAgreement(id); L.recordAcceptance(id, 'Elena Park', '', new Date().toISOString(), 'Email confirmation');
+  assert.equal(L.getStore().projects.filter(x => x.proposalId === id).length, 1, 'no duplicate project');
 });
 
-test('direct expenses, margin target, presales and ongoing economics stay separate', () => {
-  const proposal={...defaultCommercial,effort:20,rate:60,directExpenses:300,presalesHours:5,presalesExpenses:50,
-    target:40,monthly:20,hosting:30,credits:1000,creditCost:10,maintenanceFee:100,maintenanceCost:40,monetaryBenefit:560,benefitBasis:'Measured pilot contribution.'};
-  const base=economics(proposal);
-  assert.equal(base.cost,1500);
-  assert.equal(base.gross,2500);
-  assert.equal(base.margin,62.5);
-  assert.equal(base.targetPrice,2500);
-  assert.equal(base.contribution,2150);
-  assert.equal(base.maintenanceContribution,60);
-  assert.equal(base.platform,40);
-  assert.equal(base.running,160);
-  assert.equal(base.payback,10);
-  assert.equal(economics({...proposal,benefitBasis:''}).payback,null);
-  assert.equal(economics({...proposal,monetaryBenefit:150}).payback,null);
-  assert.equal(economics({...proposal,monetaryBenefit:0,conversionLift:10,unitContribution:100}).payback,null);
-  assert.equal(economics({...proposal,price:1000}).margin,-50);
-  assert.equal(economics({...proposal,price:0}).margin,null);
-  const {commercial,scope}=phasedScenario(proposal,'Read approved fields only.',10,2000);
-  assert.equal(scope,'Read approved fields only.');
-  assert.equal(economics(commercial).cost,900);
-  assert.equal(proposal.effort,20);
+test('declined proposal leaves the client intact and can be reopened', () => {
+  use('agency');
+  const before = L.getStore().clients.length;
+  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id;
+  L.recordResponse(id, 'declined', 'Budget frozen');
+  assert.equal(L.getStore().clients.length, before);
+  assert.equal(L.getStore().clients.find(c => c.id === 'c_bloom').status, 'active');
+  L.reopenProposal(id); assert.equal(L.getStore().proposals.find(x => x.id === id).status, 'revising');
+});
+
+test('project cannot deploy before acceptance, tests fail without authorization, deploy failure retries', () => {
+  use('approved');
+  const j0 = L.getStore().projects.find(x => x.stage === 'setup');
+  const cur = () => L.getStore().projects.find(x => x.id === j0.id);
+  assert.equal(L.completeSetup(j0.id).ok, false);
+  L.patchProject(j0.id, x => { x.config = { name: 'Bloom Helper', contact: 'help@bloomandco.example', tone: 'Warm' }; x.owner = 'Elena Park'; x.repo = 'https://github.com/northstar/bloom'; });
+  L.completeSetup(j0.id);
+  L.patchProject(j0.id, x => { x.tasks.forEach(t => { t.done = true; }); }); L.completeBuild(j0.id);
+  const t1 = L.runTests(j0.id); assert.equal(t1.value, false, 'Shopify not authorized yet');
+  L.patchProject(j0.id, x => { x.authorized.push('shopify'); });
+  assert.equal(L.runTests(j0.id).value, true);
+  assert.equal(L.startDeploy(j0.id).ok, false, 'ownership not confirmed');
+  L.patchProject(j0.id, x => { x.ownerConfirmed = true; x.simulateFailure.deploy = true; });
+  L.startDeploy(j0.id); L.finishDeploy(j0.id);
+  assert.equal(cur().deploy.status, 'failed');
+  L.startDeploy(j0.id); L.finishDeploy(j0.id);
+  assert.equal(cur().deploy.status, 'done');
+  assert.ok(L.goLive(j0.id).ok); assert.equal(cur().stage, 'live');
+});
+
+test('maintenance issue resolves only after its steps; expansion keeps the live solution', () => {
+  use('live');
+  const j = L.getStore().projects.find(x => x.stage === 'live');
+  assert.equal(L.resolveIssue(j.id, 'iss_1').ok, false);
+  assert.equal(L.healthCheck(j.id).value, false);
+  L.patchProject(j.id, x => { x.config.contact = 'support@harborhome.example'; x.issues[0].done.push(x.issues[0].steps[0]); });
+  assert.equal(L.healthCheck(j.id).value, true);
+  assert.ok(L.resolveIssue(j.id, 'iss_1').ok);
+  const r = L.proposeExpansion(j.id, null, 'Order-status answers', '64 unanswered');
+  assert.ok(r.ok);
+  const after = L.getStore().projects.find(x => x.id === j.id);
+  assert.equal(after.stage, 'live'); assert.equal(L.getStore().proposals.find(p => p.id === r.value).expandsProjectId, j.id);
+});
+
+test('implementation quote revises economics once', () => {
+  use('agency');
+  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id;
+  const before = L.economics(L.getStore().proposals.find(x => x.id === id).pricing);
+  const req = L.requestAssistance('implementation', { clientId: 'c_bloom', proposalId: id, topic: 'Build', question: 'Quote please', context: '' });
+  L.simulateResponse(req.value);
+  assert.ok(L.applyQuote(req.value).ok);
+  assert.equal(L.applyQuote(req.value).ok, false, 'second apply is refused');
+  const p = L.getStore().proposals.find(x => x.id === id); const after = L.economics(p.pricing);
+  assert.ok(p.pricing.directCosts > 0 && p.pricing.hours < 24);
+  assert.notEqual(after.cost, before.cost);
+});
+
+test('scenario reset is isolated', () => {
+  use('agency'); L.addClient({ name: 'Temp Co', website: '', industry: '', size: '', description: '' });
+  globalThis.location.hash = '#/empty/clients'; L.resetScenario('empty'); L.getStore();
+  globalThis.location.hash = '#/agency/clients';
+  assert.ok(L.getStore().clients.some(c => c.name === 'Temp Co'), 'other scenario untouched');
 });
