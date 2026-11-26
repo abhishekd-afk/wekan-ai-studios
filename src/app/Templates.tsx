@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { AppWindow, ArrowRight, Bot, Plug, Search, ShoppingBag, Workflow } from 'lucide-react';
+import { AppWindow, ArrowRight, Bot, Plug, Search, Workflow } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { go, href } from '../lib/router';
 import { createProposal, currentOrg } from '../lib/actions';
-import { categories, deliveryHelp, deliveryLabel, templateById, templateHours, templates } from '../lib/templates';
+import { categories, deliveryHelp, deliveryLabel, ecosystems, ecosystemsOf, templateById, templateHours, templates } from '../lib/templates';
+import { matchRequirement } from '../lib/discovery';
 import { economics } from '../lib/economics';
 import { pricingFor } from '../lib/model';
 import { usd } from '../lib/format';
@@ -18,35 +19,40 @@ const available = (t: Template, overrides: Record<string, boolean>) => overrides
 
 export function TemplatesPage() {
   const s = useStore();
-  const [q, setQ] = useState(''); const [cat, setCat] = useState<Category | 'all' | 'shopify'>('all');
+  const [q, setQ] = useState(''); const [cat, setCat] = useState<Category | 'all'>('all'); const [eco, setEco] = useState('');
   const forClient = s.clients.find(c => c.id === sessionStorage.getItem('template-for-client'));
-  const list = templates.filter(t => available(t, s.templateOverrides) && (cat === 'all' || (cat === 'shopify' ? t.shopify : t.category === cat)) && (!q || `${t.name} ${t.pitch} ${t.buyers} ${t.keywords.join(' ')}`.toLowerCase().includes(q.toLowerCase())));
+  const clients = s.clients.filter(c => c.orgId === s.session.orgId && c.status === 'active');
+  // Connect the catalogue to real accounts: which clients each template suits, from discovery or matching.
+  const fits = (t: Template) => clients.filter(c => s.proposals.some(p => p.clientId === c.id && (p.templateId === t.id || p.journey?.discovery?.candidates.includes(t.id))) || matchRequirement(`${c.description} ${c.industry}`, s.templateOverrides)[0]?.t.id === t.id);
+  const list = templates.filter(t => available(t, s.templateOverrides) && (cat === 'all' || t.category === cat) && (!eco || ecosystemsOf(t).includes(eco)) && (!q || `${t.name} ${t.pitch} ${t.buyers} ${t.keywords.join(' ')}`.toLowerCase().includes(q.toLowerCase())));
   const groups = categories.filter(c => list.some(t => t.category === c.id));
   return <>
-    <PageHeader title="Templates" description="Repeatable AI solutions you can sell to existing clients and deliver without starting from scratch." />
-    {forClient && <Callout tone="info" title={`Choosing a template for ${forClient.name}`} action={<button className="text-link" onClick={() => { sessionStorage.removeItem('template-for-client'); go('templates'); location.reload(); }}>Clear</button>}>Open a template and choose “Use for a client”.</Callout>}
+    <PageHeader title="Templates" description="Proven AI solutions you can sell to the clients you already have — and deliver without starting from scratch." />
+    {forClient && <Callout tone="info" title={`Choosing a template for ${forClient.name}`} action={<button className="text-link" onClick={() => { sessionStorage.removeItem('template-for-client'); location.reload(); }}>Clear</button>}>Open a template and choose “Use for a client”.</Callout>}
     <div className="toolbar" style={{ marginTop: forClient ? 16 : 0 }}>
-      <div className="search"><Search size={14} /><input className="input" placeholder="Search, e.g. bookings, Shopify, invoices" value={q} onChange={e => setQ(e.target.value)} aria-label="Search templates" /></div>
+      <div className="search"><Search size={14} /><input className="input" placeholder="Search, e.g. bookings, invoices" value={q} onChange={e => setQ(e.target.value)} aria-label="Search templates" /></div>
+      <select className="input" style={{ width: 'auto' }} value={eco} onChange={e => setEco(e.target.value)} aria-label="Works with"><option value="">Works with any platform</option>{ecosystems.map(x => <option key={x} value={x}>Works with {x}</option>)}</select>
     </div>
-    <div className="cat-nav" role="tablist" aria-label="Filter templates">
-      {([['all', 'All'], ['shopify', 'Shopify']] as const).map(([v, l]) => <button key={v} role="tab" aria-selected={cat === v} className={`chip ${cat === v ? 'on' : ''}`} onClick={() => setCat(v)}>{v === 'shopify' && <ShoppingBag size={13} />}{l}</button>)}
-      {categories.map(c => <button key={c.id} role="tab" aria-selected={cat === c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>{c.short}</button>)}
+    <div className="cat-nav" role="tablist" aria-label="Solution type">
+      <button role="tab" aria-selected={cat === 'all'} className={`chip ${cat === 'all' ? 'on' : ''}`} onClick={() => setCat('all')}>All</button>
+      {categories.map(c => <button key={c.id} role="tab" aria-selected={cat === c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>{catIcon[c.id]}{c.short}</button>)}
     </div>
-    {cat === 'shopify' && <Callout tone="info" title="Shopify collection">Shopify agencies can sell these with the Shopify Admin API: shopping help on the storefront, order exceptions in the back office, a configurator, and staff access from ChatGPT or Claude.</Callout>}
     <div style={{ marginTop: 20 }}>{groups.map(g => <section key={g.id} className="cat-section">
-      <header><h2>{g.name}</h2><p>{g.description}</p></header>
-      <div className="tpl-grid">{list.filter(t => t.category === g.id).map(t => <TemplateCard key={t.id} t={t} />)}</div>
+      <header><h2 style={{ fontSize: 22, fontWeight: 800 }}>{g.name}</h2><p>{g.description}</p></header>
+      <div className="tpl-grid">{list.filter(t => t.category === g.id).map(t => <TemplateCard key={t.id} t={t} fits={fits(t).map(c => c.name)} />)}</div>
     </section>)}
-    {!list.length && <p className="muted">No templates match. Try a different word, or start a custom proposal from a client.</p>}</div>
+    {!list.length && <p className="muted">No templates match. Try a different word, or start a custom solution from a client.</p>}</div>
     <p className="subtle" style={{ fontSize: 12.5, marginTop: 12 }}>Templates are prototype solution patterns built on documented NitroStack capabilities (MCP SDK, Studio, NitroChat, MCP Apps, NitroCloud). They aren’t verified production implementations; readiness is shown per integration.</p>
   </>;
 }
 
-export function TemplateCard({ t }: { t: Template }) {
+export function TemplateCard({ t, fits = [] }: { t: Template; fits?: string[] }) {
+  const first = t.walkthrough.steps[0];
   return <a href={href(`templates/${t.id}`)} className="tpl">
-    <div className="row-between"><span className={`tpl-icon cat-${t.category}`}>{catIcon[t.category]}</span>{t.shopify && <Badge tone="green"><ShoppingBag size={11} />Shopify</Badge>}</div>
-    <h3>{t.name}</h3><p>{t.pitch}</p>
-    <div className="tpl-foot"><Badge>{deliveryLabel[t.delivery]}</Badge><span className="subtle" style={{ fontSize: 12 }}>~{templateHours(t)} h · {t.buyers}</span></div>
+    <div className={`tpl-art cat-${t.category}`} aria-hidden><div className="tpl-art-inner"><b>{first.user ? `“${first.user.replace('{client}', 'Client')}”` : t.walkthrough.persona}</b><span>{first.reply.replace('{client}', 'the client').slice(0, 70)}…</span></div></div>
+    <div className="tpl-body"><h3>{t.name}</h3><p>{t.pitch}</p>
+      <div className="tpl-foot"><Badge>{deliveryLabel[t.delivery]}</Badge>{ecosystemsOf(t).slice(0, 2).map(x => <Badge key={x} tone="gray">{x}</Badge>)}</div>
+      {fits.length > 0 && <span className="prepared">Could suit {fits.slice(0, 2).join(', ')}{fits.length > 2 ? ` +${fits.length - 2}` : ''}</span>}</div>
   </a>;
 }
 

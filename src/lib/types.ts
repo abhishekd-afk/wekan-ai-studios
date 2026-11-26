@@ -62,6 +62,23 @@ export type Proposal = {
   pendingAction: PendingAction; discovery?: Discovery; expandsProjectId?: ID; phase?: number;
   presentation?: PresentationSettings; presentationVersions?: PresentationVersion[]; approvalCondition?: { text: string; met?: string }; followup?: string;
   presentedAt?: string; contactId?: ID;
+  journey?: Journey;
+};
+
+export type StageId = 'discovery' | 'solution' | 'scope' | 'agreement' | 'build' | 'launch' | 'maintain';
+export type Problem = { id: string; text: string; source: string; on: boolean };
+export type DiscoveryDraft = {
+  business: string; businessSources: string[]; systems: string[]; problems: Problem[];
+  candidates: string[]; chosen?: string; answers: Record<string, 'yes' | 'no' | 'unsure'>; unread: string[];
+};
+export type Slide = { id: string; kind: string; title: string; body: string; hidden?: boolean };
+export type Journey = {
+  discovery?: DiscoveryDraft;
+  steps: Record<string, string>;
+  confirmed: Partial<Record<StageId, { date: string; fp: string }>>;
+  slides?: Slide[];
+  agreementSent?: string; signoff?: { by: string; date: string; note: string };
+  notes?: { id: string; text: string; date: string }[];
 };
 
 export type AssistanceKind = 'consultation' | 'implementation';

@@ -1,4 +1,5 @@
-import { ActionBar } from './Workspace';
+import { ClientHub } from './journey/Journey';
+import { startOpportunity } from '../lib/journey';
 import { useRef, useState } from 'react';
 import { Archive, ArrowRight, Calendar, ClipboardList, Compass, ExternalLink, FileText, Mail, MessageSquare, MoreHorizontal, Pencil, Phone, Plus, Sparkles, Star, Trash2, Upload, Users } from 'lucide-react';
 import { useStore } from '../lib/store';
@@ -14,10 +15,10 @@ import { NotFound } from './NotFound';
 const kindIcon: Record<ActivityKind, JSX.Element> = { note: <MessageSquare size={14} />, call: <Phone size={14} />, email: <Mail size={14} />, meeting: <Calendar size={14} />, system: <ClipboardList size={14} /> };
 const kindLabel: Record<ActivityKind, string> = { note: 'Note', call: 'Call', email: 'Email', meeting: 'Meeting', system: 'Update' };
 
-export function NewProposalMenu({ clientId, label = 'New proposal', variant = 'secondary' }: { clientId: string; label?: string; variant?: 'primary' | 'secondary' }) {
+export function NewProposalMenu({ clientId, label = 'New opportunity', variant = 'secondary' }: { clientId: string; label?: string; variant?: 'primary' | 'secondary' }) {
   return <Menu trigger={open => <Button variant={variant} icon={<Plus size={15} />} onClick={open}>{label}</Button>} items={[
-    { label: 'Find an opportunity', hint: 'Suggestions from their website, notes and documents', icon: <Compass size={15} />, onSelect: () => go(`clients/${clientId}/discover`) },
-    { label: 'I know what they need', hint: 'Turn a requirement into a proposal', icon: <ClipboardList size={15} />, onSelect: () => go(`clients/${clientId}/requirement`) },
+    { label: 'Start discovery', hint: 'We prepare findings from their website, notes and documents', icon: <Compass size={15} />, onSelect: () => { const pid = startOpportunity(clientId); go(`clients/${clientId}/o/${pid}/discovery/business`); } },
+    { label: 'I know what they need', hint: 'Skip discovery and start from their requirement', icon: <ClipboardList size={15} />, onSelect: () => go(`clients/${clientId}/requirement`) },
     { label: 'Start from a template', icon: <Sparkles size={15} />, onSelect: () => { sessionStorage.setItem('template-for-client', clientId); go('templates'); } },
   ]} />;
 }
@@ -35,7 +36,7 @@ export function ClientDetail({ id, tab }: { id: string; tab: string }) {
     <PageHeader crumbs={[{ label: 'Clients', to: 'clients' }, { label: c.name }]}
       title={<span className="row" style={{ gap: 12 }}><ClientLogo c={c} />{c.name}{c.status === 'archived' && <Badge>Archived</Badge>}</span>}
       meta={<>{c.website && <a href={c.website} target="_blank" rel="noreferrer" className="row" style={{ gap: 4 }}>{domain(c.website)}<ExternalLink size={12} /></a>}{c.industry && <span>{c.industry}</span>}<span>Added {day(c.created)}</span></>}
-      actions={<>{showProposalMenu && <NewProposalMenu clientId={id} />}
+      actions={<>{showProposalMenu && tab !== '' && <NewProposalMenu clientId={id} />}
         <Menu trigger={open => <button className="icon-btn" aria-label="More actions" onClick={open}><MoreHorizontal size={16} /></button>} items={[
           { label: 'Edit client', icon: <Pencil size={15} />, onSelect: () => setEditing(true) },
           c.status === 'active' ? { label: 'Archive client', hint: 'Hidden from the list. History is kept.', icon: <Archive size={15} />, onSelect: () => { setClientStatus(id, 'archived'); toast(`${c.name} archived`); } }
@@ -45,8 +46,7 @@ export function ClientDetail({ id, tab }: { id: string; tab: string }) {
     {tab === 'activity' ? <ActivityTab clientId={id} items={activities} contacts={contacts} />
       : tab === 'contacts' ? <ContactsTab clientId={id} contacts={contacts} />
       : tab === 'documents' ? <DocumentsTab clientId={id} />
-      : <Overview id={id} />}
-    {!tab && c.status==='active' && clientSummary(s,c).link && <ActionBar back="clients"><Button variant="primary" onClick={()=>go(clientSummary(s,c).link)}>{clientSummary(s,c).next}</Button></ActionBar>}
+      : <ClientHub id={id} />}
     <EditClient open={editing} onClose={() => setEditing(false)} id={id} />
   </>;
 }

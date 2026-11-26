@@ -29,3 +29,14 @@
 - Public template directory lists community connections; it does not establish deployability of the candidate templates here: [Templates](https://nitrostack.ai/templates). Pricing context: [Cloud pricing](https://nitrostack.ai/cloud/pricing).
 - Third-party APIs referenced by templates: [Shopify Admin API](https://shopify.dev/docs/api/admin-graphql), [HubSpot API](https://developers.hubspot.com/docs/api-reference/overview), [Salesforce REST](https://developer.salesforce.com/docs/platform/api-rest/guide/intro-rest.html), [Google Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
 - Interaction principles: [NN/g heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/), [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/), [EAST](https://www.bi.team/east-tool/methodology/), [COM-B](https://pmc.ncbi.nlm.nih.gov/articles/PMC3096582/); onboarding/workspace conventions from [Vercel accounts](https://vercel.com/docs/accounts) and [Linear workspaces](https://linear.app/docs/workspaces).
+
+## Guided-journey overhaul (Nov 2026)
+| Decision | Why |
+| --- | --- |
+| Replace tabbed proposal/project workspaces with a 7-stage, ~33-step guided journey per opportunity | One purpose and one primary action per screen; the journey map in the sidebar answers "where am I / what's done / what's next". Domain logic (economics, feasibility gate, agreements, delivery) is unchanged underneath. |
+| Explicit stage confirmation + fingerprints instead of a workflow engine | Simplest mechanism that distinguishes generated vs confirmed and reopens downstream decisions when inputs change. |
+| Template selection is its own step with recommended + ≤2 alternatives + custom | The agency must see and choose the template; Hick's law limits options. |
+| Presentation = editable 11-slide narrative (today → problem → gap → solution → demo → value → fit → plan → investment → next) | Consultative-selling structure adapted per client; investment slide is always rendered from live pricing; no agency economics anywhere in slides. |
+| Help is on demand per step (question / developer / implementation) | Contextual and discoverable without a persistent chat column. The assistant is rule-based and honest about being a prototype. |
+| Template classifications: AI Assistants, Automation, MCP Apps, MCP Integrations; platforms are a filter | Shopify etc. are compatibility attributes, not solution types. |
+| NGL-inspired visual language | Research access: Lazyweb, Screensdesign, Uiland and the founder podcast pages were reachable as text only — screen images weren't inspected (Uiland screens require sign-in; the YouTube talk wasn't reviewed). Visual choices follow NGL's publicly known style (vivid gradient, bold rounded type, single big CTA, celebratory feedback) plus GOV.UK task-list/check-answers patterns, which were read in full. |

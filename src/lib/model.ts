@@ -43,7 +43,19 @@ export function newProposal(opts: { org: Organization; client: Client; template?
   };
 }
 
-export const outcomeFor = (t: Template, c: Client) => ({
+const specific: Record<string, (n: string) => string> = {
+  'appointment-booking': n => `${n}'s customers book any time, without waiting on the phone.`,
+  'employee-knowledge': n => `${n}'s staff get answers from approved documents in seconds.`,
+  reporting: n => `${n}'s weekly report builds itself, with a plain-language summary.`,
+  approvals: n => `${n}'s approvals move in hours, with a record of every decision.`,
+  'customer-onboarding': n => `${n}'s new customers finish onboarding without chasing.`,
+  'dealer-portal': n => `${n}'s dealers check stock and orders themselves, any time.`,
+  'status-portal': n => `${n}'s customers check status themselves instead of calling.`,
+  'shopify-mcp': n => `${n}'s team gets store answers from ChatGPT or Claude in seconds.`,
+  'crm-integration': n => `${n}'s sales team keeps the CRM up to date by just asking.`,
+  'erp-integration': n => `${n}'s staff get ERP answers without waiting on a specialist.`,
+};
+export const outcomeFor = (t: Template, c: Client) => specific[t.id]?.(c.name) ?? ({
   conversion: `${c.name}'s shoppers find the right product faster and buy with more confidence.`,
   leads: `${c.name} responds to every enquiry immediately and spends sales time only on good-fit leads.`,
   support: `${c.name}'s customers get instant answers to common questions while staff focus on real problems.`,

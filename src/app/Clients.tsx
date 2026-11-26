@@ -5,9 +5,16 @@ import { go, href } from '../lib/router';
 import { addClient, currentOrg, findDuplicate } from '../lib/actions';
 import { clientSummary } from '../lib/model';
 import { ago, domain, validEmail, validUrl } from '../lib/format';
-import { Badge, Button, ButtonLink, Disclosure, Empty, FillDemo, Input, Modal, PageHeader, Select, Textarea, feedback, useDraft } from '../ui';
+import { Badge, Button, ButtonLink, Disclosure, Empty, FillDemo, Input, Modal, PageHeader, Select, Textarea, feedback, toast, useDraft } from '../ui';
 import type { Client } from '../lib/types';
 
+/** Distinct, internally consistent fictional businesses (each with seeded website observations). */
+export const demoProfiles = [
+  { name: 'Oak & Ember Home', website: 'oakandember.example', industry: 'Retail · Shopify', size: '10–20', description: 'Shopify home décor store. We run their paid social. Customers email a lot of questions about rug sizes and materials before buying.', contactName: 'Jamie Cole', contactEmail: 'jamie@oakandember.example', contactTitle: 'Owner' },
+  { name: 'Northwind Supply', website: 'northwindsupply.example', industry: 'Manufacturing', size: '50–100', description: 'Industrial supplies distributor. We manage their website. Dealers phone and email every day for stock levels and price lists.', contactName: 'Rosa Diaz', contactEmail: 'rosa@northwindsupply.example', contactTitle: 'Sales operations lead' },
+  { name: 'Peak Physio', website: 'peakphysio.example', industry: 'Healthcare', size: '10–20', description: 'Three-clinic physiotherapy practice. Reception spends mornings on booking calls; patients can only book by phone.', contactName: 'Sam Patel', contactEmail: 'sam@peakphysio.example', contactTitle: 'Practice manager' },
+  { name: 'Ledgerline Bookkeeping', website: 'ledgerline.example', industry: 'Professional services', size: '10–20', description: 'Bookkeeping firm. Staff re-type receipts and invoices from PDFs into accounting software every week.', contactName: 'Hana Ito', contactEmail: 'hana@ledgerline.example', contactTitle: 'Founder' },
+];
 export const industries = ['', 'Retail · Shopify', 'Retail · Other e-commerce', 'Healthcare', 'Professional services', 'Logistics', 'Manufacturing', 'Hospitality', 'Real estate', 'Education', 'SaaS / Software', 'Non-profit', 'Other'];
 
 export const ClientLogo = ({ c }: { c: Pick<Client, 'name'> }) => {
@@ -19,7 +26,7 @@ const clientFilters = ['All clients','New client','In discussion','Proposal pres
 
 export function ClientsPage() {
   const s = useStore(); const org = currentOrg(s)!;
-  const [q, setQ] = useState(''); const [filter, setFilter] = useState('All clients'); const [source, setSource] = useState('Any source'); const [adding, setAdding] = useState(false);
+  const [q, setQ] = useState(''); const [filter, setFilter] = useState('All clients'); const [source, setSource] = useState('Any source'); const [adding, setAdding] = useState(() => location.hash.includes('?add'));
   const rows = useMemo(() => s.clients.filter(c => c.orgId === org.id).map(c => {
     const proposal = s.proposals.filter(p=>p.clientId===c.id).sort((a,b)=>b.updated.localeCompare(a.updated))[0];
     const projects = s.projects.filter(p=>p.clientId===c.id);
@@ -88,7 +95,7 @@ export function AddClientModal({ open, onClose, onCreated }: { open: boolean; on
     if (id) { clear(); setF(blank); onClose(); onCreated(id); }
   };
   return <Modal open={open} onClose={onClose} title="Add client" description="Only the company name is required. Add the rest now or later."
-    footer={<><span className="grow"><FillDemo onFill={() => setF({ name: 'Oak & Ember Home', website: 'oakandember.example', industry: 'Retail · Shopify', size: '10–20', description: 'Shopify home décor store. We run their paid social. Customers email a lot of questions about rug sizes and materials before buying.', contactName: 'Jamie Cole', contactEmail: 'jamie@oakandember.example', contactTitle: 'Owner' })} /></span>
+    footer={<><span className="grow"><FillDemo onFill={() => { const next = demoProfiles.find(d => !findDuplicate(d.name, d.website)); if (next) setF(next); else toast('All demo businesses are already added — type your own.', 'info'); }} /></span>
       <Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={submit} loading={busy} disabled={Boolean(dup)}>Add client</Button></>}>
     <form onSubmit={e => { e.preventDefault(); submit(); }} className="stack">
       <Input label="Company name" value={f.name} onChange={set('name')} error={errors.name} autoFocus placeholder="Acme Corp" />

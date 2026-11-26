@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Bell, Briefcase, Building2, Check, ChevronsUpDown, FlaskConical, LayoutGrid, LogOut, Menu as MenuIcon, RotateCcw, Settings, Zap } from 'lucide-react';
+import { Sparkles, Briefcase, Building2, Check, ChevronsUpDown, FlaskConical, LayoutGrid, LogOut, Menu as MenuIcon, RotateCcw, Settings, Zap } from 'lucide-react';
 import { useStore, resetScenario } from '../lib/store';
 import { go, href, launcher, parse } from '../lib/router';
 import { currentOrg, me, signOut, switchOrg } from '../lib/actions';
-import { RecordNavigation, workspaceUpdates } from './Workspace';
+import { JourneyMap } from './journey/Journey';
 import { openIssues } from '../lib/model';
 import { Avatar, Menu, toast } from '../ui';
 
@@ -25,16 +25,15 @@ export function Shell({ section, children }: { section: string; children: ReactN
   const myOrgs = s.memberships.filter(m => m.accountId === user.id).map(m => s.orgs.find(o => o.id === m.orgId)!).filter(o => o?.active);
   const role = s.memberships.find(m => m.accountId === user.id && m.orgId === org.id)?.role;
   const clients = s.clients.filter(c => c.orgId === org.id && c.status === 'active').length;
-  const inboxCount = workspaceUpdates(s).filter(item=>!s.inbox?.[item.id]).length;
   const attention = s.projects.some(p => p.orgId === org.id && openIssues(p).length);
   const items = [
     { id: 'overview', label: 'Overview', icon: <LayoutGrid size={16} /> },
     { id: 'clients', label: 'Clients', icon: <Building2 size={16} />, count: clients },
     { id: 'projects', label: 'Projects', icon: <Briefcase size={16} />, alert: attention },
-    { id: 'templates', label: 'Templates', icon: <LayoutGrid size={16} /> },
-    { id: 'inbox', label: 'Inbox', icon: <Bell size={16} />, count: inboxCount },
+    { id: 'templates', label: 'Templates', icon: <Sparkles size={16} /> },
   ];
   return <div className="shell">
+    <button className="skip-link" onClick={() => (document.querySelector('main .step, main') as HTMLElement | null)?.querySelector<HTMLElement>('button, input, textarea, a')?.focus()}>Skip to content</button>
     <aside className={`sidebar ${nav ? 'open' : ''}`} aria-label="Workspace navigation">
       <Menu align="left" trigger={open => <button className="org-switch" onClick={open} aria-label="Switch organization">
         {org.logo?<img className="org-logo" src={org.logo} alt="" />:<span className="org-logo">{org.name[0]}</span>}<span style={{ minWidth: 0, flex: 1 }}><strong>{org.name}</strong><small>{role} · {myOrgs.length > 1 ? `${myOrgs.length} organizations` : 'Agency'}</small></span><ChevronsUpDown size={14} className="subtle" />
@@ -43,13 +42,12 @@ export function Shell({ section, children }: { section: string; children: ReactN
       ]} />
       <nav className="nav">
         {items.map(i => <a key={i.id} href={href(i.id)} className={section === i.id ? 'active' : ''} aria-current={section === i.id ? 'page' : undefined}>{i.icon}{i.label}{i.alert ? <span className="alert" aria-label="needs attention" /> : i.count ? <span className="count">{i.count}</span> : null}</a>)}
-        <div className="nav-label">Organization</div>
-        <a href={href('settings')} className={section === 'settings' ? 'active' : ''}><Settings size={16} />Settings</a>
       </nav>
-      <RecordNavigation />
+      <JourneyMap />
       <div className="sidebar-foot">
         <Menu align="left" trigger={open => <button className="account-btn" onClick={open}><Avatar name={user.name} /><span style={{ minWidth: 0 }}><strong>{user.name}</strong><small>{user.email}</small></span></button>} items={[
-          { label: 'Account settings', icon: <Settings size={15} />, onSelect: () => go('settings/account') },
+          { label: 'Your profile', icon: <Settings size={15} />, onSelect: () => go('settings/account') },
+          { label: 'Agency settings & team', icon: <Settings size={15} />, onSelect: () => go('settings') },
           { label: 'Sign out', icon: <LogOut size={15} />, onSelect: () => { signOut(); go('signin'); toast('Signed out'); } },
         ]} />
       </div>

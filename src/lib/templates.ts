@@ -1,10 +1,10 @@
 import type { Category, Delivery, Feature, Integration, Template, ValueModel } from './types';
 
 export const categories: { id: Category; name: string; short: string; description: string }[] = [
-  { id: 'assistant', name: 'Conversational AI Assistants', short: 'Assistants', description: 'A chat assistant on the client’s site or inside their team’s tools.' },
-  { id: 'automation', name: 'Workflow Automation', short: 'Automation', description: 'Background work that moves, checks and routes information.' },
-  { id: 'app', name: 'Interactive AI Applications', short: 'Applications', description: 'Portals and tools customers or staff use directly.' },
-  { id: 'integration', name: 'AI Enablement & MCP Integrations', short: 'Integrations', description: 'Make a client’s software usable from ChatGPT, Claude and other AI assistants.' },
+  { id: 'assistant', name: 'AI Assistants', short: 'AI Assistants', description: 'Answers questions and guides people — on the client’s website or inside their team’s tools.' },
+  { id: 'automation', name: 'Automation', short: 'Automation', description: 'Quietly does repetitive work in the background: reads, checks, routes and reports.' },
+  { id: 'app', name: 'MCP Apps', short: 'MCP Apps', description: 'Interactive apps — portals, builders and dashboards — that customers or staff use directly.' },
+  { id: 'integration', name: 'MCP Integrations', short: 'MCP Integrations', description: 'Makes a client’s software usable from ChatGPT, Claude and other AI assistants.' },
 ];
 
 const I = (id: string, name: string, authorization: string, readiness: Integration['readiness'] = 'documented'): Integration => ({ id, name, readiness, authorization });
@@ -291,3 +291,7 @@ export const deliveryHelp: Record<Delivery, string> = {
   custom: 'Template provides the pattern; meaningful custom development is required.',
 };
 export const templateHours = (t: Template) => t.features.reduce((s, f) => s + f.hours, 0);
+
+/** Platforms a template works with — a filter, not a classification. */
+export const ecosystems = ['Shopify', 'HubSpot', 'Salesforce', 'Google Workspace', 'Zendesk', 'ERP', 'Custom API'] as const;
+export const ecosystemsOf = (t: Template): string[] => [...new Set(t.integrations.map(i => /shopify/i.test(i.name) ? 'Shopify' : /hubspot/i.test(i.name) ? 'HubSpot' : /salesforce/i.test(i.name) ? 'Salesforce' : /google|drive|sheets|calendar/i.test(i.name) ? 'Google Workspace' : /zendesk|freshdesk/i.test(i.name) ? 'Zendesk' : /erp/i.test(i.name) ? 'ERP' : /api|postgres/i.test(i.name) ? 'Custom API' : '').filter(Boolean))];

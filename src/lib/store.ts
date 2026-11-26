@@ -3,6 +3,7 @@ import { parse, type Scenario } from './router';
 import { seed } from './seeds';
 import { agreementText, commercialFingerprint, legacyCommercialFingerprint, legacyTechnicalFingerprint, technicalFingerprint } from './agreement';
 import type { Store } from './types';
+import { migrateJourney } from './journey';
 
 const key = (s: Scenario) => `agency-kit-v4:${s}`;
 let current: Store | null = null;
@@ -45,11 +46,11 @@ function load(s: Scenario): Store {
           agreement.fingerprint = commercialFingerprint(proposal);
           if (agreement.accepted && proposal.review?.fingerprint === legacyTechnicalFingerprint(proposal)) proposal.review.fingerprint = technicalFingerprint(proposal);
         }
-        return parsed;
+        return migrateJourney(parsed);
       }
     }
   } catch { /* fall through to seed */ }
-  const fresh = seed(s);
+  const fresh = migrateJourney(seed(s));
   save(s, fresh);
   return fresh;
 }

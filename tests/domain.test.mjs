@@ -230,3 +230,47 @@ test('requesting revisions cancels the pending agreement', () => {
   assert.equal(proposal.agreements.length, 0);
   assert.equal(L.prepareAgreement(id).ok, false);
 });
+
+test('journey: discovery is not final until confirmed; edits after confirming need reconfirmation', () => {
+  use('agency');
+  const pid = L.startOpportunity('c_lumen');
+  let p = () => L.getStore().proposals.find(x => x.id === pid);
+  assert.equal(L.stageState(L.getStore(), p(), 'discovery'), 'current');
+  assert.ok(p().journey.discovery.business.length > 10, 'discovery is prepared from existing data');
+  L.setDiscovery(pid, d => { d.chosen = d.candidates[0]; });
+  assert.equal(L.stageState(L.getStore(), p(), 'discovery'), 'current', 'choosing is not confirming');
+  L.confirmStage(pid, 'discovery');
+  assert.equal(L.stageState(L.getStore(), p(), 'discovery'), 'done');
+  L.setDiscovery(pid, d => { d.systems.push('Spreadsheets'); });
+  assert.equal(L.stageState(L.getStore(), p(), 'discovery'), 'attention');
+});
+
+test('journey: scope changes reopen the confirmed solution package; price edits do not stale scope', () => {
+  use('agency');
+  const pid = L.startOpportunity('c_lumen');
+  const p = () => L.getStore().proposals.find(x => x.id === pid);
+  L.setDiscovery(pid, d => { d.chosen = 'appointment-booking'; }); L.confirmStage(pid, 'discovery');
+  L.applyTemplate(pid, 'appointment-booking');
+  L.setJourney(pid, (j, x) => { j.slides = L.defaultSlides(L.getStore(), x); });
+  L.confirmStage(pid, 'solution'); L.recordReview(pid, 'feasible', '', ''); L.confirmStage(pid, 'scope');
+  assert.equal(L.stageState(L.getStore(), p(), 'agreement'), 'current');
+  L.editProposal(pid, x => { x.features.push({ id: 'fx', name: 'SMS reminders', hours: 6 }); }, 'Scope changed');
+  assert.equal(L.stageState(L.getStore(), p(), 'scope'), 'attention');
+  assert.equal(L.stageState(L.getStore(), p(), 'solution'), 'attention', 'pricing must be reconfirmed');
+  assert.notEqual(L.stageState(L.getStore(), p(), 'agreement'), 'current', 'cannot share while upstream needs attention');
+});
+
+test('journey: opportunities for the same client progress independently', () => {
+  use('agency');
+  const a = L.startOpportunity('c_lumen'); const b = L.startOpportunity('c_lumen');
+  L.setDiscovery(a, d => { d.chosen = d.candidates[0]; }); L.confirmStage(a, 'discovery');
+  const s = L.getStore();
+  assert.equal(L.stageState(s, s.proposals.find(x => x.id === a), 'discovery'), 'done');
+  assert.equal(L.stageState(s, s.proposals.find(x => x.id === b), 'discovery'), 'current');
+});
+
+test('journey: client slides never contain agency economics', () => {
+  const s = use('agency'); const p = s.proposals.find(x => x.id === 'p_bloom');
+  const text = JSON.stringify(L.defaultSlides(s, p));
+  assert.ok(!/1,500|62\.5|margin|profit|hourly|\$62/i.test(text));
+});
