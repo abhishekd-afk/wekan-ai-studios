@@ -71,7 +71,7 @@ function Setup({ j }: { j: Project }) {
   const [auth, setAuth] = useState<string | null>(null); const [approved, setApproved] = useState(false);
   const missing = setupMissing(j);
   const int = p.integrations.find(i => i.id === auth);
-  const fill = () => patchProject(j.id, x => { x.config = { name: `${c.name.split(/[ &]/)[0]} Helper`, contact: contacts[0]?.email || `support@${c.website.replace(/^https?:\/\//, '') || 'client.example'}`, tone: 'Warm and concise' }; x.owner = contacts.find(k => k.primary)?.name ?? contacts[0]?.name ?? 'Client owner'; if (x.delivery !== 'one-click') x.repo = `https://github.com/northstar-digital/${c.name.toLowerCase().replace(/[^a-z]+/g, '-')}-assistant`; });
+  const fill = () => patchProject(j.id, x => { x.config = { name: `${c.name.split(/[ &]/)[0]} Helper`, contact: contacts[0]?.email || `support@${c.website.replace(/^https?:\/\//, '') || 'client.example'}`, tone: 'Warm and concise' }; x.owner = contacts.find(k => k.primary)?.name ?? contacts[0]?.name ?? 'Client owner'; if (x.delivery !== 'one-click') x.repo = `https://github.com/${s.orgs.find(o => o.id === x.orgId)?.slug ?? 'agency'}/${c.name.toLowerCase().replace(/[^a-z]+/g, '-')}-assistant`; });
   return <>
     <div className="row-between"><p className="muted">{missing.length ? `${missing.length} item${missing.length > 1 ? 's' : ''} left: ${missing.join(', ')}.` : 'Setup is complete.'}</p><FillDemo onFill={fill} /></div>
     <Card title="Client authorization" action={<Simulated />}>
@@ -105,11 +105,13 @@ function Build({ j }: { j: Project }) {
 
 /* ---------- Tests ---------- */
 function Tests({ j }: { j: Project }) {
+  const [fixing, setFixing] = useState(false);
   return <>
+    {fixing && <><Callout title="Fix it here, then run the tests again" action={<Button size="sm" variant="ghost" onClick={() => setFixing(false)}>Done</Button>} /><Setup j={j} /></>}
     {!j.tests ? <Card><div className="empty"><h3>Ready to test</h3><p>Runs sample scenarios against the client’s systems and checks the escalation path.</p></div></Card>
       : <Card title={`Test results · ${day(j.tests.date)}`} action={j.tests.results.every(r => r.ok) ? <Badge tone="green">Passed</Badge> : <Badge tone="red">{j.tests.results.filter(r => !r.ok).length} failed</Badge>}>
         <div>{j.tests.results.map(r => <div key={r.name} className="test-row">{r.ok ? <Check size={16} className="ok" /> : <CircleAlert size={16} className="bad" />}<div style={{ flex: 1 }}><strong style={{ fontWeight: 500 }}>{r.name}</strong><p className="muted" style={{ fontSize: 13 }}>{r.detail}</p>
-          {!r.ok && r.fix && <div style={{ marginTop: 6 }}>{r.fix === 'authorize' || r.fix === 'config' ? <Button size="sm" onClick={() => { patchProject(j.id, x => { x.stage = 'setup'; }); toast('Back in setup — fix it, then complete setup again', 'info'); }}>{r.fix === 'authorize' ? 'Fix access in setup' : 'Fix configuration in setup'}</Button> : null}</div>}</div></div>)}</div>
+          {!r.ok && r.fix && <div style={{ marginTop: 6 }}>{r.fix === 'authorize' || r.fix === 'config' ? <Button size="sm" onClick={() => setFixing(true)}>{r.fix === 'authorize' ? 'Fix access' : 'Fix configuration'}</Button> : null}</div>}</div></div>)}</div>
       </Card>}
     <Card title="Simulation controls" action={<Simulated />}><Toggle checked={j.simulateFailure.tests} onChange={v => patchProject(j.id, x => { x.simulateFailure.tests = v; })} label="Make the next test run fail" description="Demonstrates failure and recovery." /></Card>
   </>;

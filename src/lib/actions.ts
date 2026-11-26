@@ -331,7 +331,7 @@ export function runTests(id: string): Result<boolean> {
   const results: TestResult[] = [];
   const unauthorized = prop.integrations.filter(i => !p.authorized.includes(i.id));
   results.push(unauthorized.length ? { name: 'Client system access', ok: false, detail: `${unauthorized.map(i => i.name).join(', ')} returned 401 Unauthorized.`, fix: 'authorize' } : { name: 'Client system access', ok: true, detail: 'All connected systems responded.' });
-  results.push(p.simulateFailure.tests ? { name: 'Functional scenarios', ok: false, detail: '2 of 12 sample conversations returned an answer without a source link.', fix: 'config' } : { name: 'Functional scenarios', ok: true, detail: '12 of 12 sample scenarios passed.' });
+  results.push(p.simulateFailure.tests ? { name: 'Functional scenarios', ok: false, detail: '2 of 12 sample scenarios returned an incomplete result — usually a configuration value. Check configuration and run again.', fix: 'config' } : { name: 'Functional scenarios', ok: true, detail: '12 of 12 sample scenarios passed.' });
   results.push({ name: 'Escalation path', ok: Boolean(p.config.contact?.includes('@')), detail: p.config.contact?.includes('@') ? `Hand-off reaches ${p.config.contact}.` : 'No valid escalation email.', fix: p.config.contact?.includes('@') ? undefined : 'config' });
   const passed = results.every(r => r.ok);
   update(d => { const j = proj(d, id); j.tests = { date: now(), results }; if (passed && j.stage === 'test') j.stage = 'deploy'; if (p.simulateFailure.tests) j.simulateFailure.tests = false; });

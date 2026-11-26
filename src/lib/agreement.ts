@@ -35,6 +35,7 @@ export function agreementText(p: Proposal, client: Client, org: Organization, te
     '',
     '3. Systems and access the client provides',
     ...(p.integrations.length ? p.integrations.map(i => `  • ${i.name}: ${i.authorization}`) : ['  • None beyond hosting accounts.']),
+    ...(p.review?.outcome === 'conditions' && p.review.conditions.trim() ? ['', 'Delivery conditions:', `  • ${p.review.conditions.trim()}`] : []),
     '',
     '4. Fees',
     `  • Implementation: ${usd(p.pricing.price)} (fixed fee)`,

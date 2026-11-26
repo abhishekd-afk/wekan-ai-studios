@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, CircleHelp, Download, MoreHorizontal, Pencil, Plus, Presentation as PresentIcon, Printer, Trash2, Undo2, X } from 'lucide-react';
-import { useStore } from '../lib/store';
+import { getStore, useStore } from '../lib/store';
 import { go, href } from '../lib/router';
 import { editProposal, feasibilityLabel, prepareAgreement, presentProposal, recordAcceptance, recordResponse, recordReview, reopenProposal, reviewCurrent, reviewRequired } from '../lib/actions';
 import { accepted, awaitingReacceptance, proposalStatus } from '../lib/model';
@@ -40,6 +40,7 @@ export function ProposalDetail({ id, tab }: { id: string; tab: string }) {
   const present = () => {
     const errs = pricingErrors(p.pricing);
     if (errs.length) { toast(errs[0], 'error'); go(`${base}/pricing`); return; }
+    if (p.review && !reviewCurrent(p) && p.review.fingerprint !== technicalFingerprint(p) && !confirm('Scope changed since the technical review. Present anyway? You’ll need to update the review before the agreement.')) { go(`${base}/technical`); return; }
     if (e.profit < 0 && !confirm(`At ${usd(p.pricing.price)} this project loses ${usd(-e.profit)}. Present anyway?`)) { go(`${base}/pricing`); return; }
     presentProposal(id); toast(p.status === 'revising' ? 'Revised proposal marked as presented' : 'Marked as presented'); go(`present/${id}`);
   };
@@ -54,7 +55,7 @@ export function ProposalDetail({ id, tab }: { id: string; tab: string }) {
     presented: <Button variant="primary" onClick={() => setModal('response')}>Record client response</Button>,
     revising: <Button variant={revised ? 'primary' : 'secondary'} icon={<PresentIcon size={15} />} onClick={present}>Present revised proposal</Button>,
     approved: p.pendingAction === 'agreement' && needsReview ? (s.requests.some(r => r.proposalId === id && r.kind === 'consultation' && r.status === 'requested') ? <Button variant="secondary" onClick={() => go(`${base}/technical`)}>Waiting for developer review</Button>
-      : <Button variant="primary" onClick={() => { go(`${base}/technical`); setModal(selfReview ? 'review' : 'consult'); }}>{selfReview ? 'Record technical review' : 'Ask a developer to review'}</Button>) : <Button variant="primary" onClick={agreement}>Prepare agreement</Button>,
+      : <Button variant="primary" onClick={() => { go(`${base}/technical`); setModal(selfReview ? 'review' : 'consult'); }}>{selfReview ? (p.review ? 'Update technical review' : 'Record technical review') : 'Ask a developer to review'}</Button>) : <Button variant="primary" onClick={agreement}>Prepare agreement</Button>,
     agreement: <Button variant="primary" onClick={() => setModal('accept')}>Record acceptance</Button>,
     won: project ? <Button variant="primary" onClick={() => go(`projects/${project.id}`)}>Open project <ArrowRight size={15} /></Button> : null,
     declined: <Button onClick={() => { reopenProposal(id); toast('Proposal reopened'); }} icon={<Undo2 size={15} />}>Reopen</Button>,
@@ -126,16 +127,17 @@ function OverviewTab({ p }: { p: Proposal }) {
   const locked = p.status === 'won' && !awaitingReacceptance(p);
   const toggle = (fid: string) => {
     const r = editProposal(p.id, d => { d.disabled = d.disabled.includes(fid) ? d.disabled.filter(x => x !== fid) : [...d.disabled, fid]; }, 'Scope changed');
-    if (r.ok) toast(r.value.reacceptance ? 'Scope changed — the client must accept a new agreement' : r.value.reviewStale ? 'Scope changed — technical review needs updating' : 'Scope updated');
+    if (r.ok) scopeToast(p.id, r.value.reacceptance ? 'Scope changed — the client must accept a new agreement' : r.value.reviewStale ? 'Scope changed — technical review needs updating' : 'Scope updated');
   };
   const addFeature = () => {
     const h = Number(nf.hours); if (!nf.name.trim() || !(h > 0)) return toast('Enter a feature name and hours.', 'error');
     const r = editProposal(p.id, d => { d.features.push({ id: uid('f'), name: nf.name.trim(), hours: h }); }, 'Scope changed');
-    if (r.ok) { setAdding(false); setNf({ name: '', hours: '8' }); toast(r.value.reviewStale ? 'Feature added — technical review needs updating' : 'Feature added'); }
+    if (r.ok) { setAdding(false); setNf({ name: '', hours: '8' }); scopeToast(p.id, r.value.reviewStale ? 'Feature added — technical review needs updating' : 'Feature added'); }
   };
   const cv = clientValue(t?.valueModel ?? 'time', p.pricing.value);
   return <div className="detail">
     <div className="stack-lg">
+      {p.review && p.review.fingerprint !== technicalFingerprint(p) && <Callout tone="warning" title="Technical review is out of date" action={<Button size="sm" onClick={() => go(`proposals/${p.id}/technical`)}>Update review</Button>}>Scope or integrations changed since it was reviewed.</Callout>}
       <section><span className="eyebrow">Outcome for {c.name}</span><p style={{ fontSize: 18, fontWeight: 500, letterSpacing: '-.01em', marginTop: 4 }}>{p.outcome}</p>{p.problem && <p className="muted" style={{ marginTop: 6 }}>Problem: {p.problem}</p>}</section>
       {t ? <section><h2 className="section-title">What {c.name} will see</h2><Walkthrough template={t} client={c.name} context={`${c.description} ${c.industry} ${p.customNotes}`} /></section>
         : <Callout title="Custom solution">There’s no template walkthrough for custom work. Describe the experience in the requirement and use the client presentation to walk through scope.</Callout>}
@@ -160,6 +162,12 @@ function OverviewTab({ p }: { p: Proposal }) {
       {p.revisions.length > 0 && <Card title="Revisions"><div className="stack-sm">{[...p.revisions].reverse().slice(0, 4).map(r => <div key={r.id} style={{ fontSize: 13 }}><div className="row-between"><span>{r.reason}</span><span className="subtle">{day(r.date)}</span></div><span className="subtle">{usd(r.price)} · {r.summary}</span></div>)}</div></Card>}
     </aside>
   </div>;
+}
+/** After a scope change, say what happened to the margin so the price can be revisited. */
+function scopeToast(id: string, msg: string) {
+  const p = getStore().proposals.find(x => x.id === id)!; const e = economics(p.pricing);
+  if (e.margin !== null && e.margin < p.pricing.targetMargin) toast(`${msg}. Margin is now ${pct(e.margin)} — below your ${p.pricing.targetMargin}% target.`, 'info', { label: 'Review price', to: `proposals/${id}/pricing` });
+  else toast(msg);
 }
 // After acceptance, scope edits go through an explicit change request: we re-enable the optional feature toggle path by marking the agreement superseded.
 function toggleLock(id: string) {
@@ -296,7 +304,7 @@ function TechnicalTab({ p, onReview, onConsult, onImplement }: { p: Proposal; on
     </div>
     <aside className="aside">
       <Card title="Built from">{t ? <div className="stack-sm"><a className="text-link" href={href(`templates/${t.id}`)}>{t.name}</a><Badge>{deliveryLabel[t.delivery]}</Badge>{related.length > 0 && <p className="subtle" style={{ fontSize: 12.5 }}>Shares components with {related.map(r => r.name).join(', ')}.</p>}</div> : <p className="muted">Custom — no template match.</p>}</Card>
-      <Card title="Missing components">{missing.length ? <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }} className="muted">{missing.map(m => <li key={m}>{m}</li>)}</ul> : <p className="muted" style={{ fontSize: 13 }}>Everything in scope is covered by the template.</p>}</Card>
+      <Card title="Missing components" action={missing.length > 0 && current ? <Badge tone="blue">Accepted in review</Badge> : undefined}>{missing.length ? <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }} className="muted">{missing.map(m => <li key={m}>{m}</li>)}</ul> : <p className="muted" style={{ fontSize: 13 }}>Everything in scope is covered by the template.</p>}</Card>
       <Card title="Need delivery help?"><p className="muted" style={{ fontSize: 13 }}>A NitroStack partner can build part or all of this for a quoted fee. The quote flows into your pricing.</p><Button size="sm" style={{ marginTop: 10 }} onClick={onImplement}>Request implementation help</Button></Card>
     </aside>
   </div>;
@@ -363,6 +371,7 @@ function ReviewModal({ open, onClose, p, onConsult }: { open: boolean; onClose: 
   const save = () => {
     if (!outcome) return toast('Choose a review outcome.', 'error');
     if (outcome === 'conditions' && !conditions.trim()) return toast('List the conditions.', 'error');
+    if (outcome === 'feasible' && checks.length < items.length) return toast('Tick every check to mark it feasible — otherwise choose “Feasible with conditions”.', 'error');
     const r = recordReview(p.id, outcome, notes, conditions); if (!r.ok) return;
     onClose();
     if (r.value === 'resumed') { toast('Review saved — agreement prepared'); go(`proposals/${p.id}/agreement`); }

@@ -107,7 +107,9 @@ await journey('Persona A: discover → price → present → objection → phase
   await click('Record client response'); await page.getByRole('radio', { name: /Approved/ }).click(); await click('Save response');
   await click('Prepare agreement'); await see('Developer consultation'); await page.locator('.modal-foot').getByRole('button', { name: 'Cancel' }).click();
   await see('No developers on your team?'); await click('Review it myself'); await see('Technical review'); await shot('16-feasibility-review');
-  await page.getByRole('radio', { name: /^Feasible Can be/ }).click(); await click('Save and prepare agreement');
+  await page.getByRole('radio', { name: /^Feasible Can be/ }).click(); await click('Save and prepare agreement'); await see('Tick every check');
+  for (const box of await page.locator('.modal input[type=checkbox]').all()) await box.check();
+  await click('Save and prepare agreement');
   await see('Version 1'); assert.match(await hash(), /agreement$/); await shot('17-agreement');
   await page.locator('.aside').getByRole('button', { name: 'Record acceptance' }).click();
   await page.getByLabel('Accepted by').fill('Jamie Cole'); await page.locator('.modal-foot').getByRole('button', { name: 'Record acceptance' }).click();
