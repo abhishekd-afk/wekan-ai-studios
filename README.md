@@ -1,44 +1,44 @@
-# NitroStack Agency Kit (prototype)
+# NitroStack Agency Kit
 
-Helps service agencies earn more from the clients they already have: find an AI solution worth selling, price it profitably, present it, agree terms, deliver it on NitroStack and maintain it.
+Manage existing clients, prepare and price an AI proposal, record agreement, and deliver and maintain the solution in a local demo.
 
-## Run
+## Launch
 
-Node.js 20+.
+Use Node.js 20 or later.
 
 ```sh
 npm ci
-npm run dev        # http://127.0.0.1:5173/#/
+npm run dev
 ```
 
-The root URL opens the **demo launcher** with seven independent scenarios (each keeps its own progress in this browser and can be reset on its own):
+Open the [demo launcher](http://127.0.0.1:5173/). Scenarios keep separate data in this browser. Reset a scenario from the launcher or the **Demo** menu.
 
-| Scenario | Starts at | Use it for |
-| --- | --- | --- |
-| Sign up | Sign-up form | Account, email verification (simulated inbox), agency setup — or accept a team invitation |
-| New, empty agency | Empty client list | First-run experience |
-| Agency with clients | Northstar Digital | Client CRM, discovery, pricing, presenting, negotiation; switch to *Meridian Advisory* (org switcher) for a no-developer agency |
-| Existing client requirement | Swiftline Logistics | Requirement → proposal → feasibility → agreement → delivery |
-| Approved project | Bloom & Co. project | Setup, build, tests, deployment |
-| Live client needs attention | Harbor Home | Maintenance issue, budget overrun, justified expansion |
-| NitroStack administrator | Admin portal | Agencies, template availability, agreement terms |
-
-Demo sign-in: the scenario's email with password `demo-password` (admin: `admin@nitrostack.example`). Most forms have **Fill demo data**. Anything that would contact an outside service is marked **Simulated**.
-
-## Product structure
-
-Clients → Proposals → Projects (→ Live), plus Templates and Settings. See [docs/SITEMAP.md](docs/SITEMAP.md) for the sitemap, data model and state machines, and [docs/DECISIONS.md](docs/DECISIONS.md) for decisions, assumptions and evidence.
+| Scenario | Try |
+| --- | --- |
+| First-time credential onboarding | Choose **Fill demo data**, sign in, confirm the existing agency, and set a demo-only replacement password. Sign out and sign back in to check returning access. |
+| New, empty agency | Add a company with a name alone. Open its permanent client record without starting a proposal. |
+| Agency with clients | Use client contacts, notes and documents. Start a Shopify opportunity, review pricing and edit the presentation. |
+| Existing client requirement | Open Swiftline Logistics. Start from its attached requirement, review feasibility and record agreement. |
+| Proposal awaiting feedback | Resume Bloom & Co. Record a follow-up or conditional approval and resolve the condition before preparing the agreement. |
+| Approved project | Select implementation resources, confirm access, test and try a failed deployment or failed verification before going live. |
+| Live client needs attention | Repair Harbor Home’s incident and use the simulated demand to prepare an extension without replacing the live solution. |
+| NitroStack administrator | Review agency access, template availability and agreement defaults. |
 
 ## Verify
 
 ```sh
-npm run build          # typecheck + production build
-npm test               # domain tests (economics, state machine, regressions)
-npm run test:browser   # needs the dev server running
+npm run build
+npm run typecheck
+npm test
+npm run test:browser
 ```
 
-`test:browser` uses installed Chrome (`CHROME_PATH` to override, `BASE_URL` for another server, `SCREENSHOT_DIR=review/after` to refresh screenshots). Results: [QA_ACCEPTANCE.md](QA_ACCEPTANCE.md).
+The browser suite uses installed Chrome and the local dev server. Set `CHROME_PATH`, `BASE_URL` or `SCREENSHOT_DIR` to override its defaults.
 
-## Boundaries
+See the [workspace routes](docs/WORKSPACE_ROUTES.md), [verification report](QA_ACCEPTANCE.md) and [screenshots](review/PULL_REQUEST.md).
 
-No backend: accounts, invitations and data live in localStorage. Website "reading" uses labelled demo observations for seeded domains only; other sites are reported as unread. Only text documents are read. Client authorization, consultations, partner quotes, tests and NitroCloud deployment are simulations. Templates are candidate solution patterns, not verified production implementations.
+## Limits
+
+Identity, client authorization, assistance, deployment, verification and monitoring run locally as simulations. The public demo credential is a fixture. Replacement passwords use salted browser-side verifiers for the prototype. Use a production identity provider for real accounts.
+
+Website observations are seeded and labelled. Unfamiliar websites and unsupported files require manual context. Template listings describe candidate offers, and client presentations use scripted walkthroughs. Placeholder `.example` addresses are records of simulated endpoints.

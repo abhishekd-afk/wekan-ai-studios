@@ -1,68 +1,49 @@
-# Acceptance results
+# Workspace acceptance
 
-Verified on 2026-11-26 against the local dev server. **PASS** production build and TypeScript, 17 domain tests and 14 Chrome journeys. No uncaught page errors. See [screen captures](review/PULL_REQUEST.md#screenshots).
+**PASS** production build, TypeScript, 17 domain tests and 15 Chrome journeys. A separate scoped Chrome run verified copy and log of a local email draft, and confirmed that opening a preview does not create a presentation record. There is no standalone lint script.
 
-Independent reviewers drove five simulated persona journeys in fresh Chrome sessions. This was prototype usability testing with simulated users.
+## Browser personas
 
-## Persona simulations
-
-| Persona | Objective | Result | Defects found → fixed |
-| --- | --- | --- | --- |
-| A · Non-technical marketing agency | Sign up, add Shopify retailer, find solution, understand pricing, present, negotiate, get implementation help | PASS (all parts unaided) | Tech-review gate assumed developers → developer review is now the default route for agencies without developers. Monthly economics were jargon → plain-language breakdown. The agreement could be prepared below target margin unnoticed → margin check before sending. An approved price could be changed silently → confirmation. "Agreement sent" was misleading → "Agreement ready". |
-| B · Software consultancy | Logistics requirement → credible solution → feasibility → agreement → implement → deploy | PASS (incl. failed test, failed deploy, scope change after review, not-feasible) | Presenting with an outdated review → warning + confirm. "Feasible" with nothing checked → all checks required. Scope additions lowered margin silently → margin toast with link. Review conditions not in the agreement → added. Fixing a failed test took 3 extra clicks → fix setup inline in the test step. |
-| C · Agency salesperson | Contacts, record a conversation, revise after objection, resume next step | PASS | Objection retyped → response notes reuse the latest logged call. Original version missing from revisions → kept. Phase-1 preview was wrong with nothing selected → fixed and Apply disabled. Banner re-offered phase 1 after revising → hidden. Add-contact draft lost on refresh → persisted. |
-| D · Consultancy without developers | Opportunity, consultation, implementation help, revised economics | PASS (arithmetic reconciled: 42 h × $62.50 + $150 = $2,775 → after quote 8 h × $62.50 + $3,380 = $3,880) | Negative or empty effort hours accepted silently → validated. Demo notes ignored the client's industry → industry-matched. Effect of a partner quote unclear → explanation and target price. |
-| E · Existing client manager | Review live solution, resolve issue, justified expansion; admin separation | PASS | Overrun left unexplained after the fix → guidance with actions. Reset was icon-only → labelled. Unknown link showed nothing → notice. Delivery copy wrong for a live project → fixed. |
-
-## Acceptance checklist
-
-| Item | Result |
+| Persona | Result and evidence |
 | --- | --- |
-| Signup, verification, org creation, invitation, sign-in/out feel conventional | PASS (browser) |
-| Empty and existing workspaces are distinguishable | PASS |
-| Adding a client does not force an opportunity | PASS (unit + browser) |
-| Contacts, notes and communications persist | PASS (refresh verified) |
-| Existing clients can start either commercial path | PASS |
-| Recommendations are relevant and state facts vs assumptions | PASS |
-| Template browsing leads to a proposal | PASS |
-| Previews reflect the selected client (name, product type) | PASS |
-| Pricing correct; reference $1,500 / $4,000 → $2,500 / 62.5% | PASS (unit + screenshot 12) |
-| Negative margin offers recovery (target price, phase, reduce scope, break-even) | PASS |
-| Feasibility resolves and resumes the pending agreement | PASS (self-review and consultation) |
-| Approved proposals progress into a project | PASS |
-| Rejection and revisions preserve client history | PASS |
-| All three delivery paths | PASS. Newly accepted support template skips implementation after authorization; configurable Bloom delivery required setup and tasks; Swiftline's independent custom journey tested repository, technical conditions, setup, deployment and Live. |
-| Failed tests and deployment recover | PASS |
-| Successful deployment leads to maintenance | PASS |
-| Follow-on proposals keep live solutions | PASS |
-| Back, refresh and direct routes | PASS |
-| Demo autofill and per-scenario reset | PASS |
-| Immediate feedback on consequential buttons | PASS (toast, status or navigation everywhere tested) |
-| One dominant action per state | PASS after the objection-state fix |
-| Persona journeys complete without assistance | PASS (5/5 simulated) |
+| Non-technical marketing agency | PASS in Chrome. Provisioned sign-in, independent client creation, Shopify recommendation, pricing, edited presentation and scoped revision. |
+| Agency salesperson | PASS in Chrome. Contact and conversation persist. The proposal can wait for a response, preserve a follow-up, and hold agreement for a client condition. An explicit presentation record saves the offer and fee. |
+| Technical consultancy | PASS in Chrome. The Swiftline requirement resumes agreement after review. The approved project chooses resources, configures access, passes tests, recovers from a failed deployment and blocks Live on failed final verification. |
+| Consultancy without engineers | PASS in Chrome. Consultation and implementation help remain distinct, simulated and contextual. Applying the example partner quote updates agency costs. |
+| Client manager | PASS in Chrome. Harbor recovery precedes the evidence-based extension, and the original Live record remains. |
+| Returning agency owner | PASS in independent Chrome. Invalid and expired credentials have recovery, first-time profile resumes after refresh, returning sign-in skips profile, and an Inbox item opens its proposal and persists as read. |
 
-## Critical regressions
+Independent agents completed baseline audits for entry, commercial work and project delivery. They completed post-change credential and Inbox checks before their review sessions stopped. Fresh Chrome contexts covered the remaining post-change persona routes. These are simulations of user objectives.
 
-| Case | Result |
+## Functional checks
+
+| Area | Result |
 | --- | --- |
-| Duplicate client (name variant, domain, double click) | PASS |
-| Missing website / insufficient information | PASS (asks for detail; never claims to read unknown sites) |
-| Unsupported integration | PASS (marked custom; invalidates the review) |
-| No suitable template / opportunity | PASS (custom option; "no credible opportunity" with next steps) |
-| Negative margin and invalid financial inputs | PASS |
-| Scope changed after feasibility confirmed | PASS (review outdated; price changes don't invalidate it) |
-| Pricing changed after acceptance | PASS. After the deployment simulation succeeded, Go live stayed disabled until the agency recorded renewed acceptance. |
-| Implementation before acceptance | PASS (projects exist only after acceptance; deploy gated on current acceptance) |
-| Consultation pending / unavailable | PASS (action stays parked; self-review or ask again) |
-| Missing authorization | PASS (test fails with a fix action) |
-| Failed tests and deploy retry | PASS |
-| Refresh during incomplete workflows | PASS (drafts, discovery, deploy progress) |
-| Duplicate clicks | PASS (client, contact, call, assistance request, phase, acceptance → one record) |
-| Stale consultation and changed integration | PASS. Scope changes retire the matching request, reset tests and deployment, and remove outdated authorization. |
-| Maintenance issue and follow-on proposal | PASS. Harbor's simulated demand becomes actionable after recovery. A manually recorded order-status issue does not create demand evidence. |
-| Historical communication after removing its contact | PASS. The logged call retains its participant name. |
+| Entry and client records | PASS. Existing credentials, invalid credentials, local renewal, invitations, duplicate warning, name-only creation, contact history, route recovery and refresh. |
+| Discovery and catalogue | PASS. Ranked candidate, honest unavailable website and unsupported file, insufficient information and no fit, custom path, repeatable template selection. |
+| Pricing | PASS. $1,500 delivery cost and $4,000 fee yield $2,500 gross profit and 62.5% margin. Invalid figures and negative margin recovery exercised. |
+| Presentation and decision | PASS. Saved headline appears in client view, internal economics stay private, opening the view leaves the response pending, and the condition and follow-up survive refresh. |
+| Agreement and project | PASS. Technical review resumes the pending agreement, stale scope expires prior technical evidence, and revised terms require renewed acceptance. |
+| Release and maintenance | PASS. Ready-made, configurable and custom patterns, missing permissions, retry, failed final verification and evidence-based expansion covered. |
+| Inbox and navigation | PASS. Notifications open their records. Browser Back, refresh and direct links preserved. |
 
-## Not tested / known limits
-- Visual comparison against Vercel and Linear was by inspection of rendered screenshots, not pixel review.
-- Screen-reader and keyboard-only passes: NOT TESTED beyond labelled controls and focus styles.
-- All external operations are simulations (see README "Boundaries").
+One isolated script reached the first Shopify recommendation in five deliberate UI actions and 451 ms from a loaded client list. The independent baseline measured the same five actions and 467 ms in a separate run. These measurements exclude reading and decision time.
+
+## Heuristic review
+
+Representative desktop and narrow routes were compared with the reference board. Severity describes the defect observed before correction.
+
+| Heuristic | Assessment |
+| --- | --- |
+| Visibility of status | Major. Added awaiting, conditional and verification states. Inbox preserves read status. |
+| Match with the real world | Major. Agency access is provisioned, client records are separate from opportunities, and implementation belongs to the project. |
+| Control and freedom | Major. Previewing leaves the presentation unrecorded until the user confirms. Back and saved drafts support stopping and resuming. |
+| Consistency | Major. Active proposal, requirement and project actions use a shared footer. Workspace navigation uses consistent selection. |
+| Error prevention | Critical. Failed post-deployment verification blocks Live. Duplicate and outdated agreement cases remain gated. |
+| Recognition | Major. Client identity, task names and saved progress are visible in contextual navigation. |
+| Efficiency | Minor. Old Clients and proposal deep links still resolve. Inbox opens the active record directly. |
+| Minimalist design | Major. Standalone Proposals navigation removed. Pricing, client presentation and delivery each have a primary purpose. |
+| Error recovery | Major. Invalid credentials, expired demo access, test/deploy errors and support unavailability have recovery paths. |
+| Help and documentation | Minor. Contextual developer requests and a documented NitroCloud handoff remain available. |
+
+Keyboard **PASS** for tested modal focus containment and labelled controls. Full keyboard-only workflows, screen-reader use, external MCP compatibility and human task timings are **NOT TESTED**. Browser storage, authentication, client authorization, support responses, deployments and verification are local demonstrations.
