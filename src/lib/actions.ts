@@ -1,5 +1,5 @@
 import { activeFeatures, agreementText, commercialFingerprint, technicalFingerprint } from './agreement';
-import { domain, normalName, now, slugify, uid } from './format';
+import { domain, normalName, now, slugify, uid, validEmail } from './format';
 import { accepted, agreementCurrent, awaitingReacceptance, configFields, newProject, newProposal, proposalDelivery } from './model';
 import { getStore, update } from './store';
 import { templateById } from './templates';
@@ -17,37 +17,67 @@ const log = (s: Store, clientId: string, kind: Activity['kind'], title: string, 
   s.activities.push({ id: uid('a'), clientId, kind, title, body, date: now(), by: actor(s), proposalId });
 
 /* ---------- Account & organization ---------- */
-export function signUp(name: string, email: string, password: string): Result {
-  const e = email.trim().toLowerCase();
-  if (getStore().accounts.some(a => a.email === e)) return fail('An account with this email already exists. Sign in instead.');
-  const code = String(100000 + Math.floor(Math.random() * 900000));
-  update(s => { s.accounts.push({ id: uid('acc_'), name: name.trim(), email: e, password, verified: false, created: now(), code }); s.session = { accountId: null, orgId: null, pendingEmail: e }; });
-  return ok(code);
+const demoPassword = 'demo-password';
+async function verifier(password: string, salt: string) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: encoder.encode(salt), iterations: 210000 }, key, 256);
+  return Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('');
 }
-export function verifyEmail(code: string): Result {
-  const s = getStore(); const a = s.accounts.find(x => x.email === s.session.pendingEmail);
-  if (!a) return fail('Your sign-up session expired. Sign up again.');
-  if (code.trim() !== a.code) return fail('That code doesn’t match. Check the simulated email and try again.');
-  update(d => { const x = d.accounts.find(y => y.id === a.id)!; x.verified = true; delete x.code; d.session = { accountId: a.id, orgId: null }; });
-  return ok(a.id, 'Email verified');
+export async function signIn(email: string, password: string, inviteCode?: string): Promise<Result<'onboarding' | 'workspace' | 'admin' | 'invite'>> {
+  const s = getStore(); const address = email.trim().toLowerCase();
+  const a = s.accounts.find(x => x.email === address);
+  const invitation = s.invitations.find(i => i.code === inviteCode && i.email === address && !i.accepted && s.orgs.some(o => o.id === i.orgId && o.active));
+  const valid = a?.credential ? a.credential.verifier === await verifier(password, a.credential.salt) : password === demoPassword;
+  if (!valid || (!a && !invitation)) return fail('Email or password is incorrect. Check your NitroStack credentials.');
+  if (a?.temporaryUntil && Date.parse(a.temporaryUntil) < Date.now()) return fail('Your temporary credentials expired. Open access help to request a new demo credential.');
+  const member = a && s.memberships.find(x => x.accountId === a.id && s.orgs.some(o => o.id === x.orgId && o.active));
+  const admin = a?.id === 'acc_admin';
+  if (!member && !invitation && !admin) return fail('No active agency is linked to this account. Contact NitroStack for access.');
+  update(d => {
+    const id = a?.id ?? uid('acc_');
+    if (!a) d.accounts.push({ id, email: address, name: address.split('@')[0], created: now(), onboardingPending: true });
+    d.session = { accountId: id, orgId: member?.orgId ?? null, ...(admin ? { admin: true } : {}) };
+  });
+  return ok(admin ? 'admin' : invitation ? 'invite' : a?.onboardingPending ? 'onboarding' : 'workspace');
 }
-export function resendCode(): Result {
-  const s = getStore(); const code = String(100000 + Math.floor(Math.random() * 900000));
-  if (!s.session.pendingEmail) return fail('Nothing to resend.');
-  update(d => { const x = d.accounts.find(y => y.email === d.session.pendingEmail); if (x) x.code = code; });
-  return ok(code, 'New code sent');
+export function reissueDemoAccess(email: string): Result {
+  const a = getStore().accounts.find(x => x.email === email.trim().toLowerCase() && x.onboardingPending);
+  if (!a) return fail('Contact NitroStack for help with this account.');
+  update(s => { s.accounts.find(x => x.id === a.id)!.temporaryUntil = new Date(Date.now() + 86400000).toISOString(); });
+  return ok(a.id, 'Demo access renewed. Use the provisioned demo credential.');
 }
-export function signIn(email: string, password: string): Result<'verify' | 'onboarding' | 'workspace' | 'admin'> {
-  const s = getStore(); const a = s.accounts.find(x => x.email === email.trim().toLowerCase());
-  if (!a || a.password !== password) return fail('Email or password is incorrect.');
-  if (!a.verified) { update(d => { d.session = { accountId: null, orgId: null, pendingEmail: a.email }; }); return ok('verify'); }
-  if (a.email.endsWith('@nitrostack.example')) { update(d => { d.session = { accountId: a.id, orgId: null, admin: true }; }); return ok('admin'); }
-  const m = s.memberships.find(x => x.accountId === a.id && s.orgs.find(o => o.id === x.orgId)?.active);
-  update(d => { d.session = { accountId: a.id, orgId: m?.orgId ?? null }; });
-  return ok(m ? 'workspace' : 'onboarding');
+export async function completeOnboarding(name: string, logo: string, password: string): Promise<Result> {
+  const user = me(); const org = currentOrg();
+  if (!user || !org) return fail('Sign in to your provisioned agency.');
+  if (!name.trim()) return fail('Enter your name.');
+  if (user.temporaryUntil && password.length < 8) return fail('Set a password of at least 8 characters.');
+  if (password && (password.length < 8 || password === demoPassword)) return fail('Use at least 8 characters and choose a different password from the demo credential.');
+  const salt = crypto.randomUUID();
+  const credential = password ? { salt, verifier: await verifier(password, salt) } : undefined;
+  update(s => {
+    const a = s.accounts.find(item => item.id === user.id)!;
+    a.name = name.trim(); a.onboardingPending = false; a.temporaryUntil = undefined;
+    if (credential) a.credential = credential;
+    if (logo) s.orgs.find(item => item.id === org.id)!.logo = logo;
+  });
+  return ok(org.id, 'Profile saved');
 }
 export const signOut = () => update(s => { s.session = { accountId: null, orgId: null }; });
 
+export function provisionAgency(name: string, email: string): Result {
+  const s=getStore(); const address=email.trim().toLowerCase();
+  if(!s.session.admin)return fail('NitroStack administrator access is required.');
+  if(!name.trim()||!validEmail(address))return fail('Enter an agency name and a valid owner email.');
+  if(s.accounts.some(a=>a.email===address))return fail('An account already uses that email.');
+  const orgId=uid('org_'); const accountId=uid('acc_');
+  update(d=>{
+    d.orgs.push({id:orgId,name:name.trim(),slug:slugify(name),created:now(),rates:{hourlyCost:62.5,targetMargin:50,maintenanceHourly:62.5},active:true,hasDevelopers:false});
+    d.accounts.push({id:accountId,name:address.split('@')[0],email:address,created:now(),onboardingPending:true,temporaryUntil:new Date(Date.now()+86400000).toISOString()});
+    d.memberships.push({orgId,accountId,role:'Owner'});
+  });
+  return ok(orgId,'Demo agency access provisioned');
+}
 export function createOrg(name: string, hasDevelopers: boolean): Result {
   const s = getStore(); const a = me(s);
   if (!a) return fail('Sign in first.');
@@ -183,7 +213,7 @@ export function editProposal(id: string, fn: (p: Proposal) => void, reason = 'Pr
   let reacceptance = false;
   update(s => {
     const i = s.proposals.findIndex(p => p.id === id); draft.updated = now();
-    if (commercialChanged && ['presented', 'revising', 'approved', 'agreement', 'won'].includes(before.status)) {
+    if (commercialChanged && ['presented', 'revising', 'conditional', 'approved', 'agreement', 'won'].includes(before.status)) {
       const e = economics(draft.pricing);
       const rev = { id: uid('r'), date: now(), reason, summary: `${draft.features.length - draft.disabled.length} features · ${draft.pricing.hours} h`, price: draft.pricing.price, cost: e.cost };
       // Keep the version the client originally saw as the first entry in the history.
@@ -202,7 +232,7 @@ export function editProposal(id: string, fn: (p: Proposal) => void, reason = 'Pr
       if (project) {
         project.stage = 'setup';
         project.tests = undefined;
-        project.deploy = undefined;
+        project.deploy = undefined; project.releaseCheck = undefined; project.resources = undefined;
         project.ownerConfirmed = false;
         project.authorized = project.authorized.filter(key => draft.integrations.some(i => i.id === key && before.integrations.some(previous => previous.id === key && previous.authorization === i.authorization && previous.readiness === i.readiness)));
       }
@@ -217,14 +247,24 @@ export function presentProposal(id: string): Result {
   return ok(id, 'Marked as presented');
 }
 
-export function recordResponse(id: string, outcome: 'approved' | 'changes' | 'declined', note: string, objection?: Objection): Result {
+export function recordResponse(id: string, outcome: 'approved' | 'conditional' | 'waiting' | 'changes' | 'declined', note: string, objection?: Objection, followup?: string): Result {
+  if (outcome === 'conditional' && !note.trim()) return fail('Enter the client’s condition.');
   update(s => {
-    const p = s.proposals.find(x => x.id === id)!; p.updated = now();
+    const p = s.proposals.find(x => x.id === id)!; p.updated = now(); p.followup = followup || undefined;
+    if (outcome === 'conditional') { p.status = 'conditional'; p.approvalCondition = { text: note.trim() }; p.pendingAction = null; p.objection = undefined; log(s, p.clientId, 'note', 'Client approved with conditions', note, id); }
+    if (outcome === 'waiting') { p.status = 'presented'; p.pendingAction = null; log(s, p.clientId, 'note', 'Client follow-up recorded', [note, followup].filter(Boolean).join(' · '), id); }
+
     if (outcome === 'approved') { p.status = 'approved'; p.objection = undefined; log(s, p.clientId, 'system', 'Client approved the proposal', note, id); }
     if (outcome === 'changes') { p.status = 'revising'; p.pendingAction = null; p.objection = { kind: objection ?? 'other', note, date: now() }; log(s, p.clientId, 'note', 'Client requested changes', note, id); }
     if (outcome === 'declined') { p.status = 'declined'; p.declined = { reason: note, date: now() }; p.pendingAction = null; log(s, p.clientId, 'system', 'Proposal declined', note, id); }
   });
-  return ok(id, outcome === 'approved' ? 'Approval recorded' : outcome === 'changes' ? 'Changes requested — see the guidance at the top' : 'Proposal closed as declined. The client record is unchanged.');
+  return ok(id, outcome === 'waiting' ? 'Follow-up saved' : outcome === 'conditional' ? 'Client condition recorded' : outcome === 'approved' ? 'Approval recorded' : outcome === 'changes' ? 'Changes requested — see the guidance at the top' : 'Proposal closed as declined. The client record is unchanged.');
+}
+export function resolveApprovalCondition(id:string) {
+  const p = getStore().proposals.find(x=>x.id===id);
+  if (p?.status!=='conditional'||!p.approvalCondition) return fail('No pending client condition.');
+  update(s=>{ const draft=s.proposals.find(x=>x.id===id)!; draft.approvalCondition!.met=now(); draft.status='approved'; draft.updated=now(); log(s,draft.clientId,'note','Client condition resolved',draft.approvalCondition!.text,id); });
+  return ok(id,'Condition resolved. Review the agreement.');
 }
 export const reopenProposal = (id: string) => update(s => { const p = s.proposals.find(x => x.id === id)!; p.status = 'revising'; p.declined = undefined; log(s, p.clientId, 'system', 'Proposal reopened', p.title, id); });
 
@@ -277,7 +317,7 @@ export function recordAcceptance(id: string, by: string, title: string, date: st
     if (existing) {
       projectId = existing.id;
       if (existing.stage !== 'live') {
-        existing.delivery = proposalDelivery(p);
+        existing.delivery = existing.resources === 'custom' ? 'custom' : proposalDelivery(p);
         existing.templateId = p.templateId;
         existing.tasks = existing.delivery === 'one-click' ? [] : activeFeatures(p).map(f => existing.tasks.find(t => t.id === f.id && t.name === f.name) ?? { id: f.id, name: f.name, done: false });
       }
@@ -348,6 +388,15 @@ export function applyQuote(reqId: string): Result {
 const proj = (s: Store, id: string) => s.projects.find(p => p.id === id)!;
 export const patchProject = (id: string, fn: (p: Project) => void) => update(s => fn(proj(s, id)));
 
+export function confirmResources(id: string, choice: 'reuse' | 'custom'): Result {
+  const s=getStore(); const j=proj(s,id); const proposal=s.proposals.find(p=>p.id===j.proposalId)!;
+  if (!accepted(proposal)) return fail('Record agreement acceptance before selecting implementation resources.');
+  if (j.stage!=='setup') return fail('Implementation resources are confirmed during setup.');
+  if (choice==='reuse'&&!templateById(proposal.templateId)) return fail('Choose custom implementation for this proposal.');
+  update(s=>{const d=proj(s,id); d.resources=choice; d.delivery=choice==='custom'?'custom':proposalDelivery(proposal);
+    d.tasks=d.delivery==='one-click'?[]:activeFeatures(proposal).map(f=>d.tasks.find(t=>t.id===f.id)??{id:f.id,name:f.name,done:false});});
+  return ok(id,'Implementation resources confirmed');
+}
 export function setupMissing(p: Project) {
   const s = getStore(); const prop = s.proposals.find(x => x.id === p.proposalId)!;
   const missing: string[] = [];
@@ -360,6 +409,7 @@ export function setupMissing(p: Project) {
 export function completeSetup(id: string): Result {
   const p = proj(getStore(), id); const missing = setupMissing(p);
   if (missing.length) return fail(`Still needed: ${missing.join(', ')}.`);
+  if (!p.resources) return fail('Still needed: confirm implementation resources.');
   update(s => { const j = proj(s, id); j.stage = j.delivery === 'one-click' ? 'test' : 'build'; log(s, j.clientId, 'system', 'Project setup complete', j.name); });
   return ok(id, p.delivery === 'one-click' ? 'Setup complete — template is ready to test' : 'Setup complete');
 }
@@ -397,16 +447,30 @@ export function startDeploy(id: string): Result {
   const p = proj(getStore(), id); const block = deployBlocker(p);
   if (block) return fail(block);
   if (p.deploy?.status === 'running') return ok(id);
-  update(s => { const j = proj(s, id); j.deploy = { status: 'running', step: 0, started: now(), attempts: (j.deploy?.attempts ?? 0) + 1 }; log(s, j.clientId, 'system', 'Deployment started (simulated)', j.name); });
+  update(s => { const j = proj(s, id); j.releaseCheck = undefined; j.deploy = { status: 'running', step: 0, started: now(), attempts: Math.max(j.deploy?.attempts ?? 0, j.releases?.at(-1)?.version ?? 0) + 1 }; log(s, j.clientId, 'system', 'Deployment started (simulated)', j.name); });
   return ok(id, 'Deployment started');
 }
 export function finishDeploy(id: string) {
   update(s => {
     const j = proj(s, id); if (j.deploy?.status !== 'running') return;
-    if (j.simulateFailure.deploy) { j.deploy = { ...j.deploy, status: 'failed', step: 2, error: 'Health check timed out: the server did not respond on /health within 60 s. Usually a missing environment variable or a cold start.' }; j.simulateFailure.deploy = false; log(s, j.clientId, 'system', 'Deployment failed', j.deploy.error!); return; }
+    const version=j.deploy.attempts;
+    const history=j.releases??=[];
+    if (j.simulateFailure.deploy) { history.push({version,date:now(),status:'failed',owner:j.owner,detail:'Endpoint health check timed out.'}); j.deploy = { ...j.deploy, status: 'failed', step: 2, error: 'Health check timed out: the server did not respond on /health within 60 s. Usually a missing environment variable or a cold start.' }; j.simulateFailure.deploy = false; log(s, j.clientId, 'system', 'Deployment failed', j.deploy.error!); return; }
     const slug = slugify(j.config.name || j.name);
+    history.push({version,date:now(),status:'deployed',owner:j.owner,detail:'Simulated build deployed. Client-access verification required.'});
+    log(s,j.clientId,'system','Deployment ready for verification',j.name,j.proposalId);
     j.deploy = { ...j.deploy, status: 'done', step: 4, url: `https://${slug}.nitrocloud.example` };
   });
+}
+export function verifyRelease(id: string): Result<boolean> {
+  const p=proj(getStore(),id); const block=deployBlocker(p);
+  if(block)return fail(block);
+  if(p.deploy?.status!=='done')return fail('Complete deployment first.');
+  const functional=!p.simulateFailure.verify;
+  const check={date:now(),functional,access:!setupMissing(p).length};
+  update(s=>{const j=proj(s,id); j.releaseCheck=check; j.simulateFailure.verify=false; const release=j.releases?.at(-1); if(release)release.verification=check;
+    log(s,j.clientId,'system',functional&&check.access?'Post-deployment verification passed':'Post-deployment verification failed',j.name,j.proposalId);});
+  return ok(functional&&check.access,functional&&check.access?'Verification passed':'Verification failed. Check the deployed endpoint and retry.');
 }
 export function goLive(id: string): Result {
   const p = proj(getStore(), id);
@@ -414,6 +478,7 @@ export function goLive(id: string): Result {
   const block = deployBlocker(p);
   if (block) return fail(block);
   if (p.deploy?.status !== 'done') return fail('Deploy first.');
+  if (!p.releaseCheck?.functional || !p.releaseCheck.access) return fail('Pass post-deployment verification first.');
   const prop = getStore().proposals.find(x => x.id === p.proposalId)!;
   update(s => { const j = proj(s, id); j.stage = 'live'; j.live = { since: now(), url: j.deploy!.url!, usage: 0, usageLabel: 'conversations this month', monthlyCost: 0, budget: prop.pricing.monthlyRunning, health: 'healthy', lastCheck: now() }; log(s, j.clientId, 'system', 'Solution went live', j.name); });
   return ok(id, `${p.name} is live`);

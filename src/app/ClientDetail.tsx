@@ -1,3 +1,4 @@
+import { ActionBar } from './Workspace';
 import { useRef, useState } from 'react';
 import { Archive, ArrowRight, Calendar, ClipboardList, Compass, ExternalLink, FileText, Mail, MessageSquare, MoreHorizontal, Pencil, Phone, Plus, Sparkles, Star, Trash2, Upload, Users } from 'lucide-react';
 import { useStore } from '../lib/store';
@@ -45,6 +46,7 @@ export function ClientDetail({ id, tab }: { id: string; tab: string }) {
       : tab === 'contacts' ? <ContactsTab clientId={id} contacts={contacts} />
       : tab === 'documents' ? <DocumentsTab clientId={id} />
       : <Overview id={id} />}
+    {!tab && c.status==='active' && clientSummary(s,c).link && <ActionBar back="clients"><Button variant="primary" onClick={()=>go(clientSummary(s,c).link)}>{clientSummary(s,c).next}</Button></ActionBar>}
     <EditClient open={editing} onClose={() => setEditing(false)} id={id} />
   </>;
 }
@@ -60,7 +62,7 @@ function Overview({ id }: { id: string }) {
   return <div className="detail">
     <div className="stack-lg">
       {c.status === 'archived' ? <Callout title="This client is archived">Their history is kept. Restore them from the ⋯ menu to start new work.</Callout>
-        : sum.link ? <div className="next-card"><div><span className="eyebrow">Next step</span><h3>{sum.next}</h3><p>{sum.status}</p></div><Button variant="primary" onClick={() => go(sum.link)}>Continue <ArrowRight size={15} /></Button></div>
+        : sum.link ? <div className="next-card"><div><span className="eyebrow">Next step</span><h3>{sum.next}</h3><p>{sum.status}</p></div></div>
         : <div className="card"><div className="card-body stack">
           <div><h3 style={{ fontSize: 16, fontWeight: 600 }}>{hasWork ? `Sell something new to ${c.name}` : `What could you sell to ${c.name}?`}</h3><p className="muted" style={{ marginTop: 2 }}>Optional — the client record stays useful either way.</p></div>
           <div className="row wrap">
@@ -113,7 +115,11 @@ function ActivityTab({ clientId, items, contacts }: { clientId: string; items: A
       <div className="row-between"><div className="row wrap">
         {contacts.length > 0 && <select className="input" style={{ width: 'auto', height: 30 }} value={d.contactId} onChange={e => setD({ ...d, contactId: e.target.value })} aria-label="With contact"><option value="">With…</option>{contacts.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}
         <input type="date" className="input" style={{ width: 'auto', height: 30 }} value={d.date} onChange={e => setD({ ...d, date: e.target.value })} aria-label="Date" max={new Date().toISOString().slice(0, 10)} />
-      </div><Button variant="primary" size="sm" onClick={submit} disabled={!d.title.trim() && !d.body.trim()}>Log {kindLabel[d.kind].toLowerCase()}</Button></div>
+      </div><div className="row wrap">{d.kind==='email'&&<Button size="sm" variant="ghost" disabled={!d.title.trim()&&!d.body.trim()} onClick={async()=>{
+        const recipient=contacts.find(c=>c.id===d.contactId)?.email??'';
+        try{await navigator.clipboard.writeText([recipient&&'To: '+recipient,'Subject: '+d.title,'',d.body].filter((v,i)=>i!==0||v).join('\n'));toast('Email draft copied');}
+        catch{toast('Copy the subject and message from the fields above.','info');}
+      }}>Copy email draft</Button>}<Button variant="primary" size="sm" onClick={submit} disabled={!d.title.trim() && !d.body.trim()}>Log {kindLabel[d.kind].toLowerCase()}</Button></div></div>
     </div>
     <div className="row-between" style={{ marginBottom: 14 }}><h2 className="section-title" style={{ margin: 0 }}>Timeline</h2><select className="input" style={{ width: 'auto', height: 30 }} value={show} onChange={e => setShow(e.target.value as typeof show)} aria-label="Filter timeline"><option value="all">Everything</option><option value="conversations">Conversations only</option></select></div>
     {list.length ? <div className="timeline">{list.map(a => { const who = a.contactName ?? contacts.find(x => x.id === a.contactId)?.name; return <div className="tl-item" key={a.id}>

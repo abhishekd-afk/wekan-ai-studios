@@ -129,6 +129,7 @@ test('project cannot deploy before acceptance, tests fail without authorization,
   const cur = () => L.getStore().projects.find(x => x.id === j0.id);
   assert.equal(L.completeSetup(j0.id).ok, false);
   L.patchProject(j0.id, x => { x.config = { name: 'Bloom Helper', contact: 'help@bloomandco.example', tone: 'Warm' }; x.owner = 'Elena Park'; x.repo = 'https://github.com/northstar/bloom'; });
+  L.confirmResources(j0.id, 'reuse');
   L.completeSetup(j0.id);
   L.patchProject(j0.id, x => { x.tasks.forEach(t => { t.done = true; }); }); L.completeBuild(j0.id);
   const t1 = L.runTests(j0.id); assert.equal(t1.value, false, 'Shopify not authorized yet');
@@ -140,6 +141,10 @@ test('project cannot deploy before acceptance, tests fail without authorization,
   assert.equal(cur().deploy.status, 'failed');
   L.startDeploy(j0.id); L.finishDeploy(j0.id);
   assert.equal(cur().deploy.status, 'done');
+  assert.equal(L.goLive(j0.id).ok, false);
+  L.patchProject(j0.id, x=>{x.simulateFailure.verify=true;});
+  assert.equal(L.verifyRelease(j0.id).value,false); assert.equal(L.goLive(j0.id).ok,false);
+  assert.equal(L.verifyRelease(j0.id).value,true);
   assert.ok(L.goLive(j0.id).ok); assert.equal(cur().stage, 'live');
 });
 

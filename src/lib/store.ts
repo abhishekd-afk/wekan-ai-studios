@@ -15,6 +15,19 @@ function load(s: Scenario): Store {
     if (raw) {
       const parsed = JSON.parse(raw) as Store;
       if (parsed.version === 4) {
+        let removedLegacySecrets = false;
+        for (const account of parsed.accounts) {
+          const legacy = account as typeof account & { password?: string; code?: string; verified?: boolean };
+          if ('password' in legacy || 'code' in legacy) {
+            delete legacy.password; delete legacy.code; delete legacy.verified;
+            removedLegacySecrets = true;
+          }
+        }
+        if (s === 'signup' && !parsed.session.accountId) {
+          const provisioned = parsed.accounts.find(a => a.id === 'acc_jordan' && a.onboardingPending === undefined);
+          if (provisioned) { provisioned.onboardingPending = true; provisioned.temporaryUntil = new Date(Date.now() + 86400000).toISOString(); removedLegacySecrets = true; }
+        }
+        if (removedLegacySecrets) save(s, parsed);
         for (const project of parsed.projects) {
           if (!project.live || project.live.orderDemand !== undefined || project.clientId !== 'c_harbor') continue;
           const fixture = project.issues.find(issue => issue.id === 'iss_1' && issue.detail.startsWith('64 conversations this month'));

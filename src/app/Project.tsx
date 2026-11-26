@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { Activity as Pulse, ArrowRight, Check, CircleAlert, ExternalLink, KeyRound, Plus, TrendingUp, X } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { go, href } from '../lib/router';
-import { completeBuild, completeSetup, logActivity, createProposal, deployBlocker, deployDuration, editProposal, finishDeploy, goLive, healthCheck, patchProject, reportIssue, resolveIssue, runTests, setupMissing, startDeploy } from '../lib/actions';
+import { completeBuild, completeSetup, confirmResources, logActivity, createProposal, deployBlocker, deployDuration, editProposal, finishDeploy, goLive, healthCheck, patchProject, reportIssue, resolveIssue, runTests, setupMissing, startDeploy, verifyRelease } from '../lib/actions';
 import { accepted, awaitingReacceptance, configFields, openIssues, projectStageLabel } from '../lib/model';
 import { ago, day, uid, usd } from '../lib/format';
 import { deliveryHelp, deliveryLabel, templateById } from '../lib/templates';
 import { Badge, Button, Callout, Card, FillDemo, Input, Modal, PageHeader, Simulated, Textarea, Toggle, feedback, toast } from '../ui';
 import type { Project, ProjectStage } from '../lib/types';
+import { ActionBar } from './Workspace';
 import { AssistanceModal, RequestCard } from './Assistance';
 import { NotFound } from './NotFound';
 
@@ -25,7 +26,7 @@ export function ProjectDetail({ id }: { id: string }) {
   return <>
     <PageHeader crumbs={[{ label: 'Projects', to: 'projects' }, { label: j.name }]} title={j.name}
       meta={<><a href={href(`clients/${c.id}`)}>{c.name}</a><Badge>{deliveryLabel[j.delivery]}</Badge><a href={href(`proposals/${p.id}`)}>Proposal · agreement v{p.agreements.filter(a => a.accepted).slice(-1)[0]?.version ?? '—'}</a>{j.stage === 'live' && <Badge tone={openIssues(j).length ? 'red' : 'green'} dot>{openIssues(j).length ? 'Needs attention' : 'Live'}</Badge>}</>}
-      actions={<StageAction j={j} />} />
+ />
     {j.stage !== 'live' && <div className="stage-track" role="list">{stages.filter(st => st !== 'build' || j.delivery !== 'one-click').map(st => { const i = stages.indexOf(st); return <div role="listitem" key={st} className={i < idx ? 'done' : i === idx ? 'current' : ''} aria-current={i === idx ? 'step' : undefined}>{i < idx && <Check size={14} />}{projectStageLabel[st]}</div>; })}</div>}
     {awaitingReacceptance(p) && <div style={{ marginBottom: 20 }}><Callout tone="warning" title="Waiting for the client to accept updated terms" action={<Button size="sm" onClick={() => go(`proposals/${p.id}/agreement`)}>Open agreement</Button>}>Setup, build and testing can continue. Deployment is blocked until the new agreement version is accepted.</Callout></div>}
     {!accepted(p) && !awaitingReacceptance(p) && <div style={{ marginBottom: 20 }}><Callout tone="error" title="No accepted agreement">Deployment is blocked until the client accepts the agreement.</Callout></div>}
@@ -40,7 +41,7 @@ export function ProjectDetail({ id }: { id: string }) {
         {requests.length > 0 && <section className="stack-sm"><h2 className="section-title">Assistance</h2>{requests.map(r => <RequestCard key={r.id} r={r} />)}</section>}
       </div>
       <aside className="aside">
-        <Card title="Delivery"><p className="muted" style={{ fontSize: 13 }}>{j.stage === 'live' ? `Live on NitroCloud since ${day(j.live!.since)}. Delivered as ${deliveryLabel[j.delivery].toLowerCase()}.` : deliveryHelp[j.delivery]}</p></Card>
+        <Card title="Delivery"><p className="muted" style={{ fontSize: 13 }}>{j.stage === 'live' ? `Simulated release since ${day(j.live!.since)}. Delivered as ${deliveryLabel[j.delivery].toLowerCase()}.` : deliveryHelp[j.delivery]}</p></Card>
         <Card title="Get help"><div className="stack-sm">
           <Button onClick={() => setHelp('consultation')}>Developer consultation</Button><p className="subtle" style={{ fontSize: 12.5 }}>Advice on architecture, failures or troubleshooting.</p>
           <Button onClick={() => setHelp('implementation')}>Implementation help</Button><p className="subtle" style={{ fontSize: 12.5 }}>A partner builds part or all of it for a quoted fee.</p>
@@ -48,6 +49,7 @@ export function ProjectDetail({ id }: { id: string }) {
         <Card title="Documentation"><div className="stack-sm"><a className="text-link" href={href(`clients/${c.id}/documents`)}>Client briefs and documents</a>{docs.map(d => <a key={d.url} className="text-link row" style={{ fontSize: 13 }} href={d.url} target="_blank" rel="noreferrer">{d.label}<ExternalLink size={12} /></a>)}</div></Card>
       </aside>
     </div>
+    <ActionBar back={`clients/${c.id}`}><StageAction j={j} /></ActionBar>
     {help && <AssistanceModal open onClose={() => setHelp('')} kind={help} clientId={c.id} projectId={j.id} topic={`${help === 'consultation' ? 'Help' : 'Build'}: ${j.name}`} context={ctx}
       defaultQuestion={help === 'consultation' ? (j.deploy?.status === 'failed' ? 'Our deployment failed at the health check. What should we check?' : 'We’d like a second opinion on our setup before testing.') : 'Please quote for building the integration and core features; we’ll handle configuration and client testing.'} />}
   </>;
@@ -58,7 +60,8 @@ function StageAction({ j }: { j: Project }) {
     case 'setup': return <Button variant="primary" onClick={() => feedback(completeSetup(j.id))}>Complete setup</Button>;
     case 'build': return <Button variant="primary" onClick={() => feedback(completeBuild(j.id))}>Mark build complete</Button>;
     case 'test': return <Button variant="primary" onClick={() => feedback(runTests(j.id))}>Run tests</Button>;
-    case 'deploy': return j.deploy?.status === 'done' ? <Button variant="primary" disabled={Boolean(deployBlocker(j))} onClick={() => feedback(goLive(j.id))}>Go live <ArrowRight size={15} /></Button>
+    case 'deploy': return j.deploy?.status === 'done' ? (!j.releaseCheck?.functional || !j.releaseCheck.access ?
+      <Button variant="primary" disabled={Boolean(deployBlocker(j))} onClick={() => feedback(verifyRelease(j.id))}>{j.releaseCheck?'Retry verification':'Verify deployment'}</Button> : <Button variant="primary" disabled={Boolean(deployBlocker(j))} onClick={() => feedback(goLive(j.id))}>Go live <ArrowRight size={15} /></Button>)
       : <Button variant="primary" disabled={Boolean(deployBlocker(j))} loading={j.deploy?.status === 'running'} onClick={() => feedback(startDeploy(j.id))}>{j.deploy?.status === 'failed' ? 'Retry deployment' : 'Deploy to NitroCloud'}</Button>;
     case 'live': return openIssues(j).length ? <Button variant="primary" onClick={() => document.getElementById('issues')?.scrollIntoView({ behavior: 'smooth' })}>Resolve issue</Button> : <Button onClick={() => feedback(healthCheck(j.id))} icon={<Pulse size={15} />}>Run health check</Button>;
   }
@@ -74,7 +77,13 @@ function Setup({ j }: { j: Project }) {
   const fill = () => patchProject(j.id, x => { x.config = { name: `${c.name.split(/[ &]/)[0]} Helper`, contact: contacts[0]?.email || `support@${c.website.replace(/^https?:\/\//, '') || 'client.example'}`, tone: 'Warm and concise' }; x.owner = contacts.find(k => k.primary)?.name ?? contacts[0]?.name ?? 'Client owner'; if (x.delivery !== 'one-click') x.repo = `https://github.com/${s.orgs.find(o => o.id === x.orgId)?.slug ?? 'agency'}/${c.name.toLowerCase().replace(/[^a-z]+/g, '-')}-assistant`; });
   return <>
     <div className="row-between"><p className="muted">{missing.length ? `${missing.length} item${missing.length > 1 ? 's' : ''} left: ${missing.join(', ')}.` : 'Setup is complete.'}</p><FillDemo onFill={fill} /></div>
-    <Card title="Client authorization" action={<Simulated />}>
+    <Card title="Implementation resources"><p className="muted">Choose the foundation for the agreed scope.</p>
+      {p.templateId && <p><a className="text-link" href={href('templates/'+p.templateId)}>{templateById(p.templateId)?.name}</a> · candidate template</p>}
+      <label className="field"><span>Implementation approach</span><select className="input" value={j.resources??''} onChange={e=>{if(e.target.value)feedback(confirmResources(j.id,e.target.value as 'reuse'|'custom'));}}>
+        <option value="" disabled>Choose an approach</option>{p.templateId&&<option value="reuse">Reuse recommended template</option>}<option value="custom">Use a custom implementation</option>
+      </select></label>
+    </Card>
+    <Card title="Client authorization"  action={<Simulated />}>
       {p.integrations.length ? <div className="stack-sm">{p.integrations.map(i => { const ok = j.authorized.includes(i.id); return <div key={i.id} className="row-between"><div><strong style={{ fontWeight: 500, fontSize: 13.5 }}>{i.name}</strong><p className="subtle" style={{ fontSize: 12.5 }}>{i.authorization}</p></div>
         {ok ? <Badge tone="green"><Check size={12} />Authorized</Badge> : <Button size="sm" icon={<KeyRound size={14} />} onClick={() => { setApproved(false); setAuth(i.id); }}>Request access</Button>}</div>; })}</div> : <p className="muted">No client systems to connect.</p>}
     </Card>
@@ -141,8 +150,12 @@ function Deploy({ j, onHelp }: { j: Project; onHelp: () => void }) {
       <div className="deploy-log">{deploySteps.map((label, i) => <div key={label} className={i < step ? 'ok' : d.status === 'failed' && i === 3 ? 'err' : i === step && d.status === 'running' ? '' : 'dim'}>{i < step ? '✓' : d.status === 'failed' && i === 3 ? '✕' : i === step && d.status === 'running' ? '›' : '·'} {label}</div>)}
         {d.status === 'done' && <div className="ok">→ {d.url}</div>}</div>
       {d.status === 'failed' && <div className="stack-sm" style={{ marginTop: 12 }}><Callout tone="error" title="Health check timed out">{d.error} Your configuration and test results are kept.</Callout><div><Button variant="ghost" onClick={onHelp}>Ask a developer</Button></div></div>}
-      {d.status === 'done' && <p className="muted" style={{ marginTop: 10, fontSize: 13 }}>Running at {d.url}. Go live to start monitoring and maintenance.</p>}
+      {d.status === 'done' && <p className="muted" style={{ marginTop: 10, fontSize: 13 }}>Simulated endpoint {d.url}. Verify the client experience and approved access before going live.</p>}
       {d.attempts > 1 && <p className="subtle" style={{ fontSize: 12.5, marginTop: 6 }}>Attempt {d.attempts}</p>}
+    </Card>}
+    {d?.status==='done'&&<Card title="Post-deployment verification" action={<Simulated />}>
+      <p>{j.releaseCheck ? (j.releaseCheck.functional&&j.releaseCheck.access?'Client workflow and authorized access passed.':'The simulated client workflow failed. Check configuration in NitroCloud and retry verification.'):'Check one intended user workflow and confirm authorized system access against the deployed environment.'}</p>
+      {(!j.releaseCheck?.functional||!j.releaseCheck.access)&&<Toggle checked={!!j.simulateFailure.verify} onChange={v=>patchProject(j.id,x=>{x.simulateFailure.verify=v;})} label="Make the next verification fail" />}
     </Card>}
     <Card title="Prefer to deploy yourself?"><p className="muted" style={{ fontSize: 13 }}>Push the repository and deploy from the NitroCloud dashboard (repository or ZIP), then add environment variables for the client’s keys. <a className="text-link" href="https://docs.nitrostack.ai/docs/cloud/overview" target="_blank" rel="noreferrer">NitroCloud guide</a></p></Card>
     <Card title="Simulation controls" action={<Simulated />}><Toggle checked={j.simulateFailure.deploy} onChange={v => patchProject(j.id, x => { x.simulateFailure.deploy = v; })} label="Make the next deployment fail" description="Fails once at the health check; retry succeeds." /></Card>
@@ -202,6 +215,11 @@ function Live({ j }: { j: Project }) {
         : !expansions.length && <p className="muted" style={{ fontSize: 13.5 }}>{l.usage < 200 ? 'Not enough usage yet to justify an expansion. Check back after a month of real conversations.' : `Usage is healthy. Review the conversation log with ${c.name} for repeated unanswered questions before proposing more.`}</p>}
     </Card>
     <Card title="Who does what"><dl className="kv"><div><dt>{org.name}</dt><dd>Monitoring, fixes, updates and monthly review ({usd(p.pricing.maintenanceFee)}/mo)</dd></div><div><dt>{c.name}</dt><dd>{j.owner || 'Owner'}: keeps help content and access current, approves changes</dd></div><div><dt>NitroStack</dt><dd>Hosting and platform availability on NitroCloud</dd></div></dl></Card>
+    <Card title="Testing and deployment history" action={<Simulated />}>
+      {j.tests&&<div className="stack-sm"><strong>Last test run · {day(j.tests.date)}</strong>{j.tests.results.map(r=><p key={r.name}>{r.ok?'✓':'✕'} {r.name} · {r.detail}</p>)}</div>}
+      {j.releases?.map(r=><div key={r.version} className="row-between"><span>Version {r.version} · {r.status} · {day(r.date)} · {r.owner}</span><small>{r.verification ? (r.verification.access&&r.verification.functional?'Verified':'Verification failed') : r.detail}</small></div>)}
+      {!j.releases?.length&&<p className="muted">Initial release recorded {day(l.since)}.</p>}
+    </Card>
     <Card title="Release"><dl className="kv"><div><dt>URL</dt><dd><span className="mono">{l.url}</span></dd></div><div><dt>Live since</dt><dd>{day(l.since)}</dd></div><div><dt>Template</dt><dd>{t?.name ?? 'Custom'}</dd></div><div><dt>Escalations to</dt><dd>{j.config.contact || '—'}</dd></div></dl></Card>
     <Modal open={reporting} onClose={() => setReporting(false)} title="Report an issue" footer={<><Button variant="ghost" onClick={() => setReporting(false)}>Cancel</Button><Button variant="primary" onClick={() => { if (feedback(reportIssue(j.id, ri.title, ri.detail)) !== undefined) { setReporting(false); setRi({ title: '', detail: '' }); } }}>Log issue</Button></>}>
       <Input label="What’s wrong?" value={ri.title} onChange={e => setRi({ ...ri, title: e.target.value })} /><Textarea label="Details" optional value={ri.detail} onChange={e => setRi({ ...ri, detail: e.target.value })} />

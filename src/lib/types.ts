@@ -1,11 +1,11 @@
 export type ID = string;
 
-export type Account = { id: ID; name: string; email: string; password: string; verified: boolean; created: string; code?: string };
+export type Account = { id: ID; name: string; email: string; created: string; onboardingPending?: boolean; temporaryUntil?: string; credential?: { salt: string; verifier: string } };
 export type Role = 'Owner' | 'Admin' | 'Member';
 export type Membership = { accountId: ID; orgId: ID; role: Role };
 export type Invitation = { code: string; orgId: ID; email: string; role: Role; invitedBy: ID; created: string; accepted?: string };
 export type RateCard = { hourlyCost: number; targetMargin: number; maintenanceHourly: number };
-export type Organization = { id: ID; name: string; slug: string; created: string; rates: RateCard; active: boolean; hasDevelopers: boolean };
+export type Organization = { id: ID; name: string; slug: string; created: string; rates: RateCard; active: boolean; hasDevelopers: boolean; logo?: string };
 
 export type ClientStatus = 'active' | 'archived';
 export type Client = {
@@ -32,7 +32,7 @@ export type Template = {
   architecture: string[]; active: boolean;
 };
 
-export type ProposalStatus = 'draft' | 'presented' | 'revising' | 'approved' | 'agreement' | 'won' | 'declined';
+export type ProposalStatus = 'draft' | 'presented' | 'revising' | 'conditional' | 'approved' | 'agreement' | 'won' | 'declined';
 export type Objection = 'price' | 'value' | 'technical' | 'existing' | 'other';
 export type Feasibility = 'feasible' | 'conditions' | 'assessment' | 'not-feasible';
 export type PendingAction = 'agreement' | 'present' | null;
@@ -40,7 +40,7 @@ export type PendingAction = 'agreement' | 'present' | null;
 export type Pricing = {
   hours: number; hourlyCost: number; directCosts: number; presalesHours: number; price: number;
   targetMargin: number; monthlyRunning: number; maintenanceFee: number; maintenanceHours: number;
-  value: Record<string, number>; valueConfirmed: boolean; delegatedHours?: number;
+  value: Record<string, number>; valueConfirmed: boolean; delegatedHours?: number; winRate?: number;
 };
 export type Revision = { id: ID; date: string; reason: string; summary: string; price: number; cost: number };
 export type AgreementVersion = { version: number; created: string; fingerprint: string; text: string; accepted?: { by: string; title: string; date: string; method: string }; superseded?: boolean };
@@ -49,6 +49,8 @@ export type Discovery = {
   recommended: string; alternatives: string[]; facts: string[]; assumptions: string[];
   answers: Record<string, 'yes' | 'no' | 'unsure'>;
 };
+export type PresentationSettings = { headline: string; intro: string; accent: string; image?: string; sections: string[]; };
+export type PresentationVersion = { date: string; settings: PresentationSettings; fee: number; monthly: number; scope: string[] };
 export type Proposal = {
   id: ID; orgId: ID; clientId: ID; title: string; problem: string; outcome: string;
   templateId: string | null; source: 'discovery' | 'requirement' | 'template' | 'expansion';
@@ -58,6 +60,7 @@ export type Proposal = {
   declined?: { reason: string; date: string };
   revisions: Revision[]; agreements: AgreementVersion[]; review?: Review;
   pendingAction: PendingAction; discovery?: Discovery; expandsProjectId?: ID; phase?: number;
+  presentation?: PresentationSettings; presentationVersions?: PresentationVersion[]; approvalCondition?: { text: string; met?: string }; followup?: string;
   presentedAt?: string; contactId?: ID;
 };
 
@@ -72,19 +75,21 @@ export type AssistanceRequest = {
 export type ProjectStage = 'setup' | 'build' | 'test' | 'deploy' | 'live';
 export type TestResult = { name: string; ok: boolean; detail: string; fix?: 'authorize' | 'config' | 'retry' };
 export type Issue = { id: ID; title: string; detail: string; severity: 'high' | 'medium'; opened: string; steps: string[]; done: string[]; resolved?: string };
+export type ReleaseCheck = { date: string; functional: boolean; access: boolean };
+export type ReleaseRecord = { version: number; date: string; status: 'failed' | 'deployed'; owner: string; detail: string; verification?: ReleaseCheck };
 export type Project = {
   id: ID; orgId: ID; clientId: ID; proposalId: ID; name: string; templateId: string | null; delivery: Delivery;
-  stage: ProjectStage; created: string;
+  stage: ProjectStage; created: string; resources?: 'reuse' | 'custom'; releaseCheck?: ReleaseCheck; releases?: ReleaseRecord[];
   authorized: string[]; config: Record<string, string>; repo: string; owner: string; ownerConfirmed: boolean;
   tasks: { id: string; name: string; done: boolean }[];
   tests?: { date: string; results: TestResult[] };
   deploy?: { status: 'running' | 'failed' | 'done'; step: number; started: string; error?: string; url?: string; attempts: number };
   live?: { since: string; url: string; usage: number; usageLabel: string; monthlyCost: number; budget: number; health: 'healthy' | 'degraded'; lastCheck: string; orderDemand?: number };
-  issues: Issue[]; simulateFailure: { tests: boolean; deploy: boolean };
+  issues: Issue[]; simulateFailure: { tests: boolean; deploy: boolean; verify?: boolean };
 };
 
 export type Store = {
-  version: 4;
+  version: 4; inbox?: Record<string, 'read' | 'resolved'>;
   accounts: Account[]; orgs: Organization[]; memberships: Membership[]; invitations: Invitation[];
   clients: Client[]; contacts: Contact[]; activities: Activity[]; documents: Document[];
   proposals: Proposal[]; projects: Project[]; requests: AssistanceRequest[];

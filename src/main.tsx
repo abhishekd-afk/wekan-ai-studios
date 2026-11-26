@@ -5,7 +5,8 @@ import { useRoute, go } from './lib/router';
 import { useStore } from './lib/store';
 import { Toaster } from './ui';
 import { Launcher } from './app/Launcher';
-import { SignIn, SignUp, Verify, Onboarding, InvitePage } from './app/Auth';
+import { SignIn, Onboarding, InvitePage } from './app/Auth';
+import { WorkspaceHome } from './app/Workspace';
 import { Shell } from './app/Shell';
 import { ClientsPage } from './app/Clients';
 import { ClientDetail } from './app/ClientDetail';
@@ -33,19 +34,21 @@ function Router() {
 
   if (head === 'invite') return <InvitePage code={id} />;
   if (!signedIn) {
-    if (head === 'signup') return <SignUp />;
-    if (head === 'verify') return <Verify />;
-    if (head !== 'signin') return <Redirect to="signin" />;
-    return <SignIn />;
+    if (head === 'signin' || head === 'signup' || head === 'verify') return <SignIn />;
+    if (head && head !== 'onboarding') sessionStorage.setItem('agency-return:'+route.scenario, route.path);
+    return <Redirect to="signin" />;
   }
   if (s.session.admin) return <AdminPortal parts={route.parts} />;
   const orgOk = s.orgs.some(o => o.id === s.session.orgId && o.active);
-  if (!orgOk || head === 'onboarding') return orgOk && head === 'onboarding' ? <Redirect to="clients" /> : head === 'onboarding' ? <Onboarding /> : <Redirect to="onboarding" />;
-  if (!head || PUBLIC.includes(head)) return <Redirect to="clients" />;
+  const pending = s.accounts.find(a => a.id === s.session.accountId)?.onboardingPending;
+  if (!orgOk || pending) return head === 'onboarding' ? <Onboarding /> : <Redirect to="onboarding" />;
+  if (!head || PUBLIC.includes(head) || head === 'onboarding') return <Redirect to="overview" />;
   if (head === 'present' && id) return <Presentation id={id} />;
 
   let page;
   switch (head) {
+    case 'overview': page = <WorkspaceHome />; break;
+    case 'inbox': page = <WorkspaceHome inbox />; break;
     case 'clients': page = !id ? <ClientsPage /> : sub === 'discover' ? <DiscoverPage clientId={id} /> : sub === 'requirement' ? <RequirementPage clientId={id} /> : <ClientDetail id={id} tab={sub ?? ''} />; break;
     case 'proposals': page = id ? <ProposalDetail id={id} tab={sub ?? ''} /> : <ProposalsPage />; break;
     case 'projects': page = id ? <ProjectDetail id={id} /> : <ProjectsPage />; break;
@@ -53,7 +56,7 @@ function Router() {
     case 'settings': page = <SettingsPage tab={id ?? ''} />; break;
     default: page = <NotFound />;
   }
-  return <Shell section={head}>{page}</Shell>;
+  return <Shell section={head === 'proposals' ? 'clients' : head}>{page}</Shell>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Router /><Toaster /></StrictMode>);

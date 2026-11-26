@@ -43,6 +43,7 @@ export function agreementText(p: Proposal, client: Client, org: Organization, te
     ...(p.integrations.length ? p.integrations.map(i => `  • ${i.name}: ${i.authorization}`) : ['  • None beyond hosting accounts.']),
     ...(p.review?.outcome === 'conditions' && p.review.conditions.trim() ? ['', 'Delivery conditions:', `  • ${p.review.conditions.trim()}`] : []),
     '',
+    ...(p.approvalCondition?.met ? ['Client approval condition addressed: '+p.approvalCondition.text, ''] : []),
     '4. Fees',
     `  • Implementation: ${usd(p.pricing.price)} (fixed fee)`,
     ...(e.clientMonthly > 0 ? [`  • Ongoing: ${usd(e.clientMonthly)} per month (support and maintenance ${usd(p.pricing.maintenanceFee)}, hosting and AI usage estimate ${usd(p.pricing.monthlyRunning)}). Usage above the estimate is billed at cost.`] : []),

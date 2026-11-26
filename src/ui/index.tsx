@@ -93,14 +93,22 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
 /* ---------- Overlays ---------- */
 export function Modal({ open, onClose, title, description, children, footer, wide }: { open: boolean; onClose: () => void; title: string; description?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose); closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeRef.current();
+      if(e.key!=='Tab'||!ref.current)return;
+      const controls=Array.from(ref.current.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),input:not(:disabled):not([type=hidden]),textarea:not(:disabled),select:not(:disabled),summary,[tabindex="0"]')).filter(el=>el.getClientRects().length);
+      const first=controls[0], last=controls.at(-1);
+      if(e.shiftKey&&(document.activeElement===first||!ref.current.contains(document.activeElement))){e.preventDefault();last?.focus();}
+      else if(!e.shiftKey&&(document.activeElement===last||!ref.current.contains(document.activeElement))){e.preventDefault();first?.focus();}
+    };
     addEventListener('keydown', onKey);
-    setTimeout(() => ref.current?.querySelector<HTMLElement>('input:not([type=hidden]),textarea,select,button.btn-primary')?.focus(), 30);
-    return () => { removeEventListener('keydown', onKey); prev?.focus?.(); };
-  }, [open, onClose]);
+    const timer=setTimeout(() => ref.current?.querySelector<HTMLElement>('input:not([type=hidden]),textarea,select,button.btn-primary,button')?.focus(), 30);
+    return () => { clearTimeout(timer); removeEventListener('keydown', onKey); prev?.focus(); };
+  }, [open]);
   if (!open) return null;
   return <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>

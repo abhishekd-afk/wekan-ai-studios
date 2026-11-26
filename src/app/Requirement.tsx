@@ -5,7 +5,8 @@ import { go } from '../lib/router';
 import { createProposal } from '../lib/actions';
 import { matchRequirement } from '../lib/discovery';
 import { deliveryLabel, templateById } from '../lib/templates';
-import { Badge, Button, ButtonLink, Card, Choice, FillDemo, Input, PageHeader, Textarea, feedback, useDraft } from '../ui';
+import { Badge, Button, Card, Choice, FillDemo, Input, PageHeader, Textarea, feedback, useDraft } from '../ui';
+import { ActionBar } from './Workspace';
 import { NotFound } from './NotFound';
 
 export function RequirementPage({ clientId }: { clientId: string }) {
@@ -37,7 +38,7 @@ export function RequirementPage({ clientId }: { clientId: string }) {
         {t && <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>Includes {t.features.length} standard features, {t.integrations.map(i => i.name).join(', ') || 'no integrations'}{t.integrations.some(i => i.readiness === 'custom') && <> · <Badge tone="amber">custom connector needed</Badge></>}. Your requirement is kept in the proposal for the technical review.</p>}
       </section>}
       <Input label="Proposal title" optional value={d.title} onChange={e => setD({ ...d, title: e.target.value })} placeholder={t ? `${t.name} for ${c.name}` : `Custom solution for ${c.name}`} />
-      <div className="row-between"><ButtonLink to={`clients/${clientId}`} variant="ghost">Cancel</ButtonLink><Button variant="primary" size="lg" onClick={create}>Create proposal <ArrowRight size={15} /></Button></div>
+      <ActionBar back={`clients/${clientId}`}><Button variant="primary" onClick={create}>Create proposal <ArrowRight size={15} /></Button></ActionBar>
     </div>
   </div>;
 }

@@ -10,7 +10,7 @@ const empty = (): Store => ({
   proposals: [], projects: [], requests: [], templateOverrides: {}, agreementTerms: defaultTerms, session: { accountId: null, orgId: null },
 });
 
-const account = (id: string, name: string, email: string): Account => ({ id, name, email, password: 'demo-password', verified: true, created: daysAgo(120) });
+const account = (id: string, name: string, email: string): Account => ({ id, name, email, created: daysAgo(120) });
 const org = (id: string, name: string, hasDevelopers = true): Organization => ({ id, name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), created: daysAgo(420), rates: { ...defaultRates }, active: true, hasDevelopers });
 let seq = 0;
 const client = (orgId: string, id: string, name: string, website: string, industry: string, size: string, description: string, created = 60): Client =>
@@ -54,6 +54,7 @@ function northstar(s: Store, withIssue = false) {
   p.disabled = [p.features[3].id];
   p.features[0].hours = 6; // catalogue sync reused from an earlier Shopify build
   p.pricing.hours = 24; p.pricing.price = 4000; p.pricing.value = { volume: 1800, lift: 1, value: 95 };
+  p.id = 'p_bloom';
   p.status = 'presented'; p.presentedAt = daysAgo(3); p.contactId = s.contacts[0].id;
   p.discovery = { recommended: t.id, alternatives: ['customer-support'], facts: ['Shopify storefront with 420 sofas, tables and storage products.', 'No chat or product-finder on the site.'], assumptions: ['Shopper volume and conversion lift are estimates.'], answers: { demand: 'yes', existing: 'no', access: 'unsure' } };
   s.proposals.push(p);
@@ -94,7 +95,7 @@ export function seed(s: Scenario): Store {
   if (s === 'signup') {
     const o = org('org_northstar', 'Northstar Digital', false);
     store.orgs.push(o);
-    store.accounts.push(account('acc_jordan', 'Jordan Lee', 'jordan@northstar.example'));
+    store.accounts.push({ ...account('acc_jordan', 'Jordan Lee', 'jordan@northstar.example'), onboardingPending: true, temporaryUntil: new Date(Date.now() + 86400000).toISOString() });
     store.memberships.push({ accountId: 'acc_jordan', orgId: o.id, role: 'Owner' });
     store.invitations.push({ code: 'inv-northstar-sam', orgId: o.id, email: 'sam@northstar.example', role: 'Member', invitedBy: 'acc_jordan', created: daysAgo(1) });
     return store;

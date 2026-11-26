@@ -6,10 +6,11 @@ import { Brand } from './Shell';
 import { toast } from '../ui';
 
 const list: { id: Scenario; title: string; description: string; start: string }[] = [
-  { id: 'signup', title: 'Sign up', description: 'Create an account, verify your email and set up an agency — or accept an invitation to Northstar Digital.', start: 'signup' },
+  { id: 'signup', title: 'First-time credential onboarding', description: 'Sign in with provisioned credentials and confirm your Northstar Digital profile.', start: 'signin' },
   { id: 'empty', title: 'New, empty agency', description: 'Brightlane Studio has just signed up and has no clients yet.', start: 'clients' },
   { id: 'agency', title: 'Agency with clients', description: 'Northstar Digital has clients, an open proposal and a live solution. Switch to Meridian Advisory for a consultancy without developers.', start: 'clients' },
   { id: 'requirement', title: 'Existing client requirement', description: 'Atlas Systems has a logistics client with a written requirement and no proposal yet.', start: 'clients/c_swift' },
+  { id: 'feedback', title: 'Proposal awaiting feedback', description: 'Resume the Bloom & Co. proposal and record a client decision.', start: 'proposals/p_bloom' },
   { id: 'approved', title: 'Approved project', description: 'Bloom & Co. accepted the agreement. The project is ready to set up, test and deploy.', start: 'projects' },
   { id: 'live', title: 'Live client needs attention', description: 'Harbor Home’s support assistant is degraded and over its usage budget.', start: 'clients/c_harbor' },
   { id: 'admin-demo', title: 'NitroStack administrator', description: 'Manage agencies, members, template availability and agreement terms.', start: 'admin' },

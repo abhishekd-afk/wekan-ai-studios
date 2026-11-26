@@ -82,6 +82,7 @@ export const proposalStatus: Record<ProposalStatus, { label: string; tone: 'gray
   draft: { label: 'Draft', tone: 'gray' },
   presented: { label: 'Presented', tone: 'blue' },
   revising: { label: 'Changes requested', tone: 'amber' },
+  conditional: { label: 'Approved with conditions', tone: 'amber' },
   approved: { label: 'Approved', tone: 'violet' },
   agreement: { label: 'Agreement ready', tone: 'violet' },
   won: { label: 'Won', tone: 'green' },
@@ -109,7 +110,7 @@ export function clientSummary(s: Store, c: Client) {
   if (inDelivery) return { status: 'In delivery', tone: 'blue' as const, next: `Continue ${inDelivery.name}`, link: `projects/${inDelivery.id}` };
   const open = proposals.filter(p => !['won', 'declined'].includes(p.status)).sort((a, b) => b.updated.localeCompare(a.updated))[0];
   if (open) {
-    const next = { draft: 'Present proposal', presented: 'Record client response', revising: 'Revise and re-present', approved: 'Prepare agreement', agreement: 'Record acceptance', won: '', declined: '' }[open.status];
+    const next = { draft: 'Present proposal', presented: 'Record client response', revising: 'Revise and re-present', conditional: 'Review approval conditions', approved: 'Prepare agreement', agreement: 'Record acceptance', won: '', declined: '' }[open.status];
     return { status: `Proposal · ${proposalStatus[open.status].label}`, tone: proposalStatus[open.status].tone, next, link: `proposals/${open.id}` };
   }
   if (projects.some(p => p.stage === 'live')) return { status: 'Live', tone: 'green' as const, next: '', link: '' };

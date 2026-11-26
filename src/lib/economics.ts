@@ -12,7 +12,8 @@ export function economics(p: Pricing) {
   const maintenanceCost = p.maintenanceHours * p.hourlyCost;
   const maintenanceProfit = p.maintenanceFee - maintenanceCost;
   const clientMonthly = p.maintenanceFee + p.monthlyRunning;
-  return { labour, cost, profit, margin, presales, contribution, targetPrice, breakEven: Math.ceil(cost), maintenanceCost, maintenanceProfit, clientMonthly };
+  const expectedContribution = p.winRate === undefined || p.winRate < 0 || p.winRate > 100 ? null : profit * p.winRate / 100 - presales;
+  return { expectedContribution, labour, cost, profit, margin, presales, contribution, targetPrice, breakEven: Math.ceil(cost), maintenanceCost, maintenanceProfit, clientMonthly };
 }
 
 export const pricingErrors = (p: Pricing) => {

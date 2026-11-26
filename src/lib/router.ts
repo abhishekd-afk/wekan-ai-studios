@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export const scenarios = ['signup', 'empty', 'agency', 'requirement', 'approved', 'live', 'admin-demo'] as const;
+export const scenarios = ['signup', 'empty', 'agency', 'requirement', 'feedback', 'approved', 'live', 'admin-demo'] as const;
 export type Scenario = typeof scenarios[number];
 
 export type Route = { scenario: Scenario | null; parts: string[]; path: string };

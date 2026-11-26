@@ -1,3 +1,4 @@
+import { ActionBar } from './Workspace';
 import { useMemo } from 'react';
 import { ArrowRight, Check, CircleHelp, Compass, FileText, Globe, MessageSquare, StickyNote } from 'lucide-react';
 import { useStore } from '../lib/store';
@@ -49,7 +50,7 @@ export function DiscoverPage({ clientId }: { clientId: string }) {
           {docs.map(x => <label key={x.id} className="check"><input type="checkbox" checked={docIds.includes(x.id)} onChange={e => setD({ ...d, docIds: e.target.checked ? [...docIds, x.id] : docIds.filter(i => i !== x.id) })} /><span className="row"><FileText size={15} />{x.name}{!x.readable && <Badge tone="amber">Not readable</Badge>}</span></label>)}
         </div> : <p className="muted">There’s nothing saved about {c.name} yet — add a few sentences below.</p>}
         <Textarea label="Anything else?" optional value={d.extra} onChange={e => setD({ ...d, extra: e.target.value })} rows={4} placeholder="Paste meeting notes or a transcript, or describe what the client does and where they lose time." hint="Specific problems and the systems they use lead to better suggestions." />
-        <div className="row-between"><ButtonLink to={`clients/${clientId}`} variant="ghost">Cancel</ButtonLink><Button variant="primary" onClick={run} icon={<Compass size={15} />}>Find opportunities</Button></div>
+        <ActionBar back={`clients/${clientId}`}><Button variant="primary" onClick={run} icon={<Compass size={15} />}>Find opportunities</Button></ActionBar>
       </div>
     </Card>}
 

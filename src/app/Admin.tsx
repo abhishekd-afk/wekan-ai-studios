@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { go, href } from '../lib/router';
-import { setAgreementTerms, setOrgActive, setTemplateAvailable, signOut } from '../lib/actions';
+import { provisionAgency, setAgreementTerms, setOrgActive, setTemplateAvailable, signOut } from '../lib/actions';
 import { categories, deliveryLabel, templates } from '../lib/templates';
 import { day } from '../lib/format';
-import { Badge, Button, Card, PageHeader, Tabs, Textarea, Toggle, toast } from '../ui';
+import { Badge, Button, Card, Input, Modal, PageHeader, Tabs, Textarea, Toggle, feedback, toast } from '../ui';
 import { Brand, DemoMenu } from './Shell';
 
 /** NitroStack staff portal — separate from agency workspaces and never shows agency economics. */
@@ -23,8 +23,14 @@ export function AdminPortal({ parts }: { parts: string[] }) {
 
 function Agencies() {
   const s = useStore();
+  const [form,setForm]=useState(false); const [name,setName]=useState(''); const [email,setEmail]=useState(''); const [ready,setReady]=useState('');
   const cols = 'minmax(0,1.6fr) 90px 90px 110px 100px auto';
-  return <div className="table">
+  return <div className="stack">
+    <div className="actions"><Button variant="primary" onClick={()=>{setForm(true);setReady('');}}>Provision demo agency</Button></div>
+    <Modal open={form} title="Provision demo agency" onClose={()=>setForm(false)} footer={<><Button variant="ghost" onClick={()=>setForm(false)}>{ready?'Done':'Cancel'}</Button>{!ready&&<Button variant="primary" onClick={()=>{if(feedback(provisionAgency(name,email))){setReady(email.trim().toLowerCase());setName('');setEmail('');}}}>Provision access</Button>}</>}>
+      {ready?<div className="stack"><p>Sign out, then use these credentials in this demo scenario.</p><Input label="Provided email" readOnly value={ready}/><Input label="Temporary demo credential" readOnly value="demo-password"/></div>:<><Input label="Agency name" value={name} onChange={e=>setName(e.target.value)}/><Input label="Owner email" value={email} onChange={e=>setEmail(e.target.value)}/></>}
+    </Modal>
+    <div className="table">
     <div className="table-row table-head" style={{ gridTemplateColumns: cols }}><span>Agency</span><span>Members</span><span>Clients</span><span>Live solutions</span><span>Created</span><span>Status</span></div>
     {s.orgs.map(o => <div key={o.id} className="table-row" style={{ gridTemplateColumns: cols }}>
       <span className="cell-main"><span className="org-logo">{o.name[0]}</span><span><strong>{o.name}</strong><small>{s.invitations.filter(i => i.orgId === o.id && !i.accepted).length} pending invitations</small></span></span>
@@ -32,7 +38,7 @@ function Agencies() {
       <span className="cell-muted">{s.projects.filter(j => j.orgId === o.id && j.stage === 'live').length}</span><span className="cell-muted">{day(o.created)}</span>
       <Toggle checked={o.active} onChange={v => { setOrgActive(o.id, v); toast(`${o.name} ${v ? 'reactivated' : 'suspended'}`); }} label={o.active ? 'Active' : 'Suspended'} />
     </div>)}
-  </div>;
+  </div></div>;
 }
 
 function TemplatesAdmin() {
