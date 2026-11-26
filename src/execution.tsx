@@ -5,7 +5,8 @@ import { accepted, buildReady, date, deploymentReady, executionTasks, id, soluti
 import { economics } from './economics';
 import { deploymentDuration, provisionAccount } from './simulations';
 import { Uploads } from './intake';
-import { Badge, Field, Note, Panel } from './ui';
+import { Architecture } from './solution';
+import { Badge, Field, Modal, Note, Panel } from './ui';
 import type { GoStage, SaveClient } from './workflow-types';
 
 type Props = {client:Client;templates:Template[];save:SaveClient;go:GoStage};
@@ -21,6 +22,7 @@ export function ExecutionStage({client,templates,save,go}:Props) {
   const tasks=executionTasks(client,templates);
   const [config,setConfig]=useState(execution.config);
   const [repo,setRepo]=useState(execution.repo);
+  const [architecture,setArchitecture]=useState(false);
   const [error,setError]=useState('');
   const [repoError,setRepoError]=useState('');
   const [reading,setReading]=useState(false);
@@ -35,7 +37,7 @@ export function ExecutionStage({client,templates,save,go}:Props) {
   const update=(patch:Partial<Client['execution']>,message?:string)=>save({...current.current,execution:{...current.current.execution,...patch,test:undefined,testRemediation:undefined}},message);
   return <div className="stage-stack">
     <Panel title="Build the approved solution" detail={plan.title} action={<Badge tone="purple">{plan.route==='One-click'?'One-click simulation':plan.route}</Badge>}>
-      <div className="form-section"><p>{plan.scope}</p><div className="row-actions"><button className="text-control" onClick={()=>go('Solution')}>Approved architecture</button><a href="https://docs.nitrostack.ai/docs/studio/overview" target="_blank" rel="noreferrer">NitroStudio</a>{custom&&<><a href="https://docs.nitrostack.ai/docs/getting-started/overview" target="_blank" rel="noreferrer">SDK</a><a href="https://docs.nitrostack.ai/docs/studio/compose" target="_blank" rel="noreferrer">Compose</a></>}</div><Note>Use the resources and checklist to implement independently, or open Get assistance for developer or delivery support.</Note></div>
+      <div className="form-section"><p>{plan.scope}</p><div className="row-actions"><button className="text-control" onClick={()=>setArchitecture(true)}>Approved architecture</button><a href="https://docs.nitrostack.ai/docs/studio/overview" target="_blank" rel="noreferrer">NitroStudio</a>{custom&&<><a href="https://docs.nitrostack.ai/docs/getting-started/overview" target="_blank" rel="noreferrer">SDK</a><a href="https://docs.nitrostack.ai/docs/studio/compose" target="_blank" rel="noreferrer">Compose</a></>}</div><Note>Use the resources and checklist to implement independently, or open Get assistance for developer or delivery support.</Note></div>
     </Panel>
     <Panel title="Client account and configuration" action={<Badge>{execution.account?'Demo account ready':'Pending'}</Badge>}><div className="form-section">
       {execution.account?<code>{execution.account}</code>:<div><button className="btn primary" onClick={()=>update({account:provisionAccount(client.company)},'Simulated client account provisioned')}><ServerCog size={17}/>Provision demo account</button></div>}
@@ -46,7 +48,7 @@ export function ExecutionStage({client,templates,save,go}:Props) {
       }}>
         <Field label={custom?'Release profile':'Approved source and configuration'} hint="Enter the source and configuration summary. Store credentials in the owner’s Cloud organization."><input disabled={locked} value={config} onChange={event=>setConfig(event.target.value)} placeholder={custom?'e.g. staging and production release with approval gates':'e.g. approved catalogue fields and connection rules'}/></Field>
         {error&&<p role="alert" className="error">{error}</p>}
-        <div className="actions spread"><span>{pendingConfig?'Unapplied changes':execution.config?'Configuration applied':''}</span><button className="btn" disabled={locked||!execution.account}>Apply configuration</button></div>
+        <div className="actions spread"><span>{pendingConfig?'Unapplied changes':execution.config?'Configuration applied':''}</span><button className={execution.account&&!execution.config?"btn primary":"btn"} disabled={locked||!execution.account}>Apply configuration</button></div>
       </form>
     </div></Panel>
     {custom&&<Panel title="Implementation files and repository"><div className="form-section">
@@ -62,7 +64,8 @@ export function ExecutionStage({client,templates,save,go}:Props) {
       </form>
     </div></Panel>}
     {tasks.length>0&&<Panel title="Implementation checklist" action={<Badge>{tasks.filter(task=>execution.checked.includes(task)).length} / {tasks.length}</Badge>}><div className="checklist">{tasks.map(task=><label key={task} className="check-row"><input type="checkbox" disabled={locked||!execution.account} checked={execution.checked.includes(task)} onChange={event=>update({checked:event.target.checked?[...execution.checked,task]:execution.checked.filter(value=>value!==task)})}/>{task}</label>)}</div></Panel>}
-    <div className="actions"><button className="btn primary" disabled={!buildReady(client,templates)||pendingConfig||pendingRepo||reading} onClick={()=>go('Launch')}>Continue to launch</button></div>
+    {buildReady(client,templates)&&!pendingConfig&&!pendingRepo&&!reading&&<div className="actions"><button className="btn primary" onClick={()=>go('Launch')}>Open release checks</button></div>}
+    {architecture&&<Modal title="Approved architecture" subtitle={plan.title} onClose={()=>setArchitecture(false)} wide><div className="dialog-content"><Architecture client={client} plan={plan}/><div><h3>Approved scope</h3><p>{plan.scope}</p></div><div><h3>Implementation requirements</h3><ul className="fact-list">{plan.setup.map(task=><li key={task}>{task}</li>)}</ul></div></div></Modal>}
     {!locked&&!buildReady(client,templates)&&<Note>Provision the account, apply configuration and complete required work before testing. Custom builds also need a repository link.</Note>}
   </div>;
 }

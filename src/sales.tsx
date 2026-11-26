@@ -1,3 +1,4 @@
+import { useDraft } from './drafts';
 import { useState } from 'react';
 import { Check, FileSignature, MessageSquare, X } from 'lucide-react';
 import type { Agency, Client, ContractDefaults, Feedback, Objection, Template } from './model';
@@ -5,7 +6,7 @@ import { contractFingerprint, currentFeedback, date, feasibilityReady, isApprove
 import { Badge, Field, Modal, Note, Panel, PrintDocument } from './ui';
 import type { GoStage, SaveClient } from './workflow-types';
 
-const outcomes=[['approved','Approved',Check],['discussion','Further discussion',MessageSquare],['rejected','Rejected',X]] as const;
+const outcomes=[['approved','Approved',Check],['discussion','Needs further discussion',MessageSquare],['rejected','Not proceeding',X]] as const;
 
 const guidance: Record<Objection,string> = {
   Price:'Compare a smaller first phase or reuse existing assets. Check margin before changing the quote.',
@@ -14,41 +15,57 @@ const guidance: Record<Objection,string> = {
   'Existing alternative':'Compare the current software’s capabilities. Pursue complementary work only where a gap is confirmed.',
   'Technical concern':'Request a developer consultation and resolve the dependency before agreeing to deliver.',
   'Additional requirements':'Update the scope and effort, then recalculate pricing before seeking renewed acceptance.',
+  'Something else':'Confirm the specific concern before changing scope or price.'
 };
 const objections=Object.keys(guidance) as Objection[];
 
 export function FeedbackStage({client,templates,save,go}: {client:Client;templates:Template[];save:SaveClient;go:GoStage}) {
-  const [outcome,setOutcome]=useState<Feedback['outcome']>(currentFeedback(client)?.outcome ?? 'approved');
-  const [note,setNote]=useState('');
-  const [objection,setObjection]=useState<Objection>('Price');
-  const [error,setError]=useState('');
   const latest=currentFeedback(client);
+  const [recording,setRecording]=useState(!latest);
+  const [outcome,setOutcome]=useDraft<Feedback['outcome']|null>(client.id+'/decision',null);
+  const [note,setNote]=useDraft(client.id+'/decision-note','');
+  const [objection,setObjection]=useDraft<Objection|''>(client.id+'/objection','');
+  const [error,setError]=useState('');
+  function record(){
+    if(!outcome)return;
+    if(outcome==='approved'&&!solution(client,templates).ready){setError('Prepare a solution before recording approval.');return;}
+    if(outcome==='discussion'&&!objection){setError('Choose the concern the client raised.');return;}
+    const feedback=[...client.feedback,{outcome,note:note.trim(),objection:outcome==='discussion'&&objection?objection:undefined,date:new Date().toISOString()}];
+    if(save({...client,feedback},'Client decision recorded')){
+      setOutcome(null);setObjection('');setNote('');setRecording(false);
+      if(outcome==='approved')go('Contract');
+    }
+  }
   return <div className="stage-stack">
-    <Panel title="Record client feedback" detail="The latest outcome determines whether the agreement can proceed.">
-      <form className="form-section" onSubmit={e=>{
-        e.preventDefault();
-        if(outcome==='approved' && !solution(client,templates).ready){setError('Prepare a solution before recording approval.');return;}
-        if(outcome!=='approved' && !note.trim()){setError(outcome==='rejected'?'Add the reason for closing the project.':'Add the points to discuss with the client.');return;}
-        if(save({...client,feedback:[...client.feedback,{outcome,note:note.trim(),objection:outcome==='discussion'?objection:undefined,date:new Date().toISOString()}]},'Client feedback recorded')){setNote('');setError('');}
-      }}>
-        <fieldset className="choice-set horizontal"><legend>Client outcome</legend>{outcomes.map(([key,label,Icon])=><label className={`choice ${outcome===key?'selected':''}`} key={key}><input type="radio" name="feedback" checked={outcome===key} onChange={()=>{setOutcome(key);setError('');}}/><Icon size={17}/>{label}</label>)}</fieldset>
-        <Field label={outcome==='rejected'?'Rejection reason':outcome==='discussion'?'Discussion notes':'Approval notes (optional)'}><textarea required={outcome!=='approved'} rows={4} value={note} onChange={e=>setNote(e.target.value)} placeholder="Record what the client said and any conditions for moving forward."/></Field>
-        {outcome==='discussion'&&<><Field label="Client concern"><select value={objection} onChange={event=>setObjection(event.target.value as Objection)}>{objections.map(value=><option key={value}>{value}</option>)}</select></Field><Note>{guidance[objection]}</Note></>}
-        {error&&<p className="error" role="alert">{error}</p>}
-        <div className="actions"><button className="btn primary">Save feedback</button></div>
-      </form>
-    </Panel>
-    {latest && <Panel title="Latest outcome" action={<Badge tone={latest.outcome==='approved'?'green':latest.outcome==='rejected'?'gray':'orange'}>{outcomes.find(item=>item[0]===latest.outcome)?.[1]}</Badge>}><div className="form-section">
-      <p>{latest.note || 'Approval recorded.'}</p>
-      {latest.outcome==='approved' && <div className="actions"><button className="btn primary" onClick={()=>go('Contract')}><FileSignature size={16}/>Review contract</button></div>}
-      {latest.outcome==='rejected' && <Note>The current project is closed. The company profile and past feedback remain available.</Note>}
-      {latest.outcome==='discussion' && <><Note>{guidance[latest.objection??'Price']}</Note><div className="actions"><button className="btn" onClick={()=>go('Solution')}>Revise solution</button><button className="btn primary" onClick={()=>go('Commercial')}>Review scope and pricing</button></div></>}
-
+    {recording?<Panel title="What did your client say?"><form className="form-section" onSubmit={event=>{event.preventDefault();record();}}>
+      <fieldset className="choice-set horizontal"><legend className="sr-only">Client decision</legend>{outcomes.map(([key,label,Icon])=><label className={`choice ${outcome===key?'selected':''}`} key={key}><input type="radio" name="feedback" checked={outcome===key} onChange={()=>{setOutcome(key);setError('');}}/><Icon size={16}/>{label}</label>)}</fieldset>
+      {outcome==='discussion'&&<><Field label="What’s holding them back?"><select value={objection} onChange={event=>setObjection(event.target.value as Objection|'')}><option value="">Choose a concern</option>{objections.map(value=><option key={value}>{value}</option>)}</select></Field>{objection&&<Note>{guidance[objection]}</Note>}</>}
+      {outcome&&<Field label={outcome==='rejected'?'Reason (optional)':outcome==='discussion'?'Discussion notes (optional)':'Approval notes (optional)'}><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)}/></Field>}
+      {error&&<p className="error" role="alert">{error}</p>}
+      {outcome&&<div className="actions">{latest&&<button type="button" className="btn" onClick={()=>setRecording(false)}>Cancel</button>}<button className="btn primary">{outcome==='approved'?'Review agreement':outcome==='discussion'?'Save concern':'Close proposal'}</button></div>}
+    </form></Panel>:
+    latest&&<Panel title={latest.outcome==='approved'?'Client approved':latest.outcome==='discussion'?'Address the client’s concern':'Proposal closed'}><div className="form-section">
+      {latest.note&&<p>{latest.note}</p>}
+      {latest.outcome==='discussion'&&latest.objection&&<Note>{guidance[latest.objection]}</Note>}
+      {latest.outcome==='rejected'&&<p>The client and proposal history are saved.</p>}
+      <div className="actions"><button className="btn" onClick={()=>setRecording(true)}>Record another decision</button>
+        {latest.outcome==='approved'&&<button className="btn primary" onClick={()=>go('Contract')}>Review agreement</button>}
+        {latest.outcome==='discussion'&&<button className="btn primary" onClick={()=>go(latest.objection==='Price'||latest.objection==='Uncertain value'?'Commercial':'Solution')}>{latest.objection==='Price'||latest.objection==='Uncertain value'?'Review pricing and scope':'Review the solution'}</button>}
+      </div>
     </div></Panel>}
-    {client.feedback.length>0 && <Panel title="Feedback history"><div className="history">{[...client.feedback].reverse().map((entry,index)=><div key={`${entry.date}-${index}`}><strong>{outcomes.find(item=>item[0]===entry.outcome)?.[1]}</strong><p>{entry.note || 'Recorded without additional notes.'}</p><small>{date(entry.date)}</small></div>)}</div></Panel>}
-    {client.revisions?.length ? <Panel title="Proposal revisions"><div className="form-section"><div><strong>Current quote · {usd(client.commercial.price)}</strong><p>{solution(client,templates).scope}</p></div>{[...client.revisions].reverse().map((revision,index)=><div key={index} className="context-strip"><div><strong>Previous quote · {usd(revision.price)}</strong><p>{revision.scope}</p><small>{revision.reason} · {date(revision.date)}</small></div></div>)}</div></Panel> : null}
-
+    {(client.feedback.length>0||client.revisions?.length)?<details className="context-details"><summary>Proposal activity</summary>
+      {client.revisions?.length?<div className="history"><div><strong>Current quote · {usd(client.commercial.price)}</strong><p>{solution(client,templates).scope}</p></div>{[...client.revisions].reverse().map((revision,index)=><div key={index}><strong>Previous quote · {usd(revision.price)}</strong><p>{revision.scope}</p><small>{revision.reason} · {date(revision.date)}</small></div>)}</div>:null}
+      {client.feedback.length>0&&<div className="history">{[...client.feedback].reverse().map((entry,index)=><div key={`${entry.date}-${index}`}><strong>{outcomes.find(item=>item[0]===entry.outcome)?.[1]}</strong>{entry.note&&<p>{entry.note}</p>}<small>{date(entry.date)}</small></div>)}</div>}
+    </details>:null}
+    <AgreementHistory client={client}/>
   </div>;
+}
+
+function AgreementHistory({client}: {client:Client}) {
+  if(!client.agreementHistory?.length)return null;
+  return <details className="context-details"><summary>Previously accepted agreements ({client.agreementHistory.length})</summary>
+    <div className="history">{[...client.agreementHistory].reverse().map(item=><div key={item.accepted+item.fingerprint}><strong>{item.title}</strong><p>{item.signer} · {date(item.accepted)}</p><details><summary>Read accepted version</summary><pre className="agreement">{item.text}</pre></details></div>)}</div>
+  </details>;
 }
 
 export function ContractStage({client,agency,templates,defaults,save,go}: {client:Client;agency:Agency;templates:Template[];defaults:ContractDefaults;save:SaveClient;go:GoStage}) {
@@ -80,7 +97,7 @@ export function ContractStage({client,agency,templates,defaults,save,go}: {clien
           <div className="actions">{stale ? <button className="btn primary" onClick={generate}>Generate updated contract</button> : contract.accepted ? <button className="btn primary" onClick={()=>go('Execution')}>Open Build</button> : <button className="btn primary" onClick={()=>setSign(true)}>Record contract acceptance</button>}</div></>}
       </>}
     </div>
-  </Panel>{sign && contract && !stale && <Modal title="Record contract acceptance" subtitle="Manual record · no electronic signature" onClose={()=>setSign(false)}><form className="dialog-content" onSubmit={e=>{
+  </Panel><AgreementHistory client={client}/>{sign && contract && !stale && <Modal title="Record contract acceptance" subtitle="Manual record · no electronic signature" onClose={()=>setSign(false)}><form className="dialog-content" onSubmit={e=>{
     e.preventDefault();if(!signer.trim())return;
     if(save({...client,contract:{...contract,accepted:new Date().toISOString(),signer:signer.trim()}},'Contract acceptance recorded'))setSign(false);
   }}><Field label="Accepted by"><input required value={signer} onChange={e=>setSigner(e.target.value)}/></Field><label className="check-row"><input type="checkbox" required/>I confirm that the client accepted this agreement.</label><div className="modal-actions"><button className="btn primary" disabled={!signer.trim()}>Record acceptance</button></div></form></Modal>}</div>;

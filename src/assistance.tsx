@@ -5,18 +5,20 @@ import type { AssistanceRequest, Client, Template } from './model';
 import { Badge, Field, Modal, Note } from './ui';
 import type { SaveClient } from './workflow-types';
 
-const kinds = ['Developer consultation','Implementation assistance'] as const;
+const kinds=['Developer consultation','Implementation assistance'] as const;
+const labels:Record<typeof kinds[number],string>={'Developer consultation':'Talk to a developer','Implementation assistance':'Get implementation help'};
 type Kind = typeof kinds[number];
 
 export function Assistance({client,templates,stage,save}: {client:Client;templates:Template[];stage:string;save:SaveClient}) {
   const [open,setOpen]=useState(false);
-  const [kind,setKind]=useState<Kind>('Developer consultation');
+  const [kind,setKind]=useState<Kind>();
+  const [submitted,setSubmitted]=useState<AssistanceRequest>();
   const [question,setQuestion]=useState('');
   const [context,setContext]=useState('');
   const plan=solution(client,templates);
   const requests=client.requests??[];
   function openComposer() {
-    setQuestion('');
+    setQuestion('');setKind(undefined);setSubmitted(undefined);
     setContext([
       client.company, `Stage: ${stage}`, client.description,
       requirement(client).slice(0,2400),
@@ -28,21 +30,22 @@ export function Assistance({client,templates,stage,save}: {client:Client;templat
   }
   return <>
     <button className="btn" aria-label="Get assistance" onClick={openComposer}><LifeBuoy size={16}/>Get assistance{requests.length>0&&<Badge>{requests.length}</Badge>}</button>
-    {open&&<Modal title="NitroStack assistance" subtitle="Review the context before saving a request." wide onClose={()=>setOpen(false)}>
+    {open&&<Modal title={submitted?'Request saved':kind?labels[kind]:'How can we help?'} subtitle={kind&&!submitted?client.company:undefined} wide={Boolean(kind)} onClose={()=>setOpen(false)}>
+      {!kind?<div className="dialog-content"><div className="entry-options">{kinds.map(value=><button className="choice-button" key={value} onClick={()=>setKind(value)}><strong>{labels[value]}</strong><small>{value==='Developer consultation'?'Review feasibility, access or a technical issue.':'Ask about delivery support for part or all of the project.'}</small></button>)}</div>
+      {requests.length>0&&<details><summary>Saved requests ({requests.length})</summary><div className="history">{[...requests].reverse().map(item=><div key={item.id}><strong>{labels[item.kind]}</strong><p>{item.question}</p><small>{date(item.date)} · Saved locally · Availability unconfirmed</small><details><summary>Reviewed context</summary><p className="preline">{item.context}</p></details></div>)}</div></details>}</div>:
+      submitted?<div className="dialog-content"><Note tone="success">{submitted.kind} is saved locally. Availability and fees are unconfirmed.</Note><p>{submitted.question}</p><p>Continue work that does not depend on this request. Keep affected scope and delivery terms pending until an authorized owner confirms the dependency.</p><div className="actions"><button className="btn primary" onClick={()=>setOpen(false)}>Return to {stage}</button></div></div>:
       <form className="dialog-content" onSubmit={event=>{
         event.preventDefault();
         if(!question.trim())return;
         const request:AssistanceRequest={id:id(),kind,question:question.trim(),context:context.trim(),stage,date:new Date().toISOString()};
-        if(save({...client,requests:[...requests,request]},'Assistance request saved locally'))setOpen(false);
+        if(save({...client,requests:[...requests,request]},'Assistance request saved locally'))setSubmitted(request);
       }}>
-        <Field label="Type of assistance"><select value={kind} onChange={event=>setKind(event.target.value as Kind)}>{kinds.map(value=><option key={value}>{value}</option>)}</select></Field>
-        <p>{kind==='Developer consultation'?'Review feasibility, integration, security or test failures with a developer.':'Ask about delivery support for a specific part of the project or the full implementation.'}</p>
         <Field label="What would you like help with?"><input required value={question} onChange={event=>setQuestion(event.target.value)}/></Field>
-        <Field label="Context to include" hint="Review the text and remove confidential details before sharing it outside this demo."><textarea rows={7} value={context} onChange={event=>setContext(event.target.value)}/></Field>
-        <Note>Requests are saved in this browser. Availability, fees and dates remain unconfirmed. If help is unavailable, use the relevant Studio or Cloud guide, agree a smaller scope, or keep the work paused.</Note>
-        {requests.length>0&&<details><summary>Saved requests ({requests.length})</summary><div className="history">{[...requests].reverse().map(item=><div key={item.id}><strong>{item.kind}</strong><p>{item.question}</p><small>{date(item.date)} · {item.stage} · Local record</small><details><summary>Reviewed context</summary><p className="preline">{item.context}</p></details></div>)}</div></details>}
-        <div className="modal-actions"><a href="https://docs.nitrostack.ai/docs/getting-started/overview" target="_blank" rel="noreferrer">NitroStack docs</a><button className="btn primary">Save simulated request</button></div>
-      </form>
+        <Field label="Context to include" hint="Review the text before sharing it outside the demo."><textarea rows={6} value={context} onChange={event=>setContext(event.target.value)}/></Field>
+        <Note>This demo saves a local request. Service, availability and fees require separate confirmation.</Note>
+        <div className="actions spread"><button type="button" className="text-control" onClick={()=>setKind(undefined)}>Change assistance type</button><button className="btn primary">Save simulated request</button></div>
+      </form>}
     </Modal>}
+
   </>;
 }

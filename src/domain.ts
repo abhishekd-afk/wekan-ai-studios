@@ -242,13 +242,19 @@ export function migrateStore(store: Omit<Store, 'version'> & { version?: number 
   };
 }
 
+export function archiveAgreement(next:Client,previous:Client=next) {
+  const prior=previous.contract;
+  if(!prior?.accepted||next.agreementHistory?.some(item=>item.accepted===prior.accepted&&item.fingerprint===prior.fingerprint))return next;
+  return {...next,agreementHistory:[...(next.agreementHistory??[]),{...prior,title:previous.selection.title||previous.company}]};
+}
+
 export function reconcile(store: Store): Store {
   return {...store,clients:store.clients.map(client=>{
     if(!client.contract)return client;
     const agency=store.agencies.find(item=>item.id===client.agencyId);
     const stale=!agency || client.contract.fingerprint!==contractFingerprint(client,agency,store.templates);
     if((stale || !isApproved(client)) && (client.contract.accepted || client.execution.status!=='idle')) {
-      return {...client,contract:{...client.contract,accepted:'',signer:''},execution:{...blankExecution(),account:client.execution.account,files:client.execution.files,repo:client.execution.repo}};
+      return {...archiveAgreement(client),contract:{...client.contract,accepted:'',signer:''},execution:{...blankExecution(),account:client.execution.account,files:client.execution.files,repo:client.execution.repo}};
     }
     return client;
   })};

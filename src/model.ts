@@ -12,7 +12,7 @@ export type Commercial = { effort: number; cost: number; price: number; monthly:
   conversionLift?: number; unitContribution?: number; monetaryBenefit?: number; benefitBasis?: string;
 };
 export type Feedback = { outcome: 'approved' | 'rejected' | 'discussion'; note: string; date: string; objection?: Objection };
-export type Objection = 'Price' | 'Uncertain value' | 'Uncertain functionality' | 'Existing alternative' | 'Technical concern' | 'Additional requirements';
+export type Objection = 'Price' | 'Uncertain value' | 'Uncertain functionality' | 'Existing alternative' | 'Technical concern' | 'Additional requirements' | 'Something else';
 export type AgencyPreferences = { service: string; capability: 'hands-on' | 'needs-help'; rate: number; margin: number };
 export type AssistanceRequest = { id: string; kind: 'Developer consultation' | 'Implementation assistance'; stage: string; question: string; context: string; date: string };
 export type ProposalRevision = { date: string; scope: string; price: number; cost: number; reason: string };

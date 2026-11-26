@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Building2, Check, ChevronDown, ChevronsUpDown, CircleHelp, FileSignature, LayoutTemplate, Menu, Pencil, RotateCcw, Settings, ShieldCheck, Users, X } from 'lucide-react';
 import { Admin, adminTabs } from './admin';
 import { ClientForm, Dashboard, QuickStart, Team } from './dashboard';
-import { accepted, buildReady, currentFeedback, deploymentReady, journey, nextStage, reconcile, solution, stages, stepLabels } from './domain';
+import { accepted, archiveAgreement, buildReady, currentFeedback, deploymentReady, journey, nextStage, reconcile, solution, stages, stepLabels } from './domain';
 import { ExecutionStage, LaunchStage } from './execution';
 import { AgencySettings } from './agency-settings';
 import { Assistance } from './assistance';
@@ -17,9 +17,8 @@ import { deploymentDuration } from './simulations';
 import { Templates } from './templates';
 import { SolutionStage } from './solution';
 import { ClientIcon, Crumb, Logo, Modal, Note, Status } from './ui';
-import { clearDrafts } from './drafts';
 import { DemoRoot } from './demo';
-import { demoLink, loadScenario, navigate, readDemoRoute, scenarioSeed, startSession, storeScenario, type Scenario, type Session } from './demo-state';
+import { demoLink, loadScenario, navigate, readDemoRoute, resetScenario, scenarioSeed, startSession, storeScenario, type Scenario, type Session } from './demo-state';
 import './style.css';
 
 const slug=(name:string)=>name.toLowerCase().replaceAll(' ','-');
@@ -91,8 +90,11 @@ function App({scenario,session,signOut}:{scenario:Scenario;session:Session;signO
     const latest=storeRef.current;
     const previous=latest.clients.find(client=>client.id===item.id);
     if(previous && previous.agencyId!==item.agencyId)return false;
-    const next={...item,updated:new Date().toISOString()};
-    if(previous?.contract?.accepted && !next.contract?.accepted) next.execution={...blankExecution(),account:item.execution.account,files:item.execution.files,repo:item.execution.repo};
+    let next={...item,updated:new Date().toISOString()};
+    if(previous?.contract?.accepted&&(!next.contract?.accepted||next.contract.text!==previous.contract.text)){
+      next=archiveAgreement(next,previous);
+      next.execution={...blankExecution(),account:item.execution.account,files:item.execution.files,repo:item.execution.repo};
+    }
     return write({...latest,clients:previous?latest.clients.map(client=>client.id===item.id?next:client):[...latest.clients,next]},message);
   };
   const nav=admin?adminTabs.map((name,index)=>({name,icon:[Building2,LayoutTemplate,FileSignature][index],path:`admin/${slug(name)}`})):
@@ -141,7 +143,16 @@ function App({scenario,session,signOut}:{scenario:Scenario;session:Session;signO
       navigate(clientRoute(item.id,step));return true;
     }}/>}
     {modal==='edit'&&client&&<ClientForm client={client} agency={agency.id} save={item=>saveClient(item,'Client profile updated')} close={()=>setModal(undefined)}/>}
-    {modal==='reset'&&<Modal title="Reset this scenario?" onClose={()=>setModal(undefined)}><div className="dialog-content"><p>Resetting replaces saved data for this scenario only.</p><div className="modal-actions"><button className="btn" onClick={()=>setModal(undefined)}>Cancel</button><button className="btn destructive" onClick={()=>{if(write(scenarioSeed(scenario),'Scenario restored')){clearDrafts(scenario);setModal(undefined);setRevision(value=>value+1);navigate(scenario==='new-agency'?'signup':scenario==='admin-demo'?'admin/agencies':scenario==='live-client'?'client/harbor/maintain':'clients');}}}>Reset scenario</button></div></div></Modal>}
+    {modal==='reset'&&<Modal title="Reset this scenario?" onClose={()=>setModal(undefined)}><div className="dialog-content"><p>Resetting replaces saved data for this scenario only.</p><div className="modal-actions"><button className="btn" onClick={()=>setModal(undefined)}>Cancel</button><button className="btn destructive" onClick={()=>{
+      try{
+        resetScenario(scenario);
+        setModal(undefined);setRevision(value=>value+1);
+        if(scenario==='admin-demo')startSession(scenario,{role:'admin',email:'admin@nitrostack.example'});
+        else if(scenario!=='new-agency')startSession(scenario,{role:'agency',email:scenarioSeed(scenario).agencies[0].email});
+        navigate(scenario==='new-agency'?'signup':scenario==='admin-demo'?'admin/agencies':scenario==='live-client'?'client/harbor/maintain':'clients');
+        if(scenario!=='new-agency'){const restored=loadScenario(scenario);storeRef.current=restored;setStore(restored);setNotice({text:'Scenario restored',key:Date.now()});}
+      }catch{setNotice({text:'Browser storage could not reset this scenario.',bad:true,key:Date.now()});}
+    }}>Reset scenario</button></div></div></Modal>}
     {modal==='about'&&<Modal title="NitroStack Agency Kit" subtitle="Prototype environment" onClose={()=>setModal(undefined)}><div className="dialog-content"><Note>Client projects and uploaded files are stored on this browser. Recommendations use local rules. Walkthroughs use scripted examples.</Note><p>Invitations, assistance booking, contract acceptance, account provisioning and Cloud deployment are simulated.</p><div className="modal-actions"><button className="btn" onClick={()=>setModal(undefined)}>Close</button></div></div></Modal>}
     {notice&&<div key={notice.key} className={`toast ${notice.bad?'bad':''}`} role={notice.bad?'alert':'status'}>{notice.bad?<CircleHelp size={17}/>:<Check size={17}/>}<span>{notice.text}</span><button className="icon-button" aria-label="Dismiss notification" onClick={()=>setNotice(undefined)}><X size={16}/></button></div>}
   </div>;
