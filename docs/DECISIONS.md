@@ -16,6 +16,8 @@
 | 12 | Delivery paths from the template: one-click, configure & deploy, custom build | One-click skips build; others require a repository link and build tasks. Deploy requires accepted terms, passing tests and ownership confirmation. |
 | 13 | Each demo scenario has its own localStorage key; the launcher never writes data | Reset is per scenario and never corrupts another. |
 | 14 | Kept React 18 + Vite + handwritten CSS + lucide; no router or state library | Small surface, no migration cost. Hash routes give back/forward/refresh/direct links. |
+| 15 | Check current acceptance and readiness again before go-live | The agency may change terms after deployment. Technical scope changes also invalidate affected review, authorization and test evidence. |
+| 16 | Keep historical contact names on logged activity and use a dedicated sample count for expansion | Client timelines remain readable after contact edits. An operational incident by itself supplies no evidence of commercial demand. |
 
 ## Assumptions (unverified, labelled in the UI)
 - No NitroStack Agency Kit API, assistance service, OAuth broker or deployment API was available: verification email, client authorization, consultation answers, partner quotes, tests and NitroCloud deployment are simulations.

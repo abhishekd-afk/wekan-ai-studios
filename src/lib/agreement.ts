@@ -10,12 +10,18 @@ Either party may end ongoing support with 30 days' written notice.`;
 export const activeFeatures = (p: Proposal) => p.features.filter(f => !p.disabled.includes(f.id));
 
 /** Material terms only: scope, integrations and money. Wording-only changes do not require re-acceptance. */
-export const commercialFingerprint = (p: Proposal) =>
-  hash(JSON.stringify([activeFeatures(p).map(f => f.name), p.integrations.map(i => i.id), p.pricing.price, p.pricing.maintenanceFee, p.pricing.monthlyRunning]));
+const commercialFields = (p: Proposal) => [activeFeatures(p).map(f => f.name), p.integrations.map(i => i.id), p.pricing.price, p.pricing.maintenanceFee, p.pricing.monthlyRunning];
+export const legacyCommercialFingerprint = (p: Proposal) => hash(JSON.stringify(commercialFields(p)));
+export const commercialFingerprint = (p: Proposal) => hash(JSON.stringify([
+  ...commercialFields(p), p.customNotes.trim(), p.integrations.map(i => [i.name, i.readiness, i.authorization]),
+  p.review?.outcome === 'conditions' ? p.review.conditions.trim() : '',
+]));
 
 /** Technical fingerprint: only components and integrations, so price edits never invalidate a review. */
-export const technicalFingerprint = (p: Proposal) =>
+export const legacyTechnicalFingerprint = (p: Proposal) =>
   hash(JSON.stringify([activeFeatures(p).map(f => f.name).sort(), p.integrations.map(i => i.id).sort(), p.templateId]));
+export const technicalFingerprint = (p: Proposal) =>
+  hash(JSON.stringify([activeFeatures(p).map(f => f.name).sort(), p.integrations.map(i => JSON.stringify([i.id, i.readiness, i.authorization])).sort(), p.templateId, p.customNotes.trim()]));
 
 export function agreementText(p: Proposal, client: Client, org: Organization, terms: string, version: number) {
   const e = economics(p.pricing);

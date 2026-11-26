@@ -31,12 +31,13 @@ export function newProposal(opts: { org: Organization; client: Client; template?
     { id: uid('f'), name: 'Core functionality (to be scoped)', hours: 40 },
     { id: uid('f'), name: 'Testing and launch', hours: 8 },
   ];
-  const hours = features.reduce((s, f) => s + f.hours, 0);
+  const disabled = t?.delivery === 'one-click' ? features.filter(f => f.optional).map(f => f.id) : [];
+  const hours = features.filter(f => !disabled.includes(f.id)).reduce((s, f) => s + f.hours, 0);
   return {
     id: uid('p_'), orgId: opts.org.id, clientId: opts.client.id,
     title: opts.title ?? (t ? `${t.name} for ${opts.client.name}` : `Custom solution for ${opts.client.name}`),
     problem: opts.problem ?? t?.whenToSell ?? '', outcome: t ? outcomeFor(t, opts.client) : 'Outcome to be agreed with the client.',
-    templateId: t?.id ?? null, source: opts.source, features, disabled: [], integrations: t ? t.integrations.map(i => ({ ...i })) : [],
+    templateId: t?.id ?? null, source: opts.source, features, disabled, integrations: t ? t.integrations.map(i => ({ ...i })) : [],
     customNotes: opts.customNotes ?? '', pricing: pricingFor(t, hours, opts.org), status: 'draft', created: now(), updated: now(),
     revisions: [], agreements: [], pendingAction: null, expandsProjectId: opts.expandsProjectId,
   };
@@ -51,9 +52,17 @@ export const outcomeFor = (t: Template, c: Client) => ({
   access: `${c.name}'s customers can use the product directly from ChatGPT and Claude.`,
 })[t.valueModel];
 
-export function newProject(p: Proposal, client: Client): Project {
+export function proposalDelivery(p: Proposal): Project['delivery'] {
   const t = templateById(p.templateId);
-  const delivery = t?.delivery ?? 'custom';
+  if (!t || p.integrations.some(i => i.readiness === 'custom')) return 'custom';
+  if (t.delivery !== 'one-click') return t.delivery;
+  const supported = activeFeatures(p).every(f => t.features.some(item => item.name === f.name && !item.optional)) &&
+    p.integrations.every(i => t.integrations.some(item => item.id === i.id && item.authorization === i.authorization && i.readiness === 'documented'));
+  return supported && !p.customNotes.trim() ? 'one-click' : 'configurable';
+}
+
+export function newProject(p: Proposal, client: Client): Project {
+  const delivery = proposalDelivery(p);
   return {
     id: uid('j_'), orgId: p.orgId, clientId: p.clientId, proposalId: p.id, name: p.title.replace(/ for .*$/, ''),
     templateId: p.templateId, delivery, stage: 'setup', created: now(), authorized: [], config: {}, repo: '', owner: '', ownerConfirmed: false,
@@ -79,7 +88,7 @@ export const proposalStatus: Record<ProposalStatus, { label: string; tone: 'gray
   declined: { label: 'Declined', tone: 'red' },
 };
 
-export const projectStageLabel = { setup: 'Setup', build: 'Build', test: 'Testing', deploy: 'Deploying', live: 'Live' } as const;
+export const projectStageLabel = { setup: 'Setup', build: 'Implementation', test: 'Testing', deploy: 'Deployment', live: 'Live' } as const;
 
 export const openIssues = (p: Project) => p.issues.filter(i => !i.resolved);
 export const agreementCurrent = (p: Proposal) => {

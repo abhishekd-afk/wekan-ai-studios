@@ -191,3 +191,37 @@ test('consultation unavailable keeps the agreement pending; unknown integration 
   p = L.getStore().proposals.find(x => x.id === id);
   assert.equal(p.status, 'approved', 'sent agreement must be regenerated after a material change');
 });
+
+test('a changed integration resets deployment evidence and obsolete consultation cannot approve it', () => {
+  use('approved');
+  const project = L.getStore().projects.find(x => x.stage === 'setup');
+  const id = project.proposalId;
+  const req = L.requestAssistance('consultation', { clientId: project.clientId, proposalId: id, topic: 'Scope check', question: 'Can we build it?', context: '' });
+  L.patchProject(project.id, x => {
+    x.stage = 'deploy'; x.authorized = ['shopify']; x.ownerConfirmed = true;
+    x.tests = { date: '2026-11-26', results: [{ name: 'Access', ok: true, detail: 'Passed' }] };
+    x.deploy = { status: 'done', step: 4, started: '2026-11-26', attempts: 1, url: 'https://example.test' };
+  });
+  const change = L.editProposal(id, p => { p.integrations[0].authorization = 'Client supplies access to the approved new scope'; });
+  assert.deepEqual(change.value, { reacceptance: true, reviewStale: true });
+  const updated = L.getStore().projects.find(x => x.id === project.id);
+  assert.equal(updated.stage, 'setup');
+  assert.deepEqual(updated.authorized, []);
+  assert.equal(updated.tests, undefined);
+  assert.equal(updated.deploy, undefined);
+  assert.equal(L.simulateResponse(req.value).ok, false);
+  assert.equal(L.reviewCurrent(L.getStore().proposals.find(p => p.id === id)), false);
+});
+
+test('requesting revisions cancels the pending agreement', () => {
+  use('agency');
+  const id = L.getStore().proposals.find(p => p.clientId === 'c_bloom').id;
+  L.recordResponse(id, 'approved', ''); L.prepareAgreement(id);
+  L.recordResponse(id, 'changes', 'Updated scope', 'other');
+  L.recordReview(id, 'feasible', 'Reviewed', '');
+  const proposal = L.getStore().proposals.find(p => p.id === id);
+  assert.equal(proposal.pendingAction, null);
+  assert.equal(proposal.status, 'revising');
+  assert.equal(proposal.agreements.length, 0);
+  assert.equal(L.prepareAgreement(id).ok, false);
+});

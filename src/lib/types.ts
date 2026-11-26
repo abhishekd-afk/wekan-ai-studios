@@ -14,7 +14,7 @@ export type Client = {
 };
 export type Contact = { id: ID; clientId: ID; name: string; title: string; email: string; phone: string; primary: boolean };
 export type ActivityKind = 'note' | 'call' | 'email' | 'meeting' | 'system';
-export type Activity = { id: ID; clientId: ID; kind: ActivityKind; title: string; body: string; date: string; by: string; proposalId?: ID; contactId?: ID };
+export type Activity = { id: ID; clientId: ID; kind: ActivityKind; title: string; body: string; date: string; by: string; proposalId?: ID; contactId?: ID; contactName?: string };
 export type Document = { id: ID; clientId: ID; name: string; size: number; kind: 'requirement' | 'transcript' | 'reference'; text: string; readable: boolean; added: string };
 
 export type Category = 'assistant' | 'automation' | 'app' | 'integration';
@@ -65,6 +65,7 @@ export type AssistanceKind = 'consultation' | 'implementation';
 export type AssistanceRequest = {
   id: ID; orgId: ID; kind: AssistanceKind; proposalId?: ID; projectId?: ID; clientId: ID;
   topic: string; question: string; context: string; status: 'requested' | 'answered' | 'unavailable';
+  scopeFingerprint?: string;
   created: string; response?: { date: string; text: string; feasibility?: Feasibility; quote?: number; hours?: number };
 };
 
@@ -78,7 +79,7 @@ export type Project = {
   tasks: { id: string; name: string; done: boolean }[];
   tests?: { date: string; results: TestResult[] };
   deploy?: { status: 'running' | 'failed' | 'done'; step: number; started: string; error?: string; url?: string; attempts: number };
-  live?: { since: string; url: string; usage: number; usageLabel: string; monthlyCost: number; budget: number; health: 'healthy' | 'degraded'; lastCheck: string };
+  live?: { since: string; url: string; usage: number; usageLabel: string; monthlyCost: number; budget: number; health: 'healthy' | 'degraded'; lastCheck: string; orderDemand?: number };
   issues: Issue[]; simulateFailure: { tests: boolean; deploy: boolean };
 };
 

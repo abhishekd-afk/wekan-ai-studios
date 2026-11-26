@@ -79,9 +79,12 @@ await journey('Empty workspace: add a client without an opportunity; duplicate b
 await journey('Persona C: contacts, conversation log, persistence after refresh', async () => {
   await reset('agency'); await page.goto(BASE + '#/agency/clients/c_lumen/contacts');
   await click('Add contact'); await click('Fill demo data'); await click('Save contact'); await see('Priya Desai');
-  await page.goto(BASE + '#/agency/clients/c_lumen/activity'); await click('Fill demo data'); await click('Log call');
+  await page.goto(BASE + '#/agency/clients/c_lumen/activity'); await click('Fill demo data');
+  await page.getByLabel('With contact').selectOption({ label: 'Priya Desai' }); await click('Log call');
   await page.reload(); await see('Pricing follow-up'); await see('smaller first phase'); await shot('09-activity');
   await page.goBack(); await see('Priya Desai');
+  await click('Actions for Priya Desai'); await page.getByRole('menuitem', { name: 'Remove' }).click();
+  await tab('Activity').click(); await see('Call with Priya Desai');
 });
 
 await journey('Persona A: discover → price → present → objection → phase → approve → review resumes agreement → accept', async () => {
@@ -158,6 +161,7 @@ await journey('Persona B: logistics requirement → custom connector → consult
 await journey('Persona E: resolve maintenance issue and draft a justified expansion', async () => {
   await reset('live'); await page.goto(BASE + '#/live/clients/c_harbor'); await see('Needs attention');
   await click('Continue', false); await see('Order-status questions are failing'); await shot('24-maintenance');
+  assert.equal(await btn('Draft expansion proposal').count(), 0);
   await page.locator('#issues').getByRole('button', { name: 'Fill demo data' }).click(); await click('Save'); await see('Escalation email updated');
   await click('Run health check'); await see('Health check passed'); await click('Mark resolved'); await see('No open issues');
   await click('Draft expansion proposal'); await see('Expansion of a live solution'); await shot('25-expansion');
@@ -173,6 +177,31 @@ await journey('Templates browse → use for a client', async () => {
   await click('Use for a client'); await page.getByLabel('Client', { exact: true }).selectOption('c_lumen'); await click('Create proposal'); await see('Present to client');
 });
 
+await journey('One-click simulation skips implementation; revised price blocks go-live', async () => {
+  await page.goto(BASE + '#/agency/templates/customer-support');
+  await click('Use for a client'); await page.getByLabel('Client', { exact: true }).selectOption('c_lumen'); await click('Create proposal');
+  await click('Present to client'); await click('Done presenting'); await click('Record client response');
+  await page.getByRole('radio', { name: /Approved/ }).click(); await click('Save response'); await click('Prepare agreement');
+  await page.locator('.aside').getByRole('button', { name: 'Record acceptance' }).click();
+  await page.locator('.modal-foot').getByRole('button', { name: 'Record acceptance' }).click();
+  await see('One-click simulation');
+  await click('Fill demo data'); await click('Request access'); await page.getByRole('checkbox', { name: /approved access/ }).check(); await click('Record authorization');
+  await click('Complete setup'); await see('Ready to test');
+  assert.equal(await page.getByRole('listitem').filter({ hasText: 'Implementation' }).count(), 0);
+  await click('Run tests'); await page.locator('.check input').first().check(); await click('Deploy to NitroCloud');
+  await btn('Go live', false).waitFor({ timeout: 12000 });
+  const projectUrl = page.url();
+  await page.getByRole('link', { name: /Proposal · agreement/ }).click(); await tab('Pricing').click();
+  const fee = page.getByLabel('Implementation fee'); await fee.fill('4550'); await fee.press('Enter');
+  await see('Accepted terms changed'); await page.goto(projectUrl);
+  await see('Waiting for the client to accept updated terms'); assert.ok(await btn('Go live', false).isDisabled());
+  await shot('30-release-acceptance-gate');
+  await click('Open agreement'); await click('Prepare v2'); await see('Version 2');
+  await page.locator('.aside').getByRole('button', { name: 'Record acceptance' }).click();
+  await page.locator('.modal-foot').getByRole('button', { name: 'Record acceptance' }).click();
+  await click('Go live', false); await see('Healthy'); await shot('31-one-click-live');
+});
+
 await journey('Change after acceptance blocks deploy until re-accepted', async () => {
   await reset('approved'); await page.goto(BASE + '#/approved/proposals'); await page.getByRole('tab', { name: /Won/ }).click();
   await page.getByRole('link', { name: /Shopify Shopping Assistant/ }).first().click();
@@ -186,6 +215,7 @@ await journey('Admin portal and direct routes', async () => {
   await tab('Templates').click(); await see('Shopify Shopping Assistant');
   await page.goto(BASE + '#/agency/proposals/does-not-exist'); await see('This proposal doesn’t exist');
   await page.goto(BASE + '#/agency/clients/c_bloom/documents'); await see('No documents'); await page.goBack(); await see('This proposal doesn’t exist');
+  await page.goto(BASE + '#clients'); await see('Bloom & Co.');
 });
 
 await journey('Narrow viewport has no horizontal scroll', async () => {

@@ -7,6 +7,7 @@ export type Route = { scenario: Scenario | null; parts: string[]; path: string }
 
 export function parse(hash = location.hash): Route {
   const raw = hash.replace(/^#\/?/, '').split('?')[0];
+  if (raw === 'clients') return { scenario: 'agency', parts: ['clients'], path: 'clients' };
   const [first, ...rest] = raw.split('/').filter(Boolean);
   if (first && (scenarios as readonly string[]).includes(first)) return { scenario: first as Scenario, parts: rest, path: rest.join('/') };
   return { scenario: null, parts: [], path: '' };

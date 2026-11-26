@@ -1,6 +1,6 @@
-import { agreementText, commercialFingerprint, technicalFingerprint } from './agreement';
+import { activeFeatures, agreementText, commercialFingerprint, technicalFingerprint } from './agreement';
 import { domain, normalName, now, slugify, uid } from './format';
-import { accepted, awaitingReacceptance, configFields, newProject, newProposal } from './model';
+import { accepted, agreementCurrent, awaitingReacceptance, configFields, newProject, newProposal, proposalDelivery } from './model';
 import { getStore, update } from './store';
 import { templateById } from './templates';
 import { economics, scopedHours } from './economics';
@@ -112,19 +112,37 @@ export function updateClient(id: string, patch: Partial<Client>): Result {
 export const setClientStatus = (id: string, status: Client['status']) => update(s => {
   const c = s.clients.find(x => x.id === id)!; c.status = status; log(s, id, 'system', status === 'archived' ? 'Client archived' : 'Client restored');
 });
+function preserveContactName(activities: Activity[], contact: Contact) {
+  for (const activity of activities) {
+    if (activity.clientId === contact.clientId && activity.contactId === contact.id) activity.contactName ??= contact.name;
+  }
+}
 export function saveContact(c: Contact): Result {
   if (!c.name.trim()) return fail('Name is required.');
   update(s => {
     if (c.primary) s.contacts.filter(x => x.clientId === c.clientId).forEach(x => { x.primary = false; });
     const i = s.contacts.findIndex(x => x.id === c.id);
-    if (i >= 0) s.contacts[i] = c; else { s.contacts.push(c); log(s, c.clientId, 'system', `Contact added: ${c.name}`); }
+    if (i >= 0) {
+      preserveContactName(s.activities, s.contacts[i]);
+      s.contacts[i] = c;
+    } else { s.contacts.push(c); log(s, c.clientId, 'system', `Contact added: ${c.name}`); }
   });
   return ok(c.id, 'Contact saved');
 }
-export const removeContact = (id: string) => update(s => { s.contacts = s.contacts.filter(c => c.id !== id); });
-export function logActivity(a: Omit<Activity, 'id' | 'by' | 'date'> & { date?: string }): Result {
+export const removeContact = (id: string) => update(s => {
+  const contact = s.contacts.find(c => c.id === id);
+  if (!contact) return;
+  preserveContactName(s.activities, contact);
+  s.contacts = s.contacts.filter(c => c.id !== id);
+});
+export function logActivity(a: Omit<Activity, 'id' | 'by' | 'date' | 'contactName'> & { date?: string }): Result {
   if (!a.title.trim() && !a.body.trim()) return fail('Add a summary or notes.');
-  update(s => { s.activities.push({ ...a, title: a.title.trim() || a.body.trim().slice(0, 60), id: uid('a'), by: actor(s), date: a.date || now() }); const c = s.clients.find(x => x.id === a.clientId); if (c) c.updated = now(); });
+  update(s => {
+    const contact = s.contacts.find(c => c.clientId === a.clientId && c.id === a.contactId);
+    s.activities.push({ ...a, contactId: contact?.id, contactName: contact?.name, title: a.title.trim() || a.body.trim().slice(0, 60), id: uid('a'), by: actor(s), date: a.date || now() });
+    const client = s.clients.find(c => c.id === a.clientId);
+    if (client) client.updated = now();
+  });
   return ok('', 'Activity logged');
 }
 export async function addDocuments(clientId: string, files: FileList | File[], kind: 'requirement' | 'transcript' | 'reference' = 'reference') {
@@ -151,10 +169,7 @@ export function createProposal(opts: { clientId: string; templateId?: string | n
 
 export const reviewCurrent = (p: Proposal) => Boolean(p.review && p.review.fingerprint === technicalFingerprint(p) && ['feasible', 'conditions'].includes(p.review.outcome));
 /** Standard one-click templates with no custom work don't need a technical review. */
-export const reviewRequired = (p: Proposal) => {
-  const t = templateById(p.templateId);
-  return !(t?.delivery === 'one-click' && !p.customNotes.trim() && p.integrations.every(i => i.readiness === 'documented'));
-};
+export const reviewRequired = (p: Proposal) => proposalDelivery(p) !== 'one-click' || p.review?.outcome === 'not-feasible';
 
 /** Edit scope or pricing. Handles revision history, stale reviews and renewed acceptance. */
 export function editProposal(id: string, fn: (p: Proposal) => void, reason = 'Proposal updated'): Result<{ reacceptance: boolean; reviewStale: boolean }> {
@@ -162,7 +177,8 @@ export function editProposal(id: string, fn: (p: Proposal) => void, reason = 'Pr
   const draft = structuredClone(before); fn(draft);
   draft.pricing.hours = Math.max(0, scopedHours(draft) - (draft.pricing.delegatedHours ?? 0));
   const commercialChanged = commercialFingerprint(draft) !== commercialFingerprint(before);
-  const reviewStale = Boolean(before.review) && technicalFingerprint(draft) !== before.review!.fingerprint && reviewCurrent(before);
+  const scopeChanged = technicalFingerprint(draft) !== technicalFingerprint(before);
+  const reviewStale = scopeChanged && reviewCurrent(before);
   const wasAccepted = accepted(before) || awaitingReacceptance(before);
   let reacceptance = false;
   update(s => {
@@ -181,6 +197,16 @@ export function editProposal(id: string, fn: (p: Proposal) => void, reason = 'Pr
       log(s, draft.clientId, 'system', wasAccepted ? 'Accepted terms changed — new acceptance needed' : 'Agreement needs regenerating', reason, id);
     }
     if (reviewStale) log(s, draft.clientId, 'system', 'Technical review needs updating', 'Components or integrations changed.', id);
+    if (scopeChanged) {
+      const project = s.projects.find(j => j.proposalId === id && j.stage !== 'live');
+      if (project) {
+        project.stage = 'setup';
+        project.tests = undefined;
+        project.deploy = undefined;
+        project.ownerConfirmed = false;
+        project.authorized = project.authorized.filter(key => draft.integrations.some(i => i.id === key && before.integrations.some(previous => previous.id === key && previous.authorization === i.authorization && previous.readiness === i.readiness)));
+      }
+    }
     s.proposals[i] = draft;
   });
   return ok({ reacceptance, reviewStale });
@@ -195,7 +221,7 @@ export function recordResponse(id: string, outcome: 'approved' | 'changes' | 'de
   update(s => {
     const p = s.proposals.find(x => x.id === id)!; p.updated = now();
     if (outcome === 'approved') { p.status = 'approved'; p.objection = undefined; log(s, p.clientId, 'system', 'Client approved the proposal', note, id); }
-    if (outcome === 'changes') { p.status = 'revising'; p.objection = { kind: objection ?? 'other', note, date: now() }; log(s, p.clientId, 'note', 'Client requested changes', note, id); }
+    if (outcome === 'changes') { p.status = 'revising'; p.pendingAction = null; p.objection = { kind: objection ?? 'other', note, date: now() }; log(s, p.clientId, 'note', 'Client requested changes', note, id); }
     if (outcome === 'declined') { p.status = 'declined'; p.declined = { reason: note, date: now() }; p.pendingAction = null; log(s, p.clientId, 'system', 'Proposal declined', note, id); }
   });
   return ok(id, outcome === 'approved' ? 'Approval recorded' : outcome === 'changes' ? 'Changes requested — see the guidance at the top' : 'Proposal closed as declined. The client record is unchanged.');
@@ -214,6 +240,7 @@ function generateAgreement(s: Store, p: Proposal) {
 /** Starts the agreement. If a technical review is needed, the action is parked and resumes automatically after review. */
 export function prepareAgreement(id: string): Result<'review' | 'done'> {
   const p = getStore().proposals.find(x => x.id === id)!;
+  if (p.status !== 'approved') return fail('Record the client’s approval before preparing an agreement.');
   if (reviewRequired(p) && !reviewCurrent(p)) { update(s => { s.proposals.find(x => x.id === id)!.pendingAction = 'agreement'; }); return ok('review'); }
   update(s => generateAgreement(s, s.proposals.find(x => x.id === id)!));
   return ok('done', 'Agreement prepared');
@@ -223,9 +250,11 @@ export function recordReview(id: string, outcome: Feasibility, notes: string, co
   let resumed = false;
   update(s => {
     const p = s.proposals.find(x => x.id === id)!;
+    const previousTerms = commercialFingerprint(p);
     p.review = { outcome, notes, conditions, reviewer: reviewer ?? actor(s), date: now(), fingerprint: technicalFingerprint(p) };
+    if (previousTerms !== commercialFingerprint(p) && (p.status === 'won' || p.status === 'agreement')) p.status = 'approved';
     log(s, p.clientId, 'system', `Technical review: ${feasibilityLabel[outcome]}`, [notes, conditions].filter(Boolean).join(' — '), id);
-    if ((outcome === 'feasible' || outcome === 'conditions') && p.pendingAction === 'agreement') { generateAgreement(s, p); resumed = true; }
+    if ((outcome === 'feasible' || outcome === 'conditions') && p.status === 'approved' && p.pendingAction === 'agreement') { generateAgreement(s, p); resumed = true; }
   });
   return ok(resumed ? 'resumed' : 'saved', resumed ? 'Review saved — agreement prepared' : 'Review saved');
 }
@@ -234,7 +263,10 @@ export const feasibilityLabel: Record<Feasibility, string> = { feasible: 'Feasib
 export function recordAcceptance(id: string, by: string, title: string, date: string, method: string): Result {
   if (!by.trim()) return fail('Enter who accepted the agreement.');
   const s0 = getStore(); const p0 = s0.proposals.find(x => x.id === id)!;
-  if (p0.agreements[p0.agreements.length - 1]?.fingerprint !== commercialFingerprint(p0)) return fail('The proposal changed after this agreement was prepared. Prepare a new version first.');
+  const current = agreementCurrent(p0);
+  if (!current) return fail('The proposal changed after this agreement was prepared. Prepare a new version first.');
+  const existingId = s0.projects.find(j => j.proposalId === id)?.id;
+  if (current.accepted && existingId) return ok(existingId, 'Acceptance is already recorded');
   let projectId = '';
   update(s => {
     const p = s.proposals.find(x => x.id === id)!; const a = p.agreements[p.agreements.length - 1];
@@ -244,8 +276,11 @@ export function recordAcceptance(id: string, by: string, title: string, date: st
     const existing = s.projects.find(j => j.proposalId === id);
     if (existing) {
       projectId = existing.id;
-      const enabled = p.features.filter(f => !p.disabled.includes(f.id));
-      if (existing.delivery !== 'one-click') existing.tasks = enabled.map(f => existing.tasks.find(t => t.id === f.id) ?? { id: f.id, name: f.name, done: false });
+      if (existing.stage !== 'live') {
+        existing.delivery = proposalDelivery(p);
+        existing.templateId = p.templateId;
+        existing.tasks = existing.delivery === 'one-click' ? [] : activeFeatures(p).map(f => existing.tasks.find(t => t.id === f.id && t.name === f.name) ?? { id: f.id, name: f.name, done: false });
+      }
     } else { const j = newProject(p, s.clients.find(c => c.id === p.clientId)!); s.projects.push(j); projectId = j.id; log(s, p.clientId, 'system', 'Project created', j.name, id); }
   });
   return ok(projectId, 'Acceptance recorded — project created');
@@ -254,11 +289,13 @@ export function recordAcceptance(id: string, by: string, title: string, date: st
 /* ---------- Assistance ---------- */
 export function requestAssistance(kind: AssistanceKind, opts: { clientId: string; proposalId?: string; projectId?: string; topic: string; question: string; context: string }): Result {
   const s = getStore();
-  const open = s.requests.find(r => r.kind === kind && r.status === 'requested' && r.proposalId === opts.proposalId && r.projectId === opts.projectId);
+  const proposal = s.proposals.find(p => p.id === opts.proposalId);
+  const scopeFingerprint = proposal && technicalFingerprint(proposal);
+  const open = s.requests.find(r => r.kind === kind && r.status === 'requested' && r.proposalId === opts.proposalId && r.projectId === opts.projectId && r.scopeFingerprint === scopeFingerprint);
   if (open) return ok(open.id, 'A request is already open — showing it');
   if (!opts.question.trim()) return fail('Describe what you need help with.');
   const id = uid('req_');
-  update(d => { d.requests.push({ id, orgId: d.session.orgId!, kind, ...opts, status: 'requested', created: now() }); log(d, opts.clientId, 'system', kind === 'consultation' ? 'Developer consultation requested' : 'Implementation help requested', opts.question, opts.proposalId); });
+  update(d => { d.requests.push({ id, orgId: d.session.orgId!, kind, ...opts, scopeFingerprint, status: 'requested', created: now() }); log(d, opts.clientId, 'system', kind === 'consultation' ? 'Developer consultation requested' : 'Implementation help requested', opts.question, opts.proposalId); });
   return ok(id, 'Request sent (simulated)');
 }
 
@@ -266,6 +303,11 @@ export function requestAssistance(kind: AssistanceKind, opts: { clientId: string
 export function simulateResponse(id: string): Result {
   const s = getStore(); const r = s.requests.find(x => x.id === id)!;
   const p = s.proposals.find(x => x.id === r.proposalId);
+  if (p && r.scopeFingerprint !== technicalFingerprint(p)) {
+    const text = 'The scope changed since this request. Start a new request with the current scope.';
+    update(d => { const x = d.requests.find(y => y.id === id)!; x.status = 'unavailable'; x.response = { date: now(), text }; });
+    return fail(text);
+  }
   if (r.kind === 'consultation') {
     const custom = p?.integrations.some(i => i.readiness === 'custom');
     const feasibility: Feasibility = custom ? 'conditions' : 'feasible';
@@ -296,6 +338,7 @@ export function applyQuote(reqId: string): Result {
   const r = getStore().requests.find(x => x.id === reqId)!;
   if (!r.response?.quote || !r.proposalId) return fail('No quote to apply.');
   const prop = getStore().proposals.find(p => p.id === r.proposalId)!;
+  if (r.scopeFingerprint !== technicalFingerprint(prop)) return fail('The scope changed. Request an updated implementation quote.');
   if (prop.pricing.delegatedHours) return fail('A partner quote is already applied to this proposal.');
   const res = editProposal(r.proposalId, p => { p.pricing.directCosts += r.response!.quote!; p.pricing.delegatedHours = Math.min(r.response!.hours ?? 0, Math.max(0, scopedHours(p) - 4)); }, 'Implementation help quote applied');
   return res.ok ? ok(reqId, 'Pricing updated with the partner quote') : res;
@@ -340,6 +383,11 @@ export function runTests(id: string): Result<boolean> {
 export function deployBlocker(p: Project) {
   const prop = getStore().proposals.find(x => x.id === p.proposalId)!;
   if (!accepted(prop)) return awaitingReacceptance(prop) ? 'The client must accept the updated agreement before deployment.' : 'The agreement hasn’t been accepted.';
+  if (reviewRequired(prop) && !reviewCurrent(prop)) return 'Complete the technical review for the current scope.';
+  if (p.stage !== 'deploy') return 'Complete setup and testing first.';
+  const missing = setupMissing(p);
+  if (missing.length) return `Still needed: ${missing.join(', ')}.`;
+  if (p.tasks.some(t => !t.done)) return 'Complete the implementation tasks first.';
   if (!p.tests?.results.every(r => r.ok)) return 'Tests must pass first.';
   if (!p.ownerConfirmed) return 'Confirm who owns and operates the solution.';
   return '';
@@ -362,26 +410,29 @@ export function finishDeploy(id: string) {
 }
 export function goLive(id: string): Result {
   const p = proj(getStore(), id);
+  if (p.stage === 'live') return ok(id, `${p.name} is already live`);
+  const block = deployBlocker(p);
+  if (block) return fail(block);
   if (p.deploy?.status !== 'done') return fail('Deploy first.');
   const prop = getStore().proposals.find(x => x.id === p.proposalId)!;
   update(s => { const j = proj(s, id); j.stage = 'live'; j.live = { since: now(), url: j.deploy!.url!, usage: 0, usageLabel: 'conversations this month', monthlyCost: 0, budget: prop.pricing.monthlyRunning, health: 'healthy', lastCheck: now() }; log(s, j.clientId, 'system', 'Solution went live', j.name); });
   return ok(id, `${p.name} is live`);
 }
-export function healthCheck(id: string): Result<boolean> {
-  const p = proj(getStore(), id); const issue = p.issues.find(i => !i.resolved);
+export function healthCheck(id: string, issueId?: string): Result<boolean> {
+  const p = proj(getStore(), id); const issue = p.issues.find(i => !i.resolved && (!issueId || i.id === issueId));
   const healthy = !issue || issue.done.includes(issue.steps[0]);
-  update(s => { const j = proj(s, id); j.live!.lastCheck = now(); j.live!.health = healthy ? 'healthy' : 'degraded'; const i = j.issues.find(x => !x.resolved); if (i && healthy && !i.done.includes(i.steps[1])) i.done.push(i.steps[1]); });
+  update(s => { const j = proj(s, id); j.live!.lastCheck = now(); j.live!.health = j.issues.some(i => !i.resolved) ? 'degraded' : 'healthy'; const i = j.issues.find(x => x.id === issue?.id); if (i && healthy && !i.done.includes(i.steps[1])) i.done.push(i.steps[1]); });
   return ok(healthy, healthy ? 'Health check passed' : 'Health check failed — complete the earlier steps first');
 }
 export function resolveIssue(projectId: string, issueId: string): Result {
   const i = proj(getStore(), projectId).issues.find(x => x.id === issueId)!;
   if (i.done.length < i.steps.length - 1) return fail('Complete the earlier steps first.');
-  update(s => { const j = proj(s, projectId); const x = j.issues.find(y => y.id === issueId)!; x.resolved = now(); x.done = [...x.steps]; j.live!.health = 'healthy'; log(s, j.clientId, 'system', 'Issue resolved', x.title); });
+  update(s => { const j = proj(s, projectId); const x = j.issues.find(y => y.id === issueId)!; x.resolved = now(); x.done = [...x.steps]; j.live!.health = j.issues.some(i => !i.resolved) ? 'degraded' : 'healthy'; log(s, j.clientId, 'system', 'Issue resolved', x.title); });
   return ok(issueId, 'Issue resolved');
 }
 export function reportIssue(projectId: string, title: string, detail: string): Result {
   if (!title.trim()) return fail('Describe the issue.');
-  update(s => { const j = proj(s, projectId); j.issues.push({ id: uid('iss'), title: title.trim(), detail, severity: 'medium', opened: now(), steps: ['Investigate and fix', 'Run the health check', 'Confirm with the client and resolve'], done: [] }); log(s, j.clientId, 'system', 'Issue reported', title); });
+  update(s => { const j = proj(s, projectId); j.issues.push({ id: uid('iss'), title: title.trim(), detail, severity: 'medium', opened: now(), steps: ['Investigate and fix', 'Run the health check', 'Confirm with the client and resolve'], done: [] }); if (j.live) j.live.health = 'degraded'; log(s, j.clientId, 'system', 'Issue reported', title); });
   return ok(projectId, 'Issue logged');
 }
 export function proposeExpansion(projectId: string, templateId: string | null, title: string, problem: string): Result {

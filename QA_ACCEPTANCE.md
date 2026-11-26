@@ -1,8 +1,8 @@
 # Acceptance results
 
-Verified on 2026-11-26 against the dev server (`npm run dev`). Automated: `npm run build` ✓, `npm test` 15/15 ✓, `npm run test:browser` 13/13 ✓ (screenshots in `review/after/`).
+Verified on 2026-11-26 against the local dev server. **PASS** production build and TypeScript, 17 domain tests and 14 Chrome journeys. No uncaught page errors. See [screen captures](review/PULL_REQUEST.md#screenshots).
 
-Persona evaluations are **simulated**: five independent reviewer agents, each given only its persona's objective and the launcher URL (no navigation hints, no source access), drove a fresh headless Chrome. They are not real customer research.
+Independent reviewers drove five simulated persona journeys in fresh Chrome sessions. This was prototype usability testing with simulated users.
 
 ## Persona simulations
 
@@ -31,7 +31,7 @@ Persona evaluations are **simulated**: five independent reviewer agents, each gi
 | Feasibility resolves and resumes the pending agreement | PASS (self-review and consultation) |
 | Approved proposals progress into a project | PASS |
 | Rejection and revisions preserve client history | PASS |
-| All three delivery paths | PASS for one-click (Harbor seed) and configure (Bloom, Swiftline). Custom path shares the configure code path (repo + tasks); not separately journey-tested |
+| All three delivery paths | PASS. Newly accepted support template skips implementation after authorization; configurable Bloom delivery required setup and tasks; Swiftline's independent custom journey tested repository, technical conditions, setup, deployment and Live. |
 | Failed tests and deployment recover | PASS |
 | Successful deployment leads to maintenance | PASS |
 | Follow-on proposals keep live solutions | PASS |
@@ -51,14 +51,16 @@ Persona evaluations are **simulated**: five independent reviewer agents, each gi
 | No suitable template / opportunity | PASS (custom option; "no credible opportunity" with next steps) |
 | Negative margin and invalid financial inputs | PASS |
 | Scope changed after feasibility confirmed | PASS (review outdated; price changes don't invalidate it) |
-| Pricing changed after acceptance | PASS (new version needed; deploy blocked) |
+| Pricing changed after acceptance | PASS. After the deployment simulation succeeded, Go live stayed disabled until the agency recorded renewed acceptance. |
 | Implementation before acceptance | PASS (projects exist only after acceptance; deploy gated on current acceptance) |
 | Consultation pending / unavailable | PASS (action stays parked; self-review or ask again) |
 | Missing authorization | PASS (test fails with a fix action) |
 | Failed tests and deploy retry | PASS |
 | Refresh during incomplete workflows | PASS (drafts, discovery, deploy progress) |
 | Duplicate clicks | PASS (client, contact, call, assistance request, phase, acceptance → one record) |
-| Maintenance issue and follow-on proposal | PASS |
+| Stale consultation and changed integration | PASS. Scope changes retire the matching request, reset tests and deployment, and remove outdated authorization. |
+| Maintenance issue and follow-on proposal | PASS. Harbor's simulated demand becomes actionable after recovery. A manually recorded order-status issue does not create demand evidence. |
+| Historical communication after removing its contact | PASS. The logged call retains its participant name. |
 
 ## Not tested / known limits
 - Visual comparison against Vercel and Linear was by inspection of rendered screenshots, not pixel review.

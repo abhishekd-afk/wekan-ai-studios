@@ -15,7 +15,7 @@ Prototype B2B SaaS: helps service agencies sell, deliver and maintain AI solutio
 - No invented prices, testimonials, urgency, integrations or analysis. Unreadable website/doc → say so and ask.
 - Every consequential click gives immediate feedback (toast, status change or navigation). No dead ends, no loops.
 - Feasibility review is an inline gate that resumes the pending action (`proposal.pendingAction`) automatically.
-- Material change to price/scope after acceptance → new agreement version needs acceptance; deploy blocked meanwhile.
+- Material change to price/scope after acceptance → new agreement version needs acceptance; deployment and go-live are blocked meanwhile. A consultation answer only applies to the requested scope.
 - Financial reference: cost $1,500, price $4,000 → profit $2,500, margin 62.5%.
 
 ## Code map
@@ -27,3 +27,9 @@ Prototype B2B SaaS: helps service agencies sell, deliver and maintain AI solutio
 - Keep components small; reuse `ui/` primitives. Prefer derived state (selectors) over duplicated fields.
 - Store mutations only via `src/lib/actions.ts`; each returns feedback text for a toast.
 - Commit in coherent slices on branch `experience-first`; never merge automatically.
+
+## Implementation checklist
+- [x] Separate account, workspace, client, proposal and project.
+- [x] Verify standalone client registration, CRM history, sales workflow and project delivery.
+- [x] Verify current acceptance, authorization and test prerequisites before release.
+- [x] Run the browser suite and independent persona simulations. See the acceptance report for limits.

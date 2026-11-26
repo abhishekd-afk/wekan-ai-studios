@@ -3,7 +3,7 @@ import { ArrowRight, Check, CircleHelp, Download, MoreHorizontal, Pencil, Plus, 
 import { getStore, useStore } from '../lib/store';
 import { go, href } from '../lib/router';
 import { editProposal, feasibilityLabel, prepareAgreement, presentProposal, recordAcceptance, recordResponse, recordReview, reopenProposal, reviewCurrent, reviewRequired } from '../lib/actions';
-import { accepted, awaitingReacceptance, proposalStatus } from '../lib/model';
+import { accepted, awaitingReacceptance, proposalDelivery, proposalStatus } from '../lib/model';
 import { clientValue, economics, pricingErrors, scopedHours, valueModels } from '../lib/economics';
 import { activeFeatures, commercialFingerprint, technicalFingerprint } from '../lib/agreement';
 import { day, pct, uid, usd } from '../lib/format';
@@ -54,7 +54,7 @@ export function ProposalDetail({ id, tab }: { id: string; tab: string }) {
     draft: <Button variant="primary" icon={<PresentIcon size={15} />} onClick={present}>Present to client</Button>,
     presented: <Button variant="primary" onClick={() => setModal('response')}>Record client response</Button>,
     revising: <Button variant={revised ? 'primary' : 'secondary'} icon={<PresentIcon size={15} />} onClick={present}>Present revised proposal</Button>,
-    approved: p.pendingAction === 'agreement' && needsReview ? (s.requests.some(r => r.proposalId === id && r.kind === 'consultation' && r.status === 'requested') ? <Button variant="secondary" onClick={() => go(`${base}/technical`)}>Waiting for developer review</Button>
+    approved: p.pendingAction === 'agreement' && needsReview ? (s.requests.some(r => r.proposalId === id && r.kind === 'consultation' && r.status === 'requested' && r.scopeFingerprint === technicalFingerprint(p)) ? <Button variant="secondary" onClick={() => go(`${base}/technical`)}>Waiting for developer review</Button>
       : <Button variant="primary" onClick={() => { go(`${base}/technical`); setModal(selfReview ? 'review' : 'consult'); }}>{selfReview ? (p.review ? 'Update technical review' : 'Record technical review') : 'Ask a developer to review'}</Button>) : <Button variant="primary" onClick={agreement}>Prepare agreement</Button>,
     agreement: <Button variant="primary" onClick={() => setModal('accept')}>Record acceptance</Button>,
     won: project ? <Button variant="primary" onClick={() => go(`projects/${project.id}`)}>Open project <ArrowRight size={15} /></Button> : null,
@@ -95,7 +95,7 @@ const contextFor = (p: Proposal, client: string) => [`Client: ${client}`, `Solut
 
 function StatusBanner({ p, needsReview, selfReview, onReview, onPhase, onConsult }: { p: Proposal; needsReview: boolean; selfReview: boolean; onReview: () => void; onPhase: () => void; onConsult: () => void }) {
   const s = useStore(); const project = s.projects.find(j => j.proposalId === p.id);
-  const pending = s.requests.find(r => r.proposalId === p.id && r.kind === 'consultation' && r.status === 'requested');
+  const pending = s.requests.find(r => r.proposalId === p.id && r.kind === 'consultation' && r.status === 'requested' && r.scopeFingerprint === technicalFingerprint(p));
   const box = (el: JSX.Element) => <div style={{ marginBottom: 20 }}>{el}</div>;
   if (p.status === 'declined') return box(<Callout tone="info" title={`Declined ${day(p.declined?.date)}`}>{p.declined?.reason ? p.declined.reason.replace(/[.\s]*$/, '.') : 'No reason recorded.'} The client record and its history are unchanged.</Callout>);
   if (p.pendingAction === 'agreement' && needsReview) return box(<Callout tone="warning" title="Agreement waiting on technical review" action={!pending && <div className="row"><Button size="sm" onClick={selfReview ? onReview : onConsult}>{selfReview ? 'Record review' : 'Ask a NitroStack developer'}</Button><Button size="sm" variant="ghost" onClick={selfReview ? onConsult : onReview}>{selfReview ? 'Ask a developer' : 'Review it myself'}</Button></div>}>
@@ -273,8 +273,10 @@ function TechnicalTab({ p, onReview, onConsult, onImplement }: { p: Proposal; on
   const missing = [...custom.map(i => `${i.name} connector (not a documented API)`), ...p.features.filter(f => !p.disabled.includes(f.id) && !t?.features.some(tf => tf.name === f.name)).map(f => `${f.name} (not in the template)`)];
   const related = t ? templates.filter(x => x.id !== t.id && x.integrations.some(i => t.integrations.some(j => j.id === i.id))).slice(0, 3) : [];
   const addIntegration = () => {
-    if (!newInt.trim()) return;
-    const known = templates.flatMap(x => x.integrations).find(i => i.name.toLowerCase().includes(newInt.trim().toLowerCase()));
+    const query = newInt.trim().toLowerCase();
+    if (!query) return;
+    const known = templates.flatMap(x => x.integrations).find(i => i.id === query || i.name.toLowerCase() === query);
+    if (p.integrations.some(i => i.name.toLowerCase() === query || i.id === known?.id)) return toast('This integration is already in the proposal.', 'info');
     const r = editProposal(p.id, d => { d.integrations.push(known ? { ...known } : { id: uid('int'), name: newInt.trim(), readiness: 'custom', authorization: 'Client provides API access — connector to be built' }); }, 'Integration added');
     if (r.ok) { toast(known ? `${known.name} added` : `${newInt.trim()} isn’t a documented integration — marked as custom work`, known ? 'success' : 'info'); setNewInt(''); }
   };
@@ -303,7 +305,7 @@ function TechnicalTab({ p, onReview, onConsult, onImplement }: { p: Proposal; on
       </Card>
     </div>
     <aside className="aside">
-      <Card title="Built from">{t ? <div className="stack-sm"><a className="text-link" href={href(`templates/${t.id}`)}>{t.name}</a><Badge>{deliveryLabel[t.delivery]}</Badge>{related.length > 0 && <p className="subtle" style={{ fontSize: 12.5 }}>Shares components with {related.map(r => r.name).join(', ')}.</p>}</div> : <p className="muted">Custom — no template match.</p>}</Card>
+      <Card title="Delivery approach">{t ? <div className="stack-sm"><a className="text-link" href={href(`templates/${t.id}`)}>{t.name}</a><Badge>{deliveryLabel[proposalDelivery(p)]}</Badge>{related.length > 0 && <p className="subtle" style={{ fontSize: 12.5 }}>Shares components with {related.map(r => r.name).join(', ')}.</p>}</div> : <p className="muted">Custom — no template match.</p>}</Card>
       <Card title="Missing components" action={missing.length > 0 && current ? <Badge tone="blue">Accepted in review</Badge> : undefined}>{missing.length ? <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }} className="muted">{missing.map(m => <li key={m}>{m}</li>)}</ul> : <p className="muted" style={{ fontSize: 13 }}>Everything in scope is covered by the template.</p>}</Card>
       <Card title="Need delivery help?"><p className="muted" style={{ fontSize: 13 }}>A NitroStack partner can build part or all of this for a quoted fee. The quote flows into your pricing.</p><Button size="sm" style={{ marginTop: 10 }} onClick={onImplement}>Request implementation help</Button></Card>
     </aside>

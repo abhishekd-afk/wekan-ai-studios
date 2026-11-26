@@ -34,7 +34,7 @@ Clients → Proposals → Projects (→ Live), plus Templates and Settings. See 
 ```sh
 npm run build          # typecheck + production build
 npm test               # domain tests (economics, state machine, regressions)
-npm run test:browser   # 13 browser journeys; needs the dev server running
+npm run test:browser   # needs the dev server running
 ```
 
 `test:browser` uses installed Chrome (`CHROME_PATH` to override, `BASE_URL` for another server, `SCREENSHOT_DIR=review/after` to refresh screenshots). Results: [QA_ACCEPTANCE.md](QA_ACCEPTANCE.md).

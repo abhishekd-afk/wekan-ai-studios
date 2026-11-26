@@ -32,7 +32,7 @@ Adding a client forced a sales opportunity, because one `Client` record held a s
 - **Demo:** seven independent scenarios with per-scenario reset and "Fill demo data". Every simulation is labelled.
 
 ## Verification
-`npm run build` ✓ · `npm test` 15/15 ✓ · `npm run test:browser` 13/13 ✓ · five simulated persona reviews completed unaided. Their findings were fixed (see `QA_ACCEPTANCE.md`).
+`npm run build` PASS · `npm test` 17/17 PASS · `npm run test:browser` 14/14 PASS. Independent Chrome passes cover all five simulated personas, including a full custom delivery and evidence-based expansion. See the [acceptance results](../QA_ACCEPTANCE.md). The workspace has no configured remote, so this review is local.
 
 ## Screenshots
 Before: `review/before/`. After: `review/after/`. Key pairs:
@@ -40,8 +40,9 @@ Before: `review/before/`. After: `review/after/`. Key pairs:
 - `nitro-baseline-economics.png` → `12-pricing.png`
 - `nitro-baseline-preparation.png` → `11-proposal-overview.png`
 - `nitrostack-delivery-before-maintenance.png` → `24-maintenance.png`
+- [Go live allowed after terms changed](before/expired-agreement-go-live.png) → [Go live blocked pending renewed acceptance](after/30-release-acceptance-gate.png)
+
+The final [client overview](after/08-client-overview.png) uses Linear-style navigation and compact rows. The [failed deployment](after/22-deploy-failed.png) uses clear status, context and a single Retry action, informed by Vercel. See the [reference board](references/reference-board.html), [custom delivery](after/32-custom-live.png) and [revised client presentation](after/33-revised-client-presentation.png).
 
 ## Not in scope / simulated
 No backend, identity provider, email, client OAuth, assistance service or deployment API. See README "Boundaries" and `docs/DECISIONS.md`.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)

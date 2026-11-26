@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { parse, type Scenario } from './router';
 import { seed } from './seeds';
+import { agreementText, commercialFingerprint, legacyCommercialFingerprint, legacyTechnicalFingerprint, technicalFingerprint } from './agreement';
 import type { Store } from './types';
 
 const key = (s: Scenario) => `agency-kit-v4:${s}`;
@@ -11,7 +12,29 @@ const listeners = new Set<() => void>();
 function load(s: Scenario): Store {
   try {
     const raw = localStorage.getItem(key(s));
-    if (raw) { const parsed = JSON.parse(raw) as Store; if (parsed.version === 4) return parsed; }
+    if (raw) {
+      const parsed = JSON.parse(raw) as Store;
+      if (parsed.version === 4) {
+        for (const project of parsed.projects) {
+          if (!project.live || project.live.orderDemand !== undefined || project.clientId !== 'c_harbor') continue;
+          const fixture = project.issues.find(issue => issue.id === 'iss_1' && issue.detail.startsWith('64 conversations this month'));
+          if (fixture) project.live.orderDemand = 64;
+        }
+        for (const proposal of parsed.proposals) {
+          const agreement = proposal.agreements.at(-1);
+          if (!agreement || agreement.fingerprint !== legacyCommercialFingerprint(proposal)) continue;
+          const client = parsed.clients.find(c => c.id === proposal.clientId);
+          const org = parsed.orgs.find(o => o.id === proposal.orgId);
+          if (!client || !org) continue;
+          const expected = agreementText(proposal, client, org, parsed.agreementTerms, agreement.version);
+          const scope = (text: string) => text.split('2. Scope of work\n')[1]?.split('\n4. Fees')[0];
+          if (scope(expected) !== scope(agreement.text)) continue;
+          agreement.fingerprint = commercialFingerprint(proposal);
+          if (agreement.accepted && proposal.review?.fingerprint === legacyTechnicalFingerprint(proposal)) proposal.review.fingerprint = technicalFingerprint(proposal);
+        }
+        return parsed;
+      }
+    }
   } catch { /* fall through to seed */ }
   const fresh = seed(s);
   save(s, fresh);

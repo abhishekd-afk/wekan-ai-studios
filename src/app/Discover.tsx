@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { ArrowRight, Check, CircleHelp, Compass, FileText, Globe, MessageSquare, StickyNote } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { go } from '../lib/router';
@@ -14,7 +14,6 @@ type Answer = 'yes' | 'no' | 'unsure';
 export function DiscoverPage({ clientId }: { clientId: string }) {
   const s = useStore(); const c = s.clients.find(x => x.id === clientId && x.orgId === s.session.orgId);
   const [d, setD, clear] = useDraft(`discover-${clientId}`, { useSite: true, useNotes: true, useActivity: true, docIds: [] as string[] | null, extra: '', ran: false, chosen: '', answers: {} as Record<string, Answer> });
-  const [busy, setBusy] = useState(false);
   const docs = s.documents.filter(x => x.clientId === clientId);
   const convos = s.activities.filter(a => a.clientId === clientId && a.kind !== 'system' && a.body.trim());
   const docIds = d.docIds ?? docs.map(x => x.id);
@@ -25,7 +24,7 @@ export function DiscoverPage({ clientId }: { clientId: string }) {
   }, [c, d, convos, docs, docIds, s.templateOverrides]);
   if (!c) return <NotFound what="client" back="clients" />;
 
-  const run = () => { setBusy(true); setTimeout(() => { setD({ ...d, ran: true, chosen: '', answers: {} }); setBusy(false); }, 650); };
+  const run = () => setD({ ...d, ran: true, chosen: '', answers: {} });
   const sources = [
     c.website && { key: 'useSite', icon: <Globe size={15} />, label: `Website · ${domain(c.website)}`, on: d.useSite },
     c.description && { key: 'useNotes', icon: <StickyNote size={15} />, label: 'Client notes', on: d.useNotes },
@@ -41,7 +40,7 @@ export function DiscoverPage({ clientId }: { clientId: string }) {
   };
 
   return <div className="content-narrow" style={{ margin: '0 auto' }}>
-    <PageHeader crumbs={[{ label: 'Clients', to: 'clients' }, { label: c.name, to: `clients/${clientId}` }, { label: 'Find an opportunity' }]} title={`Find an opportunity for ${c.name}`} description="We compare what you know about this client with proven solution templates and show one recommendation with up to two alternatives." />
+    <PageHeader crumbs={[{ label: 'Clients', to: 'clients' }, { label: c.name, to: `clients/${clientId}` }, { label: 'Find an opportunity' }]} title={`Find an opportunity for ${c.name}`} description="Review the client context to find a candidate solution." />
 
     {!result && <Card>
       <div className="stack">
@@ -50,7 +49,7 @@ export function DiscoverPage({ clientId }: { clientId: string }) {
           {docs.map(x => <label key={x.id} className="check"><input type="checkbox" checked={docIds.includes(x.id)} onChange={e => setD({ ...d, docIds: e.target.checked ? [...docIds, x.id] : docIds.filter(i => i !== x.id) })} /><span className="row"><FileText size={15} />{x.name}{!x.readable && <Badge tone="amber">Not readable</Badge>}</span></label>)}
         </div> : <p className="muted">There’s nothing saved about {c.name} yet — add a few sentences below.</p>}
         <Textarea label="Anything else?" optional value={d.extra} onChange={e => setD({ ...d, extra: e.target.value })} rows={4} placeholder="Paste meeting notes or a transcript, or describe what the client does and where they lose time." hint="Specific problems and the systems they use lead to better suggestions." />
-        <div className="row-between"><ButtonLink to={`clients/${clientId}`} variant="ghost">Cancel</ButtonLink><Button variant="primary" loading={busy} onClick={run} icon={<Compass size={15} />}>Find opportunities</Button></div>
+        <div className="row-between"><ButtonLink to={`clients/${clientId}`} variant="ghost">Cancel</ButtonLink><Button variant="primary" onClick={run} icon={<Compass size={15} />}>Find opportunities</Button></div>
       </div>
     </Card>}
 
@@ -61,7 +60,7 @@ export function DiscoverPage({ clientId }: { clientId: string }) {
         <div><h3 className="section-title">We need a little more to go on</h3><p className="muted">Recommending something now would be guesswork. A few sentences on any of these is enough:</p></div>
         <ul className="check-list">{result.ask.map(q => <li key={q}><CircleHelp size={15} />{q}</li>)}</ul>
         <Textarea label="Add details" value={d.extra} onChange={e => setD({ ...d, extra: e.target.value })} rows={4} />
-        <div className="row-between"><FillDemo onFill={() => setD({ ...d, extra: 'They sell home décor on Shopify. Staff spend hours answering sizing questions by email and shoppers abandon when unsure what fits.' })} /><Button variant="primary" onClick={run} loading={busy}>Try again</Button></div>
+        <div className="row-between"><FillDemo onFill={() => setD({ ...d, extra: 'They sell home décor on Shopify. Staff spend hours answering sizing questions by email and shoppers abandon when unsure what fits.' })} /><Button variant="primary" onClick={run}>Try again</Button></div>
       </div></Card>}
 
       {result.status === 'no-fit' && <Card><div className="stack">

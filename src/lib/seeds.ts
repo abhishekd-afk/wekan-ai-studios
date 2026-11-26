@@ -78,7 +78,7 @@ function liveProject(s: Store, o: Organization, c: Client, withIssue: boolean): 
     stage: 'live', created: daysAgo(184), authorized: ['email'], config: { name: 'Harbor Helper', contact: 'help@harborhome.example', tone: 'Friendly' }, owner: 'Tom Reyes', ownerConfirmed: true,
     tests: { date: daysAgo(170), results: [{ name: 'Answers from approved help pages', ok: true, detail: '24/24 sample questions answered with a source.' }] },
     deploy: { status: 'done', step: 4, started: daysAgo(170), url: 'https://harbor-helper.nitrocloud.example', attempts: 1 },
-    live: { since: daysAgo(170), url: 'https://harbor-helper.nitrocloud.example', usage: 1240, usageLabel: 'conversations this month', monthlyCost: withIssue ? 77 : 38, budget: 40, health: withIssue ? 'degraded' : 'healthy', lastCheck: daysAgo(0, 7) },
+    live: { since: daysAgo(170), url: 'https://harbor-helper.nitrocloud.example', usage: 1240, usageLabel: 'conversations this month', monthlyCost: withIssue ? 77 : 38, budget: 40, health: withIssue ? 'degraded' : 'healthy', lastCheck: daysAgo(0, 7), orderDemand: withIssue ? 64 : undefined },
   } satisfies Partial<Project>);
   if (withIssue) j.issues.push({
     id: 'iss_1', title: 'Order-status questions are failing', severity: 'high', opened: daysAgo(1),

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity as Pulse, ArrowRight, Check, CircleAlert, ExternalLink, KeyRound, Plus, RotateCcw, TrendingUp, X } from 'lucide-react';
+import { Activity as Pulse, ArrowRight, Check, CircleAlert, ExternalLink, KeyRound, Plus, TrendingUp, X } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { go, href } from '../lib/router';
 import { completeBuild, completeSetup, logActivity, createProposal, deployBlocker, deployDuration, editProposal, finishDeploy, goLive, healthCheck, patchProject, reportIssue, resolveIssue, runTests, setupMissing, startDeploy } from '../lib/actions';
@@ -26,7 +26,7 @@ export function ProjectDetail({ id }: { id: string }) {
     <PageHeader crumbs={[{ label: 'Projects', to: 'projects' }, { label: j.name }]} title={j.name}
       meta={<><a href={href(`clients/${c.id}`)}>{c.name}</a><Badge>{deliveryLabel[j.delivery]}</Badge><a href={href(`proposals/${p.id}`)}>Proposal · agreement v{p.agreements.filter(a => a.accepted).slice(-1)[0]?.version ?? '—'}</a>{j.stage === 'live' && <Badge tone={openIssues(j).length ? 'red' : 'green'} dot>{openIssues(j).length ? 'Needs attention' : 'Live'}</Badge>}</>}
       actions={<StageAction j={j} />} />
-    {j.stage !== 'live' && <div className="stage-track" role="list">{stages.map((st, i) => <div role="listitem" key={st} className={i < idx ? 'done' : i === idx ? 'current' : ''} aria-current={i === idx ? 'step' : undefined}>{i < idx ? <Check size={14} /> : <span className="subtle">{i + 1}</span>}{st === 'build' && j.delivery === 'one-click' ? 'Build (template ready)' : projectStageLabel[st]}</div>)}</div>}
+    {j.stage !== 'live' && <div className="stage-track" role="list">{stages.filter(st => st !== 'build' || j.delivery !== 'one-click').map(st => { const i = stages.indexOf(st); return <div role="listitem" key={st} className={i < idx ? 'done' : i === idx ? 'current' : ''} aria-current={i === idx ? 'step' : undefined}>{i < idx && <Check size={14} />}{projectStageLabel[st]}</div>; })}</div>}
     {awaitingReacceptance(p) && <div style={{ marginBottom: 20 }}><Callout tone="warning" title="Waiting for the client to accept updated terms" action={<Button size="sm" onClick={() => go(`proposals/${p.id}/agreement`)}>Open agreement</Button>}>Setup, build and testing can continue. Deployment is blocked until the new agreement version is accepted.</Callout></div>}
     {!accepted(p) && !awaitingReacceptance(p) && <div style={{ marginBottom: 20 }}><Callout tone="error" title="No accepted agreement">Deployment is blocked until the client accepts the agreement.</Callout></div>}
     {p.review?.outcome === 'conditions' && j.stage !== 'live' && <div style={{ marginBottom: 20 }}><Callout title="Conditions from the technical review">{p.review.conditions}</Callout></div>}
@@ -45,7 +45,7 @@ export function ProjectDetail({ id }: { id: string }) {
           <Button onClick={() => setHelp('consultation')}>Developer consultation</Button><p className="subtle" style={{ fontSize: 12.5 }}>Advice on architecture, failures or troubleshooting.</p>
           <Button onClick={() => setHelp('implementation')}>Implementation help</Button><p className="subtle" style={{ fontSize: 12.5 }}>A partner builds part or all of it for a quoted fee.</p>
         </div></Card>
-        <Card title="Documentation"><div className="stack-sm">{docs.map(d => <a key={d.url} className="text-link row" style={{ fontSize: 13 }} href={d.url} target="_blank" rel="noreferrer">{d.label}<ExternalLink size={12} /></a>)}</div></Card>
+        <Card title="Documentation"><div className="stack-sm"><a className="text-link" href={href(`clients/${c.id}/documents`)}>Client briefs and documents</a>{docs.map(d => <a key={d.url} className="text-link row" style={{ fontSize: 13 }} href={d.url} target="_blank" rel="noreferrer">{d.label}<ExternalLink size={12} /></a>)}</div></Card>
       </aside>
     </div>
     {help && <AssistanceModal open onClose={() => setHelp('')} kind={help} clientId={c.id} projectId={j.id} topic={`${help === 'consultation' ? 'Help' : 'Build'}: ${j.name}`} context={ctx}
@@ -58,8 +58,8 @@ function StageAction({ j }: { j: Project }) {
     case 'setup': return <Button variant="primary" onClick={() => feedback(completeSetup(j.id))}>Complete setup</Button>;
     case 'build': return <Button variant="primary" onClick={() => feedback(completeBuild(j.id))}>Mark build complete</Button>;
     case 'test': return <Button variant="primary" onClick={() => feedback(runTests(j.id))}>Run tests</Button>;
-    case 'deploy': return j.deploy?.status === 'done' ? <Button variant="primary" onClick={() => feedback(goLive(j.id))}>Go live <ArrowRight size={15} /></Button>
-      : <Button variant="primary" loading={j.deploy?.status === 'running'} onClick={() => feedback(startDeploy(j.id))}>{j.deploy?.status === 'failed' ? 'Retry deployment' : 'Deploy to NitroCloud'}</Button>;
+    case 'deploy': return j.deploy?.status === 'done' ? <Button variant="primary" disabled={Boolean(deployBlocker(j))} onClick={() => feedback(goLive(j.id))}>Go live <ArrowRight size={15} /></Button>
+      : <Button variant="primary" disabled={Boolean(deployBlocker(j))} loading={j.deploy?.status === 'running'} onClick={() => feedback(startDeploy(j.id))}>{j.deploy?.status === 'failed' ? 'Retry deployment' : 'Deploy to NitroCloud'}</Button>;
     case 'live': return openIssues(j).length ? <Button variant="primary" onClick={() => document.getElementById('issues')?.scrollIntoView({ behavior: 'smooth' })}>Resolve issue</Button> : <Button onClick={() => feedback(healthCheck(j.id))} icon={<Pulse size={15} />}>Run health check</Button>;
   }
 }
@@ -135,12 +135,12 @@ function Deploy({ j, onHelp }: { j: Project; onHelp: () => void }) {
     <Card title="Before deploying"><div className="stack-sm">
       <div className="row"><Check size={15} style={{ color: 'var(--green)' }} />Tests passed</div>
       <label className="check"><input type="checkbox" checked={j.ownerConfirmed} onChange={e => patchProject(j.id, x => { x.ownerConfirmed = e.target.checked; })} /><span>{j.owner || 'The client owner'} at {c.name} owns the solution and its accounts; {org.name} supports it under the agreement.</span></label>
-      {block && !d && <p className="subtle" style={{ fontSize: 13 }}>{block}</p>}
+      {block && <p className="subtle" style={{ fontSize: 13 }}>{block}</p>}
     </div></Card>
     {d && <Card title={d.status === 'done' ? 'Deployed' : d.status === 'failed' ? 'Deployment failed' : 'Deploying…'} action={<Simulated>Simulated NitroCloud</Simulated>}>
       <div className="deploy-log">{deploySteps.map((label, i) => <div key={label} className={i < step ? 'ok' : d.status === 'failed' && i === 3 ? 'err' : i === step && d.status === 'running' ? '' : 'dim'}>{i < step ? '✓' : d.status === 'failed' && i === 3 ? '✕' : i === step && d.status === 'running' ? '›' : '·'} {label}</div>)}
         {d.status === 'done' && <div className="ok">→ {d.url}</div>}</div>
-      {d.status === 'failed' && <div className="stack-sm" style={{ marginTop: 12 }}><Callout tone="error" title="Health check timed out">{d.error} Your configuration and test results are kept.</Callout><div className="row"><Button variant="primary" icon={<RotateCcw size={14} />} onClick={() => feedback(startDeploy(j.id))}>Retry deployment</Button><Button variant="ghost" onClick={onHelp}>Ask a developer</Button></div></div>}
+      {d.status === 'failed' && <div className="stack-sm" style={{ marginTop: 12 }}><Callout tone="error" title="Health check timed out">{d.error} Your configuration and test results are kept.</Callout><div><Button variant="ghost" onClick={onHelp}>Ask a developer</Button></div></div>}
       {d.status === 'done' && <p className="muted" style={{ marginTop: 10, fontSize: 13 }}>Running at {d.url}. Go live to start monitoring and maintenance.</p>}
       {d.attempts > 1 && <p className="subtle" style={{ fontSize: 12.5, marginTop: 6 }}>Attempt {d.attempts}</p>}
     </Card>}
@@ -157,15 +157,16 @@ function Live({ j }: { j: Project }) {
   const expansions = s.proposals.filter(x => x.expandsProjectId === j.id);
   const over = l.monthlyCost > l.budget;
   const t = templateById(j.templateId);
-  const orderEvidence = j.issues.some(i => /order-status/i.test(i.title + i.detail));
+  const orderDemand = l.orderDemand ?? 0;
   const expand = () => {
-    const r = createProposal({ clientId: c.id, templateId: null, source: 'expansion', title: `Order-status answers for ${j.config.name || j.name}`, problem: '64 conversations this month asked “where is my order?” and had to be handed to staff.', expandsProjectId: j.id });
+    if (!orderDemand || issues.length || expansions.length) return;
+    const r = createProposal({ clientId: c.id, templateId: null, source: 'expansion', title: `Order-status answers for ${j.config.name || j.name}`, problem: `${orderDemand} conversations in the simulated baseline asked “where is my order?” and had to be handed to staff.`, expandsProjectId: j.id });
     const pid = feedback(r); if (!pid) return;
     editProposal(pid, d => {
       d.outcome = `${c.name}'s customers get order status instantly instead of waiting for staff.`;
       d.features = [{ id: uid('f'), name: 'Shopify order lookup tool', hours: 8 }, { id: uid('f'), name: 'Customer verification (order number + email)', hours: 4 }, { id: uid('f'), name: 'Order-status answers in the existing assistant', hours: 6 }, { id: uid('f'), name: 'Testing and release', hours: 3 }];
       d.integrations = [{ id: 'shopify', name: 'Shopify Admin API', readiness: 'documented', authorization: 'Store owner installs a custom app with read access to orders' }];
-      d.pricing.value = { volume: 64, share: 90, minutes: 8, rate: 30 };
+      d.pricing.value = { volume: orderDemand, share: 90, minutes: 8, rate: 30 };
       d.pricing.monthlyRunning = 15; d.pricing.maintenanceFee = 0; d.pricing.maintenanceHours = 0;
       d.pricing.price = Math.ceil((21 * d.pricing.hourlyCost) / (1 - d.pricing.targetMargin / 100) / 50) * 50;
     }, 'Expansion drafted');
@@ -178,8 +179,8 @@ function Live({ j }: { j: Project }) {
       <Card><div className="stack-sm"><span className="eyebrow">Running cost this month</span><span style={{ fontSize: 22, fontWeight: 600, color: over ? 'var(--red)' : undefined }}>{usd(l.monthlyCost)} <span className="subtle" style={{ fontSize: 13, fontWeight: 400 }}>of {usd(l.budget)}</span></span><div className={`meter ${over ? 'over' : ''}`}><i style={{ width: `${Math.min(100, l.monthlyCost / Math.max(1, l.budget) * 100)}%` }} /></div>{over && <span style={{ fontSize: 12.5, color: 'var(--red)' }}>{usd(l.monthlyCost - l.budget)} over the agreed estimate</span>}</div></Card>
     </div>
     {over && !issues.length && <Callout tone="warning" title={`Running cost is ${usd(l.monthlyCost - l.budget)} over the agreed ${usd(l.budget)} estimate`}
-      action={<div className="row"><Button size="sm" onClick={() => { logActivity({ clientId: c.id, kind: 'email', title: 'Usage overage explained', body: `This month's hosting and AI usage was ${usd(l.monthlyCost)} against the ${usd(l.budget)} estimate, caused by repeated hand-offs while the escalation email was failing. That is now fixed; we expect next month to return to the estimate.` }); toast('Explanation logged in the client’s activity'); }}>Log explanation to client</Button><Button size="sm" variant="ghost" onClick={() => go(`proposals/${p.id}/pricing`)}>Revise the estimate</Button></div>}>
-      This month’s spend already happened. If the cause is fixed, tell the client; if usage has grown for good, revise the monthly estimate (the client will need to accept the change).</Callout>}
+      action={<div className="row"><Button size="sm" onClick={() => { logActivity({ clientId: c.id, kind: 'note', title: 'Usage overage to review', body: `This month's hosting and AI usage was ${usd(l.monthlyCost)} against the ${usd(l.budget)} estimate. Review usage, model and configuration before updating the estimate.` }); toast('Cost review note added to client activity'); }}>Log cost review note</Button><Button size="sm" variant="ghost" onClick={() => go(`proposals/${p.id}/pricing`)}>Revise the estimate</Button></div>}>
+      Compare request volume, model and configuration before changing the estimate. A new recurring fee requires client acceptance.</Callout>}
     <section id="issues" className="stack-sm"><div className="row-between"><h2 className="section-title" style={{ margin: 0 }}>Issues</h2><Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => setReporting(true)}>Report issue</Button></div>
       {issues.map(i => <div key={i.id} className="card" style={{ borderColor: '#f5c6c6' }}><div className="card-body stack">
         <div className="row-between"><strong>{i.title}</strong><Badge tone="red">{i.severity === 'high' ? 'High' : 'Medium'} · opened {ago(i.opened)}</Badge></div>
@@ -189,7 +190,7 @@ function Live({ j }: { j: Project }) {
           <div style={{ flex: 1 }}><span>{st}</span>
             {next && n === 0 && /escalation email/i.test(st) && <div className="row" style={{ marginTop: 8 }}><input className="input" style={{ maxWidth: 280 }} defaultValue={j.config.contact} id={`fix-${i.id}`} aria-label="Escalation email" /><Button size="sm" onClick={() => { const v = (document.getElementById(`fix-${i.id}`) as HTMLInputElement).value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || v === j.config.contact) return toast('Enter the new, valid support address.', 'error'); patchProject(j.id, x => { x.config.contact = v; x.issues.find(y => y.id === i.id)!.done.push(st); }); toast('Escalation email updated'); }}>Save</Button><FillDemo onFill={() => { (document.getElementById(`fix-${i.id}`) as HTMLInputElement).value = 'support@harborhome.example'; }} /></div>}
             {next && n === 0 && !/escalation email/i.test(st) && <div style={{ marginTop: 8 }}><Button size="sm" onClick={() => patchProject(j.id, x => { x.issues.find(y => y.id === i.id)!.done.push(st); })}>Mark done</Button></div>}
-            {next && n === 1 && <div style={{ marginTop: 8 }}><Button size="sm" onClick={() => feedback(healthCheck(j.id))}>Run health check</Button></div>}
+            {next && n === 1 && <div style={{ marginTop: 8 }}><Button size="sm" onClick={() => feedback(healthCheck(j.id, i.id))}>Run health check</Button></div>}
             {next && n === 2 && <div style={{ marginTop: 8 }}><Button size="sm" variant="primary" onClick={() => feedback(resolveIssue(j.id, i.id))}>Mark resolved</Button></div>}
           </div></li>; })}</ol>
       </div></div>)}
@@ -197,7 +198,7 @@ function Live({ j }: { j: Project }) {
     </section>
     <Card title="Growth opportunities" action={<TrendingUp size={15} className="subtle" />}>
       {expansions.length > 0 && <div className="stack-sm" style={{ marginBottom: 12 }}>{expansions.map(x => <a key={x.id} href={href(`proposals/${x.id}`)} className="row-between text-link"><span>{x.title}</span><ArrowRight size={14} /></a>)}</div>}
-      {orderEvidence && !expansions.length ? <div className="stack-sm"><p style={{ fontSize: 13.5 }}><strong>Answer order-status questions.</strong> 64 conversations this month asked “where is my order?” and had to go to staff. Adding a Shopify order lookup would answer them directly.</p><p className="subtle" style={{ fontSize: 12.5 }}>Evidence: this month’s conversation log. The live assistant isn’t changed by drafting a proposal.</p><div><Button variant={issues.length ? 'secondary' : 'primary'} onClick={expand}>Draft expansion proposal</Button></div></div>
+      {orderDemand > 0 && !issues.length && !expansions.length ? <div className="stack-sm"><p style={{ fontSize: 13.5 }}><strong>Answer order-status questions.</strong> {orderDemand} conversations in the simulated baseline asked for order status and had to go to staff. Evaluate an authorized Shopify order lookup and verify customer identity.</p><div><Button variant="primary" onClick={expand}>Draft expansion proposal</Button></div></div>
         : !expansions.length && <p className="muted" style={{ fontSize: 13.5 }}>{l.usage < 200 ? 'Not enough usage yet to justify an expansion. Check back after a month of real conversations.' : `Usage is healthy. Review the conversation log with ${c.name} for repeated unanswered questions before proposing more.`}</p>}
     </Card>
     <Card title="Who does what"><dl className="kv"><div><dt>{org.name}</dt><dd>Monitoring, fixes, updates and monthly review ({usd(p.pricing.maintenanceFee)}/mo)</dd></div><div><dt>{c.name}</dt><dd>{j.owner || 'Owner'}: keeps help content and access current, approves changes</dd></div><div><dt>NitroStack</dt><dd>Hosting and platform availability on NitroCloud</dd></div></dl></Card>

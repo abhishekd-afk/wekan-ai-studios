@@ -29,11 +29,12 @@ export function ClientDetail({ id, tab }: { id: string; tab: string }) {
   const activities = s.activities.filter(a => a.clientId === id).sort((a, b) => b.date.localeCompare(a.date));
   const docs = s.documents.filter(d => d.clientId === id);
   const base = `clients/${id}`;
+  const showProposalMenu = c.status === 'active' && (Boolean(tab) || Boolean(clientSummary(s, c).link));
   return <>
     <PageHeader crumbs={[{ label: 'Clients', to: 'clients' }, { label: c.name }]}
       title={<span className="row" style={{ gap: 12 }}><ClientLogo c={c} />{c.name}{c.status === 'archived' && <Badge>Archived</Badge>}</span>}
       meta={<>{c.website && <a href={c.website} target="_blank" rel="noreferrer" className="row" style={{ gap: 4 }}>{domain(c.website)}<ExternalLink size={12} /></a>}{c.industry && <span>{c.industry}</span>}<span>Added {day(c.created)}</span></>}
-      actions={<>{c.status === 'active' && <NewProposalMenu clientId={id} />}
+      actions={<>{showProposalMenu && <NewProposalMenu clientId={id} />}
         <Menu trigger={open => <button className="icon-btn" aria-label="More actions" onClick={open}><MoreHorizontal size={16} /></button>} items={[
           { label: 'Edit client', icon: <Pencil size={15} />, onSelect: () => setEditing(true) },
           c.status === 'active' ? { label: 'Archive client', hint: 'Hidden from the list. History is kept.', icon: <Archive size={15} />, onSelect: () => { setClientStatus(id, 'archived'); toast(`${c.name} archived`); } }
@@ -62,9 +63,9 @@ function Overview({ id }: { id: string }) {
         : sum.link ? <div className="next-card"><div><span className="eyebrow">Next step</span><h3>{sum.next}</h3><p>{sum.status}</p></div><Button variant="primary" onClick={() => go(sum.link)}>Continue <ArrowRight size={15} /></Button></div>
         : <div className="card"><div className="card-body stack">
           <div><h3 style={{ fontSize: 16, fontWeight: 600 }}>{hasWork ? `Sell something new to ${c.name}` : `What could you sell to ${c.name}?`}</h3><p className="muted" style={{ marginTop: 2 }}>Optional — the client record stays useful either way.</p></div>
-          <div className="grid-2">
-            <button className="choice" onClick={() => go(`clients/${id}/discover`)}><span className="choice-icon"><Compass size={16} /></span><span><strong>Help me find something to sell</strong><small>Suggestions based on their website, your notes and documents.</small></span></button>
-            <button className="choice" onClick={() => go(`clients/${id}/requirement`)}><span className="choice-icon"><ClipboardList size={16} /></span><span><strong>I already know what they need</strong><small>Turn their requirement into a proposal.</small></span></button>
+          <div className="row wrap">
+            <Button variant="primary" icon={<Compass size={16} />} onClick={() => go(`clients/${id}/discover`)}>Help me find something to sell</Button>
+            <Button variant="ghost" icon={<ClipboardList size={16} />} onClick={() => go(`clients/${id}/requirement`)}>I already know what they need</Button>
           </div>
         </div></div>}
 
@@ -115,9 +116,9 @@ function ActivityTab({ clientId, items, contacts }: { clientId: string; items: A
       </div><Button variant="primary" size="sm" onClick={submit} disabled={!d.title.trim() && !d.body.trim()}>Log {kindLabel[d.kind].toLowerCase()}</Button></div>
     </div>
     <div className="row-between" style={{ marginBottom: 14 }}><h2 className="section-title" style={{ margin: 0 }}>Timeline</h2><select className="input" style={{ width: 'auto', height: 30 }} value={show} onChange={e => setShow(e.target.value as typeof show)} aria-label="Filter timeline"><option value="all">Everything</option><option value="conversations">Conversations only</option></select></div>
-    {list.length ? <div className="timeline">{list.map(a => { const who = contacts.find(x => x.id === a.contactId); return <div className="tl-item" key={a.id}>
+    {list.length ? <div className="timeline">{list.map(a => { const who = a.contactName ?? contacts.find(x => x.id === a.contactId)?.name; return <div className="tl-item" key={a.id}>
       <span className="tl-icon">{kindIcon[a.kind]}</span>
-      <div><div className="tl-head"><strong>{a.title}</strong><small>{kindLabel[a.kind]}{who ? ` with ${who.name}` : ''} · {day(a.date)} · {a.by}</small>{a.proposalId && <a className="text-link" style={{ fontSize: 12.5 }} href={href(`proposals/${a.proposalId}`)}>Proposal</a>}</div>{a.body && <p className="tl-body">{a.body}</p>}</div>
+      <div><div className="tl-head"><strong>{a.title}</strong><small>{kindLabel[a.kind]}{who ? ` with ${who}` : ''} · {day(a.date)} · {a.by}</small>{a.proposalId && <a className="text-link" style={{ fontSize: 12.5 }} href={href(`proposals/${a.proposalId}`)}>Proposal</a>}</div>{a.body && <p className="tl-body">{a.body}</p>}</div>
     </div>; })}</div> : <Empty title="No activity yet">Log calls, meetings and emails so anyone on your team can pick up the conversation.</Empty>}
   </div>;
 }

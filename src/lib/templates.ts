@@ -281,12 +281,12 @@ export const templates: Template[] = [
 export const templateById = (id: string | null | undefined) => templates.find(t => t.id === id);
 export const categoryName = (c: Category) => categories.find(x => x.id === c)!.name;
 export const deliveryLabel: Record<Delivery, string> = {
-  'one-click': 'One-click deploy',
+  'one-click': 'One-click simulation',
   configurable: 'Configure & deploy',
   custom: 'Custom build',
 };
 export const deliveryHelp: Record<Delivery, string> = {
-  'one-click': 'Deploys from the template after configuration and client authorization.',
+  'one-click': 'Verify configuration and client authorization, then run a simulated template deployment.',
   configurable: 'Template foundation plus client-specific configuration and light development.',
   custom: 'Template provides the pattern; meaningful custom development is required.',
 };
