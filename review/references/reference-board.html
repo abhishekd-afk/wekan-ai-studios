@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agency Kit visual references</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 40px; background: #f3f4f6; color: #17191c; font: 15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
+  main { max-width: 1240px; margin: auto }
+  h1,h2 { letter-spacing: -.025em }
+  h1 { margin: 0; font-size: 32px }
+  h2 { margin: 0 0 8px; font-size: 20px }
+  .intro { color: #555c65; margin: 4px 0 26px }
+  .grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px }
+  article { display: flex; flex-direction: column; align-self: start; gap: 12px; padding: 20px; background: white; border: 1px solid #dfe2e6; border-radius: 12px }
+  p { margin: 0 }
+  figure { margin: 0; display: grid; gap: 12px }
+  img { display: block; width: 100%; height: auto; border: 1px solid #e5e7ea; border-radius: 6px }
+  figcaption { color: #414854 }
+  a { color: #285381; text-underline-offset: 3px }
+  @media (max-width: 700px) { body { padding: 24px } .grid { grid-template-columns: 1fr } }
+</style>
+<main>
+  <h1>Agency Kit visual references</h1>
+  <p class="intro">Public product examples examined in Chrome. Each reference informs one aspect of the workflow.</p>
+  <div class="grid">
+    <article>
+      <h2>Linear · client list and workspace shell</h2>
+      <figure><img src="01-linear-issues.png" alt="Linear My Issues with sidebar and dense status-grouped rows"><figcaption>Lean sidebar, a visible current location, and status integrated into each row. Give a client row a readable identity, objective and next step. <a href="https://linear.app/docs/my-issues">Linear My Issues</a></figcaption></figure>
+    </article>
+    <article>
+      <h2>Stripe · commercial hierarchy</h2>
+      <figure><img src="02-stripe-balances.png" alt="Stripe customer page before and after redesign, showing customer metrics and payments"><figcaption>Group key amounts near the customer and keep transactions and detail compact. Put price, cost and profit together, with assumptions one action away. <a href="https://stripe.com/blog/dashboard-updates-oct-2020">Stripe’s historical customer page comparison</a></figcaption></figure>
+    </article>
+    <article>
+      <h2>Vercel · operational status and recovery</h2>
+      <figure><img src="03-vercel-deployment-status.png" alt="Vercel Deployments table with a deployment error shown next to its context"><figcaption>Show failure at the same level as the deployment context, with a clear route into the next recovery action. Preserve the project identity during retries. <a href="https://vercel.com/docs/deployments/troubleshoot-a-build">Vercel troubleshooting reference</a></figcaption></figure>
+      <figure><img src="04-geist-action-hierarchy.png" alt="Geist button examples showing primary, secondary and destructive variants"><figcaption>Use one visually dominant action per decision, with quieter secondary controls and a distinct destructive confirmation. <a href="https://vercel.com/geist/button">Geist Button</a></figcaption></figure>
+    </article>
+    <article>
+      <h2>Framer · preview, spacing and responsive tools</h2>
+      <figure><img src="05-framer-editor.png" alt="Framer editor with focused central canvas and supporting side panels"><figcaption>Give the central client preview room and keep advanced controls adjacent or expandable. Reflow the preview and controls at narrower widths while preserving the decision path. <a href="https://www.framer.com/">Framer editor example</a> · <a href="https://www.framer.com/academy/lessons/framer-fundamentals-breakpoints">Framer Academy breakpoints</a></figcaption></figure>
+    </article>
+  </div>
+</main>

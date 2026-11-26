@@ -1,3 +1,4 @@
+import { demoLink, readDemoRoute } from './demo-state';
 import { useState } from 'react';
 import { date, recordRevision, requirementsFingerprint, usd } from './domain';
 import type { Agency, Client, Deployment, Template } from './model';
@@ -38,7 +39,7 @@ export function Maintenance({client,agency,templates,save,go}:Props) {
     <Panel title={release.title} detail={`Owner ${release.owner} · Released ${date(release.date)}`} action={<Badge tone={issue?'orange':'green'}>{issue?'Degraded':'Healthy'}</Badge>}>
       <div className="form-section">
         {releases.length>1&&<Field label="Deployment"><select value={release.id} onChange={event=>{setActive(event.target.value);setRemediation('');setEditing(false);}}>{releases.map(item=><option value={item.id} key={item.id}>{item.title} · {date(item.date)}</option>)}</select></Field>}
-        <div className="row-actions"><a href={`#release/${client.id}/${release.id}`}>Open application preview</a><a href="https://docs.nitrostack.ai/docs/cloud/apps" target="_blank" rel="noreferrer">NitroCloud monitoring guide</a></div>
+        <div className="row-actions"><a href={demoLink(readDemoRoute().scenario,`release/${client.id}/${release.id}`)}>Open application preview</a><a href="https://docs.nitrostack.ai/docs/cloud/apps" target="_blank" rel="noreferrer">NitroCloud monitoring guide</a></div>
         <div className="commercial-metrics">{[[release.visits.toLocaleString(),'Requests'],[release.credits.toLocaleString(),'AI credits'],[usd(release.monthly),'Monthly running cost'],[usd(release.fee),'Monthly service fee']].map(([value,label])=><div key={label} className="financial-card"><span>{label}</span><strong>{value}</strong></div>)}</div>
         <div className="row-actions"><Badge>Simulated or manually recorded snapshot</Badge><button className="text-control" onClick={()=>setEditing(!editing)}>{editing?'Close snapshot editor':'Update usage or report issue'}</button></div>
         {editing&&<Snapshot key={release.id} release={release} save={patch=>{if(update(patch,'Maintenance snapshot saved'))setEditing(false);}}/>}
@@ -80,5 +81,5 @@ function Snapshot({release,save}: {release:Deployment;save:(value:Partial<Deploy
 }
 
 export function ReleasePreview({client,release}: {client:Client;release:Deployment}) {
-  return <div className="page"><div className="page-title"><div><h1>{release.title}</h1><p>{client.company} · Simulated release preview</p></div><a className="btn" href={`#client/${client.id}/maintain`}>Return to maintenance</a></div><Panel title="Released scope"><div className="form-section"><p>{release.scope}</p><Note>This local page represents the released scope and deployment details.</Note><p>Client owner {release.owner} · {date(release.date)}</p></div></Panel></div>;
+  return <div className="page"><div className="page-title"><div><h1>{release.title}</h1><p>{client.company} · Simulated release preview</p></div><a className="btn" href={demoLink(readDemoRoute().scenario,`client/${client.id}/maintain`)}>Return to maintenance</a></div><Panel title="Released scope"><div className="form-section"><p>{release.scope}</p><Note>This local page represents the released scope and deployment details.</Note><p>Client owner {release.owner} · {date(release.date)}</p></div></Panel></div>;
 }

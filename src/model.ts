@@ -33,6 +33,11 @@ export type Client = {
   selection: { ids: string[]; opportunity: Sector | ''; mode: 'template' | 'custom'; title: string; scope: string; problem: string; requirementsSnapshot?: string };
   commercial: Commercial; feedback: Feedback[];
   contract: { text: string; fingerprint: string; accepted: string; signer: string } | null;
+  offerId?: string;
+  validation?: { sector: Sector; answers: Record<string,string>; note: string };
+  pendingOpportunity?: Sector;
+  agreementHistory?: (NonNullable<Client['contract']> & {title: string})[];
+  extensionOrigin?: string;
   booking: string; execution: Execution; assessment?: { key: string; note: string };
   requests?: AssistanceRequest[]; revisions?: ProposalRevision[]; deployments?: Deployment[];
   adequateExisting?: boolean; discoveryDeferred?: boolean; orderDemandBaseline?: number;
@@ -41,8 +46,8 @@ export type Client = {
 export type Member = { id: string; name: string; email: string; role: 'Owner' | 'Member' };
 export type Agency = { id: string; name: string; email: string; owner: string; invitation: string; created: string; members: Member[]; active: boolean; preferences?: AgencyPreferences };
 export type ContractDefaults = { body: string; terms: string; payment: string };
-export type Store = { version: 3; agencies: Agency[]; clients: Client[]; templates: Template[]; defaults: ContractDefaults; activeAgency: string };
-export type Stage = 'Requirements' | 'Opportunities' | 'Solution' | 'Commercial' | 'Feedback' | 'Contract' | 'Execution' | 'Launch' | 'Maintain';
+export type Store = { version: 3; agencies: Agency[]; clients: Client[]; templates: Template[]; defaults: ContractDefaults; activeAgency: string; catalogueSettings?: Record<string,{name:string;active:boolean}> };
+export type Stage = 'Requirements' | 'Opportunities' | 'Validation' | 'Solution' | 'Commercial' | 'Feedback' | 'Contract' | 'Execution' | 'Launch' | 'Maintain';
 
 export function requirement(client: Client) {
   return [client.intake.manual, client.intake.transcript, ...client.intake.files.map(file => file.text)]

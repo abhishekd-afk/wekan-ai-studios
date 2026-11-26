@@ -1,19 +1,19 @@
-import type { Agency, Client, Commercial, ContractDefaults, FileNote, Stage, Store, Template } from './model.js';
+import type { Agency, Client, Commercial, ContractDefaults, FileNote, Sector, Stage, Store, Template } from './model.js';
 import { requirement, requirementsFingerprint } from './model.js';
 export { requirement, requirementsFingerprint } from './model.js';
 import { economics } from './economics.js';
 import { blankExecution, dispatchTemplate, initialStore, opportunities } from './seed.js';
 
-export const stages: Stage[] = ['Requirements','Opportunities','Solution','Commercial','Feedback','Contract','Execution','Launch','Maintain'];
+export const stages: Stage[] = ['Requirements','Opportunities','Validation','Solution','Commercial','Feedback','Contract','Execution','Launch','Maintain'];
 export const journey = [
-  {name:'Discover',steps:['Requirements','Opportunities']},
+  {name:'Discover',steps:['Requirements','Opportunities','Validation']},
   {name:'Prepare',steps:['Solution','Commercial']},
   {name:'Close',steps:['Feedback','Contract']},
   {name:'Build',steps:['Execution']},
   {name:'Launch',steps:['Launch']},
   {name:'Maintain & Upsell',steps:['Maintain']},
 ] satisfies {name:string;steps:Stage[]}[];
-export const stepLabels: Record<Stage,string> = {Requirements:'Client context',Opportunities:'Recommendations',Solution:'Solution',Commercial:'Economics',Feedback:'Client decision',Contract:'Agreement',Execution:'Build',Launch:'Launch',Maintain:'Maintain & Upsell'};
+export const stepLabels: Record<Stage,string> = {Requirements:'Client context',Opportunities:'Recommendations',Validation:'Check the fit',Solution:'Solution',Commercial:'Economics',Feedback:'Client decision',Contract:'Agreement',Execution:'Build',Launch:'Launch',Maintain:'Maintain & Upsell'};
 
 export const id = () => crypto.randomUUID();
 export const date = (value: string) => new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric'}).format(new Date(value));
@@ -69,6 +69,19 @@ export function discover(client: Client, templates: Template[]) {
   }).filter(item => known || item.excluded ? item.fromRequirements.length > 0 : item.rank > 0)
     .sort((a,b) => b.rank - a.rank);
   return ranked.slice(0, 3);
+}
+
+export function createProposal(client:Client,templates:Template[],sector?:Sector) {
+  const match=discover(client,templates).find(item=>!sector||item.sector===sector);
+  const existingCustom=client.selection.mode==='custom'&&Boolean(client.selection.title&&client.selection.scope);
+  if(existingCustom&&!sector)return {...client,selection:{...client.selection,requirementsSnapshot:requirementsFingerprint(client)}};
+  const selected=match?.templates.slice(0,match.sector==='product'||match.sector==='shipment'?2:1)??[];
+  const selection:Client['selection']={
+    ids:selected.map(item=>item.id),opportunity:match?.sector??'',mode:selected.length?'template':'custom',
+    title:match?.title??'Custom client solution',scope:selected.length?'':requirement(client)||client.description,
+    problem:match?.problem??client.description,requirementsSnapshot:requirementsFingerprint(client),
+  };
+  return {...client,selection,discoveryDeferred:false};
 }
 
 export function solutionNeedsReview(client: Client) {

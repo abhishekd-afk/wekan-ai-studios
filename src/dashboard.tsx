@@ -1,32 +1,30 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowDown, Boxes, Building2, Check, ChevronDown, ChevronRight, Filter, Plus, Search, Sparkles, Workflow } from 'lucide-react';
+import { Boxes, Building2, Check, ChevronDown, ChevronRight, Filter, Plus, Search, Sparkles } from 'lucide-react';
 import { defaultPreferences, economics } from './economics';
 import { blankClient, opportunities } from './seed';
-import { id, nextStage, status, stepLabels, validWebsite } from './domain';
-import type { Agency, Client, Intake, Member, Template } from './model';
+import { createProposal, id, nextStage, requirement, status, stepLabels, validWebsite } from './domain';
+import type { Agency, Client, Intake, Member, Stage, Template } from './model';
+import { Uploads } from './intake';
 import { Badge, ClientIcon, Field, Modal, Note, Panel, Status, TemplateCard } from './ui';
 
-export function Dashboard({ agency, clients, templates, add, open }: { agency: Agency; clients: Client[]; templates:Template[]; add: (path?: Intake['path']) => void; open: (client: Client) => void }) {
-  const [search,setSearch] = useState('');
-  const [filter,setFilter] = useState('All statuses');
-  const [sort,setSort] = useState(false);
-  const statuses = ['All statuses','Discovery','Solution ready','Review required','Approved','In discussion','In execution','Live','Closed','Deferred'];
-  const matches = clients.filter(client => [client.company,client.industry,client.contact].join(' ').toLowerCase().includes(search.toLowerCase()) && (filter === 'All statuses' || status(client) === filter))
-    .sort((a,b) => sort ? a.company.localeCompare(b.company) : b.updated.localeCompare(a.updated));
+export function Dashboard({agency,clients,templates,add,open,explore,fill}: {agency:Agency;clients:Client[];templates:Template[];add:()=>void;open:(client:Client)=>void;explore:()=>void;fill:()=>void}) {
+  const [search,setSearch]=useState('');
+  const [filter,setFilter]=useState('All statuses');
+  const statuses=['All statuses',...new Set(clients.map(status))];
+  const matching=clients.filter(client=>`${client.company} ${client.selection.title} ${client.industry}`.toLowerCase().includes(search.toLowerCase())&&(filter==='All statuses'||status(client)===filter)).sort((a,b)=>b.updated.localeCompare(a.updated));
+  if(!clients.length)return <div className="page"><div className="page-title"><h1>Clients</h1></div><div className="workspace-empty"><span className="tile-icon"><Building2 size={22}/></span><h2>Find something new to sell to your clients</h2><p>Add an existing client to discover an opportunity or prepare an offer.</p><button className="btn primary" onClick={add}><Plus size={16}/>Add your first client</button><div className="row-actions"><button className="text-control" onClick={explore}>Explore templates</button><button className="text-control" onClick={fill}>Fill demo data</button></div></div></div>;
   return <div className="page dashboard">
-    <div className="page-title dashboard-title"><div><h1>Clients</h1><p>Discover, sell and deliver AI solutions for the businesses you already serve.</p></div></div>
-    <section className="discovery-hero">
-      <div><span className="tile-icon"><Sparkles size={22}/></span><h2>Find the next opportunity for a client</h2><p>Start with a website, a short description or an existing brief.</p></div>
-      <div className="row-actions"><button className="btn primary" onClick={()=>add('discover')}>Discover what I can sell</button><button className="btn" onClick={()=>add('known')}>I already have a client requirement</button></div>
-    </section>
+    <div className="page-title"><div><h1>Clients</h1><p>{agency.name}</p></div><button className="btn primary" onClick={add}><Plus size={16}/>Add client</button></div>
     <section className="client-table">
-      <div className="table-heading"><div><h2>All clients <span className="count">{clients.length}</span></h2><p>Manage client information and track project progress.</p></div><div className="table-controls"><label className="search"><Search size={16}/><input aria-label="Search clients" placeholder="Search clients…" value={search} onChange={e => setSearch(e.target.value)}/></label><label className="filter"><Filter size={15}/><select aria-label="Filter by status" value={filter} onChange={e => setFilter(e.target.value)}>{statuses.map(value => <option key={value}>{value}</option>)}</select><ChevronDown size={13}/></label></div></div>
-      <div className="table-scroll"><table><thead><tr><th><button onClick={() => setSort(!sort)} title="Toggle alphabetical and recent sort">Client <ArrowDown size={12} className={sort ? 'sort-active' : ''}/></button></th><th>Industry</th><th>Status</th><th>Next action</th><th><span className="sr-only">Open client</span></th></tr></thead>
-        <tbody>{matches.map(client => <tr key={client.id} onClick={() => open(client)}><td><button className="client-link" onClick={event => {event.stopPropagation();open(client);}}><ClientIcon client={client} small/><span><strong>{client.company}</strong><small>{client.website ? new URL(client.website).hostname : client.email}</small></span></button></td><td>{client.industry}</td><td><Status client={client}/></td><td className="muted">{stepLabels[nextStage(client,templates)]}</td><td><ChevronRight size={16}/></td></tr>)}</tbody></table></div>
-      {!matches.length && <div className="empty"><Building2 size={23}/><strong>{clients.length ? 'No matching clients' : 'Add your first client'}</strong><p>{clients.length ? 'Try a different search or status.' : 'Start with a company profile or add an existing requirement.'}</p>{!clients.length && <button className="btn primary" onClick={()=>add()}>Add client</button>}</div>}
-      <div className="table-footer">Showing {matches.length} of {clients.length} clients</div>
+      <div className="table-heading"><h2>Client work</h2><div className="table-controls"><label className="search"><Search size={16}/><input aria-label="Search clients" placeholder="Search clients…" value={search} onChange={event=>setSearch(event.target.value)}/></label>{statuses.length>2&&<label className="filter"><Filter size={15}/><select aria-label="Filter by status" value={filter} onChange={event=>setFilter(event.target.value)}>{statuses.map(value=><option key={value}>{value}</option>)}</select><ChevronDown size={13}/></label>}</div></div>
+      <div className="table-scroll"><table><thead><tr><th>Client</th><th>Current work</th><th>Status</th><th>Next action</th><th><span className="sr-only">Open</span></th></tr></thead>
+      <tbody>{matching.map(client=>{
+        const next=nextStage(client,templates);
+        const objective=client.selection.title||client.deployments?.at(-1)?.title||(client.intake.path==='known'?'Client requirement':'Explore an opportunity');
+        return <tr key={client.id} onClick={()=>open(client)}><td><button className="client-link" onClick={event=>{event.stopPropagation();open(client);}}><ClientIcon client={client} small/><span><strong>{client.company}</strong><small>{client.website?new URL(client.website).hostname:client.industry}</small></span></button></td><td>{objective}</td><td><Status client={client}/></td><td className="muted">{stepLabels[next]}</td><td><ChevronRight size={16}/></td></tr>;
+      })}</tbody></table></div>
+      {!matching.length&&<div className="empty"><strong>No clients match</strong><button className="text-control" onClick={()=>{setSearch('');setFilter('All statuses');}}>Clear filters</button></div>}
     </section>
-    <footer className="workspace-footer"><span><span className="footer-dot"/> {agency.name} workspace</span><span>Prototype · Saved on this browser</span></footer>
   </div>;
 }
 
@@ -49,44 +47,77 @@ export function ClientForm({ client, agency, save, close }: { client?: Client; a
     <Field label="Website (optional)"><input value={draft.website} onChange={e => set('website',e.target.value)} placeholder="https://company.example"/></Field><Field label="Contact name"><input value={draft.contact} onChange={e => set('contact',e.target.value)} placeholder="e.g. Taylor Brooks"/></Field>
     <div className="span-two"><Field label="Contact email"><input type="email" value={draft.email} onChange={e => set('email',e.target.value)} placeholder="name@company.example"/></Field></div></div>
     <Field label="Business description (optional)"><textarea rows={3} value={draft.description} onChange={e => set('description',e.target.value)} placeholder="What does the company do? How do staff or customers work today?"/></Field>
-    {!client && <fieldset className="choice-set"><legend>How would you like to start?</legend>{([['discover','Help me discover what I can sell',Sparkles],['known','I know what my client needs',Workflow]] as const).map(([path,label,Icon]) => <label className={`choice ${draft.intake.path === path ? 'selected' : ''}`} key={path}><input type="radio" name="new-path" checked={draft.intake.path === path} onChange={() => setDraft({...draft,intake:{...draft.intake,path}})}/><Icon size={17}/>{label}</label>)}</fieldset>}
+    
     {error && <p className="error" role="alert">{error}</p>}
     <div className="modal-actions"><button type="button" className="btn" onClick={close}>Cancel</button><button className="btn primary">{client ? 'Save changes' : 'Create client'}</button></div>
   </form></Modal>;
 }
 
-export function QuickStart({path,agency,clients,save,close}: {path:Intake['path'];agency:Agency;clients:Client[];save:(client:Client)=>boolean;close:()=>void}) {
+export function QuickStart({agency,clients,templates,save,close}: {agency:Agency;clients:Client[];templates:Template[];save:(client:Client,step:Stage)=>boolean;close:()=>void}) {
+  const [path,setPath]=useState<Intake['path']>();
   const [selected,setSelected]=useState('');
   const [website,setWebsite]=useState('');
   const [name,setName]=useState('');
   const [context,setContext]=useState('');
+  const [notes,setNotes]=useState('');
+  const [files,setFiles]=useState<Client['intake']['files']>([]);
+  const [reading,setReading]=useState(false);
+  const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const existing=clients.find(item=>item.id===selected);
   const options=clients.filter(item=>!item.contract?.accepted&&item.execution.status!=='live');
-  return <Modal title={path==='discover'?'Discover what I can sell':'Start from a client requirement'} subtitle={path==='discover'?'Use an existing client or add a website or a short description.':'Use an existing client or paste the requirement you already have.'} onClose={close}><form className="dialog-content" onSubmit={event=>{
+  function useClient(client?:Client){
+    setSelected(client?.id??'');setWebsite(client?.website??'');setName(client?.company??'');setContext(path==='known'?client?.intake.manual??'':client?.description??'');setNotes(client?.intake.transcript??'');setFiles(client?.intake.files??[]);setError('');
+  }
+  function submit(event:FormEvent){
     event.preventDefault();
+    if(busy||reading||!path)return;
     const url=website.trim();
-    if(url&&!validWebsite(url)){setError('Enter a full HTTP or HTTPS website URL, or continue with a description.');return;}
-    if(!existing&&!url&&!context.trim()){setError('Choose an existing client or add a website or a short description.');return;}
+    if(url&&!validWebsite(url)){setError('Enter a full website URL, or use the description or brief field.');return;}
+    if(!existing&&!url&&!context.trim()&&!notes.trim()&&!files.some(file=>file.text)){setError('Add a website or describe one business process worth exploring.');return;}
     const duplicate=url?clients.find(item=>item.website&&new URL(item.website).hostname===new URL(url).hostname):undefined;
-    if(duplicate&&!existing){setSelected(duplicate.id);setError(`A client already uses this website. Review the selected record and continue to confirm.`);return;}
+    if(duplicate&&duplicate.id!==selected){useClient(duplicate);setError('This website belongs to an existing client. Review the details to continue.');return;}
+    if(existing?.contract?.accepted||existing?.execution.status==='live'){setError('Open the existing project or explore an extension from Maintain.');return;}
     const profile=agency.preferences??defaultPreferences;
-    if(existing?.contract?.accepted||existing?.execution.status==='live')return;
     const base=existing??blankClient(id(),agency.id);
     const commercial=existing?base.commercial:{...base.commercial,rate:profile.rate,target:profile.margin};
     if(!existing)commercial.price=economics(commercial).targetPrice??commercial.price;
-    const updated={...base,company:base.company||name.trim()||(url?new URL(url).hostname.replace(/^www\./,''):'New client'),website:existing?base.website:url,
-      description:path==='discover'?(context.trim()||base.description):base.description,commercial,discoveryDeferred:false,
-      intake:{...base.intake,path,manual:path==='known'?(context.trim()||base.intake.manual):base.intake.manual,analyzed:false}};
-    if(save(updated))close();
-  }}>
-    {options.length>0&&<Field label="Existing client"><select value={selected} onChange={event=>{setSelected(event.target.value);setWebsite('');setError('');}}><option value="">New client</option>{(existing&&!options.some(item=>item.id===existing.id)?[...options,existing]:options).map(item=><option key={item.id} value={item.id}>{item.company}</option>)}</select></Field>}
-    {!existing&&<><Field label="Client website"><input value={website} onChange={event=>setWebsite(event.target.value)} placeholder="https://company.example"/></Field><Field label="Company name (optional)"><input value={name} onChange={event=>setName(event.target.value)}/></Field></>}
-    <Field label={path==='discover'?'Short business description':'Current requirement'} hint="You can add files or a meeting transcript next."><textarea rows={3} value={context} onChange={event=>setContext(event.target.value)}/></Field>
-    {(existing?.contract?.accepted||existing?.execution.status==='live')&&<Note>This client has an accepted project. Open its workspace to review it or start a follow-on from Maintenance.</Note>}
-    {error&&<p className="error" role="alert">{error}</p>}
-    <div className="modal-actions"><button className="btn primary" disabled={Boolean(existing?.contract?.accepted||existing?.execution.status==='live')}>Continue to client context</button></div>
-  </form></Modal>;
+    const sample=(!existing&&url==='https://bloomandco.example'&&name==='Bloom & Co.')?'Fictional storefront lists furniture dimensions, materials and prices. Collection search and filters already exist.':undefined;
+    const updated:Client={...base,company:name.trim()||(url?new URL(url).hostname.replace(/^www\./,''):'New client'),website:url,
+      websiteContext:existing&&url===existing.website?existing.websiteContext:sample,description:path==='discover'?context.trim():base.description,commercial,discoveryDeferred:false,
+      intake:{...base.intake,path,manual:path==='known'?context.trim():base.intake.manual,transcript:notes.trim(),files,analyzed:true}};
+    if(path==='known'&&!requirement(updated)){setError('Paste the requirement, meeting notes, or a readable text attachment.');return;}
+    setError('');setBusy(true);
+    const prepared=path==='known'?createProposal(updated,templates):updated;
+    if(save(prepared,path==='known'?'Solution':'Opportunities'))close();
+    else setBusy(false);
+  }
+  return <Modal title={path==='discover'?'Find something to sell':path==='known'?'Prepare a client requirement':'How would you like to get started?'} onClose={close}>
+    {!path?<div className="dialog-content"><div className="entry-options">
+      <button className="choice-button" onClick={()=>setPath('discover')}><strong>Find something to sell</strong><small>Start with your client’s business.</small><ChevronRight size={16}/></button>
+      <button className="choice-button" onClick={()=>setPath('known')}><strong>I have a client requirement</strong><small>Turn an existing brief into a proposal.</small><ChevronRight size={16}/></button>
+    </div></div>:<form className="dialog-content" onSubmit={submit}>
+      {options.length>0&&<Field label="Existing client (optional)"><select value={selected} onChange={event=>useClient(clients.find(item=>item.id===event.target.value))}><option value="">New client</option>{(existing&&!options.some(item=>item.id===existing.id)?[...options,existing]:options).map(item=><option key={item.id} value={item.id}>{item.company}</option>)}</select></Field>}
+      {path==='discover'&&<Field label="Client website"><input value={website} onChange={event=>setWebsite(event.target.value)} placeholder="https://company.example"/></Field>}
+      <Field label={path==='discover'?'Business description (alternative to website)':'Client requirement'}><textarea rows={3} value={context} onChange={event=>setContext(event.target.value)} placeholder={path==='discover'?'What does the business sell?':'Paste the request or describe what the client needs.'}/></Field>
+      <details open={Boolean(name)}><summary>Client name and optional context</summary><div className="optional-fields">
+        <Field label="Company name (optional)"><input value={name} onChange={event=>setName(event.target.value)}/></Field>
+        {path==='known'&&<Field label="Client website"><input value={website} onChange={event=>setWebsite(event.target.value)} placeholder="https://company.example"/></Field>}
+        <Field label="Meeting notes or transcript"><textarea rows={3} value={notes} onChange={event=>setNotes(event.target.value)}/></Field>
+        <Uploads files={files} change={setFiles} purpose="Upload requirement document" onBusy={setReading}/>
+      </div></details>
+      {website&&!existing?.websiteContext&&<p className="subcopy">Website retrieval is unavailable here. Paste relevant text if needed.</p>}
+      {error&&<p className="error" role="alert">{error}</p>}
+      <div className="modal-actions spread"><div className="row-actions"><button type="button" className="text-control" onClick={()=>setPath(undefined)}>Back</button><button type="button" className="text-control" onClick={()=>{
+        if(path==='discover'){
+          const demo=clients.find(client=>client.id==='alder'&&!client.contract?.accepted&&client.execution.status!=='live');
+          if(demo){useClient(demo);return;}
+          setName('Bloom & Co.');setWebsite('https://bloomandco.example');setContext('Shopify furniture retailer selling compact sofas and dining tables. Customers compare dimensions, material and price.');setSelected('');
+        }else{setSelected('');setName('Swiftline Logistics');setWebsite('https://swiftline.example');setContext('Let authorized shippers retrieve shipment status, destination, ETA and dispatch exceptions across the carrier and dispatch systems.');}
+      }}>Fill demo data</button></div>
+      <button className="btn primary" disabled={reading||busy}>{path==='known'?'Prepare solution':'Find opportunities'}</button></div>
+    </form>}
+  </Modal>;
 }
 
 export function Library({ templates }: { templates: Template[] }) {
@@ -116,7 +147,7 @@ export function AssetDetails({template}: {template:Template}) {
   </>;
 }
 
-export function Team({ agency, change }: { agency: Agency; change: (agency: Agency) => boolean }) {
+export function Team({ agency, change, embedded=false }: { agency: Agency; change: (agency: Agency) => boolean; embedded?:boolean }) {
   const [draft,setDraft] = useState<Member>();
   const [remove,setRemove] = useState<Member>();
   const [error,setError] = useState('');
@@ -128,7 +159,7 @@ export function Team({ agency, change }: { agency: Agency; change: (agency: Agen
     const members = agency.members.some(member => member.id === draft.id) ? agency.members.map(member => member.id === draft.id ? draft : member) : [...agency.members,draft];
     if (change({...agency,members})) setDraft(undefined);
   }
-  return <div className="page"><div className="page-title"><div><h1>Team</h1><p>Manage the people in the {agency.name} demo workspace.</p></div><button className="btn primary" onClick={() => {setError('');setDraft({id:id(),name:'',email:'',role:'Member'});}}><Plus size={16}/>Add member</button></div>
+  return <div className={embedded?'':'page'}><div className="page-title"><div><h1>{embedded?'Agency members':'Team'}</h1>{!embedded&&<p>Manage your agency team.</p>}</div><button className="btn primary" onClick={() => {setError('');setDraft({id:id(),name:'',email:'',role:'Member'});}}><Plus size={16}/>Add member</button></div>
     <Panel title="Team members" detail="Names, contact details and workspace roles."><div className="table-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead><tbody>{agency.members.map(member => <tr key={member.id}><td><div className="member-name"><span className="avatar">{member.name.split(' ').map(word=>word[0]).slice(0,2).join('')}</span><strong>{member.name}</strong></div></td><td>{member.email}</td><td><Badge>{member.role}</Badge></td><td><div className="row-actions"><button className="text-control" aria-label={`Edit ${member.name}`} onClick={() => {setError('');setDraft(member);}}>Edit</button><button className="text-control danger" aria-label={`Remove ${member.name}`} onClick={() => setRemove(member)}>Remove</button></div></td></tr>)}</tbody></table></div>{!agency.members.length && <div className="empty">No team members yet.</div>}</Panel>
     {draft && <Modal title={agency.members.some(member=>member.id === draft.id) ? 'Edit team member' : 'Add team member'} onClose={() => setDraft(undefined)}><form className="dialog-content" onSubmit={save}><Field label="Name"><input required value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></Field><Field label="Email"><input required type="email" value={draft.email} onChange={e=>setDraft({...draft,email:e.target.value})}/></Field><Field label="Role"><select value={draft.role} onChange={e=>setDraft({...draft,role:e.target.value as Member['role']})}><option>Member</option><option>Owner</option></select></Field>{error && <p role="alert" className="error">{error}</p>}<div className="modal-actions"><button className="btn primary">Save member</button></div></form></Modal>}
     {remove && <Modal title="Remove team member?" onClose={()=>setRemove(undefined)}><div className="dialog-content"><p>{remove.name} will be removed from this workspace’s team list.</p><div className="modal-actions"><button className="btn" onClick={()=>setRemove(undefined)}>Cancel</button><button className="btn destructive" onClick={() => {if(change({...agency,members:agency.members.filter(member=>member.id!==remove.id)}))setRemove(undefined);}}>Remove member</button></div></div></Modal>}

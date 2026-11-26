@@ -1,43 +1,88 @@
 import { useState, type FormEvent } from 'react';
-import { Building2, KeyRound, Mail, Plus } from 'lucide-react';
+import { Building2, Mail, Plus } from 'lucide-react';
 import type { Agency, ContractDefaults, Sector, Store, Template } from './model';
 import { contractVariables, opportunities } from './seed';
 import { date, id, validWebsite } from './domain';
-import { invitationLink } from './simulations';
-import { Badge, Field, Modal, Note, Panel } from './ui';
+import { demoLink, navigate, readDemoRoute } from './demo-state';
+import { Team } from './dashboard';
+import { Badge, Field, Modal, Panel } from './ui';
 
 export const adminTabs = ['Agencies','MCP templates','Contract defaults'] as const;
 export type AdminTab = typeof adminTabs[number];
 
-export function Admin({ store, tab, change, login }: { store: Store; tab: AdminTab; change: (store: Store, message: string) => boolean; login: (agency: Agency) => void }) {
+export function Admin({ store, tab, recordId, change }: { store: Store; tab: AdminTab; recordId?: string; change: (store: Store, message: string) => boolean }) {
+  if(tab==='Agencies'&&recordId)return <AgencyRecord key={recordId} agency={store.agencies.find(item=>item.id===recordId)} store={store} change={change}/>;
   return <div className="page"><div className="page-title"><div><h1>{tab}</h1><p>{tab === 'Agencies' ? 'Manage agency workspaces and preview demo onboarding.' : tab === 'MCP templates' ? 'Manage reusable MCP templates and deployment requirements.' : 'Set the agreement text, payment terms and default clauses for new contracts.'}</p></div><Badge tone="purple">Admin portal</Badge></div>
-    {tab === 'Agencies' && <Agencies store={store} change={change} login={login}/>}
+    {tab === 'Agencies' && <Agencies store={store} change={change}/>}
     {tab === 'MCP templates' && <Assets store={store} change={change}/>}
     {tab === 'Contract defaults' && <Defaults key={JSON.stringify(store.defaults)} defaults={store.defaults} save={defaults => change({...store,defaults},'Contract defaults saved')}/>}
   </div>;
 }
 
-function Agencies({store,change,login}: { store: Store; change: (store: Store, message: string) => boolean; login: (agency: Agency) => void }) {
-  const [draft,setDraft] = useState<Agency>();
-  const [invite,setInvite] = useState<Agency>();
-  const [error,setError] = useState('');
-  function add() {setError('');setDraft({id:id(),invitation:id(),name:'',owner:'',email:'',active:true,created:new Date().toISOString(),members:[]});}
-  function save(event: FormEvent) {
-    event.preventDefault();
-    if (!draft) return;
-    if (!draft.name.trim() || !draft.owner.trim()) {setError('Enter an agency and owner name.');return;}
-    const exists = store.agencies.some(agency=>agency.id === draft.id);
-    if (!draft.active && store.activeAgency === draft.id) {setError('Switch to another active workspace before deactivating this agency.');return;}
-    const result = {...draft,name:draft.name.trim(),owner:draft.owner.trim(),email:draft.email.trim(),members:exists ? draft.members : [{id:id(),name:draft.owner.trim(),email:draft.email.trim(),role:'Owner' as const}]};
-    if (change({...store,agencies:exists ? store.agencies.map(agency => agency.id === result.id ? result : agency) : [...store.agencies,result]},exists ? 'Agency updated' : 'Simulated onboarding email prepared')) {
-      setDraft(undefined);
-      if (!exists) setInvite(result);
+function Agencies({store,change}: {store:Store;change:(store:Store,message:string)=>boolean}) {
+  const [draft,setDraft]=useState<Agency>();
+  const [error,setError]=useState('');
+  function save(agency:Agency) {
+    const duplicate=store.agencies.some(item=>item.email.toLowerCase()===agency.email.toLowerCase());
+    if(duplicate){setError('An agency already uses that owner email.');return;}
+    const result={...agency,members:[{id:id(),name:agency.owner,email:agency.email,role:'Owner' as const}]};
+    if(change({...store,agencies:[...store.agencies,result]},'Agency created')){
+      setDraft(undefined);navigate(`admin/agencies/${result.id}`);
     }
   }
-  return <><Panel title="Agency workspaces" action={<button className="btn primary" onClick={add}><Plus size={16}/>Create agency</button>}><div className="table-scroll"><table><thead><tr><th>Agency</th><th>Owner</th><th>Created</th><th>Status</th><th>Actions</th></tr></thead><tbody>{store.agencies.map(agency=><tr key={agency.id}><td><div className="member-name"><span className="tile-icon"><Building2 size={17}/></span><strong>{agency.name}</strong></div></td><td>{agency.owner}<small className="cell-sub">{agency.email}</small></td><td>{date(agency.created)}</td><td><Badge tone={agency.active ? 'green' : 'gray'}>{agency.active ? 'Active' : 'Inactive'}</Badge></td><td><div className="row-actions"><button className="text-control" aria-label={`Edit ${agency.name}`} onClick={()=>{setError('');setDraft(agency);}}>Edit</button><button className="text-control" onClick={()=>setInvite(agency)}>Invitation</button></div></td></tr>)}</tbody></table></div></Panel>
-    {draft && <Modal title={store.agencies.some(agency=>agency.id===draft.id) ? 'Edit agency' : 'Create agency'} onClose={()=>setDraft(undefined)}><form className="dialog-content" onSubmit={save}><Field label="Agency name"><input required value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></Field><Field label="Owner name"><input required value={draft.owner} onChange={e=>setDraft({...draft,owner:e.target.value})}/></Field><Field label="Owner email"><input required type="email" value={draft.email} onChange={e=>setDraft({...draft,email:e.target.value})}/></Field><label className="check-row"><input type="checkbox" checked={draft.active} onChange={e=>setDraft({...draft,active:e.target.checked})}/>Workspace active</label>{error && <p role="alert" className="error">{error}</p>}<div className="modal-actions"><button className="btn primary">{store.agencies.some(agency=>agency.id===draft.id) ? 'Save agency' : 'Create agency'}</button></div></form></Modal>}
-    {invite && <Modal title="Onboarding email preview" subtitle="Simulated invitation · stays in this browser" onClose={()=>setInvite(undefined)}><div className="dialog-content"><div className="email-preview"><Mail size={20}/><div><small>To {invite.email}</small><h3>You’re invited to {invite.name}</h3><p>Hi {invite.owner}, open your NitroStack Agency Kit workspace to start building client projects.</p></div></div><Field label="Local invitation link"><input readOnly value={invitationLink(invite,window.location.origin)} onFocus={e=>e.currentTarget.select()}/></Field><Note>Demo sign-in uses the local invitation. The link works in the browser where the agency was created.</Note><div className="modal-actions"><button className="btn primary" disabled={!invite.active} onClick={()=>{login(invite);setInvite(undefined);}}><KeyRound size={16}/>Open demo workspace</button></div></div></Modal>}
+  return <>
+    <Panel title="Agency workspaces" action={<button className="btn primary" onClick={()=>{setError('');setDraft({id:id(),invitation:id(),name:'',owner:'',email:'',active:true,created:new Date().toISOString(),members:[]});}}><Plus size={16}/>Create agency</button>}>
+      <div className="table-scroll"><table><thead><tr><th>Agency</th><th>Owner</th><th>Members</th><th>Status</th></tr></thead><tbody>{store.agencies.map(agency=><tr key={agency.id}>
+        <td><a className="client-link" href={demoLink(readDemoRoute().scenario,`admin/agencies/${agency.id}`)}><span className="tile-icon"><Building2 size={17}/></span><strong>{agency.name}</strong></a></td><td>{agency.owner}</td><td>{agency.members.length}</td><td><Badge tone={agency.active?'green':'gray'}>{agency.active?'Active':'Inactive'}</Badge></td>
+      </tr>)}</tbody></table></div>
+    </Panel>
+    {draft&&<AgencyForm draft={draft} title="Create agency" error={error} close={()=>setDraft(undefined)} save={save}/>}
   </>;
+}
+
+function AgencyRecord({agency,store,change}: {agency?:Agency;store:Store;change:(store:Store,message:string)=>boolean}) {
+  const [edit,setEdit]=useState(false);
+  const [invite,setInvite]=useState(false);
+  const [copied,setCopied]=useState(false);
+  const [error,setError]=useState('');
+  if(!agency)return <div className="page"><h1>Agency unavailable</h1><a className="btn" href={demoLink(readDemoRoute().scenario,'admin/agencies')}>Back to agencies</a></div>;
+  const agencyId=agency.id;
+  function update(next:Agency,message:string) {
+    return change({...store,agencies:store.agencies.map(item=>item.id===agencyId?next:item)},message);
+  }
+  const invitation=window.location.origin+'/'+demoLink(readDemoRoute().scenario,`invite/${agency.invitation}`);
+  return <div className="page">
+    <a className="text-control" href={demoLink(readDemoRoute().scenario,'admin/agencies')}>Back to agencies</a>
+    <div className="page-title section-gap"><div><h1>{agency.name}</h1><p>{agency.owner} · {agency.email}</p></div><button className="btn" onClick={()=>{setError('');setEdit(true);}}>Edit agency</button></div>
+    <div className="stage-stack"><Panel title="Agency invitation" detail={agency.active?'The local invitation is ready to review.':'Activate this agency to enable invitations.'} action={<button className="btn primary" disabled={!agency.active} onClick={()=>{setCopied(false);setInvite(true);}}><Mail size={16}/>Review invitation</button>}><div className="form-section"><small>{agency.active?'Active workspace':'Inactive workspace'} · Created {date(agency.created)}</small></div></Panel>
+    <Team agency={agency} embedded change={updated=>update(updated,'Agency members updated')}/></div>
+    {edit&&<AgencyForm draft={agency} title="Edit agency" error={error} close={()=>setEdit(false)} save={value=>{
+      if(store.agencies.some(item=>item.id!==value.id&&item.email.toLowerCase()===value.email.toLowerCase())){setError('Another agency already uses that email.');return;}
+      const members=value.members.map(member=>member.email===agency.email&&member.role==='Owner'?{...member,name:value.owner,email:value.email}:member);
+      if(update({...value,members},'Agency updated'))setEdit(false);
+    }}/>}
+    {invite&&<Modal title="Onboarding email preview" subtitle={`To ${agency.email} · Simulated`} onClose={()=>setInvite(false)}><div className="dialog-content">
+      <p>Hi {agency.owner}, join {agency.name} in NitroStack Agency Kit.</p>
+      <Field label="Local invitation link"><input readOnly value={invitation} onFocus={event=>event.currentTarget.select()}/></Field>
+      <div className="actions"><button className="btn" onClick={async()=>{try{await navigator.clipboard.writeText(invitation);setCopied(true);}catch{setCopied(false);}}}>{copied?'Copied':'Copy link'}</button><a className="btn primary" href={invitation}>Open invitation preview</a></div>
+    </div></Modal>}
+  </div>;
+}
+
+function AgencyForm({draft,title,error,close,save}: {draft:Agency;title:string;error:string;close:()=>void;save:(agency:Agency)=>void}) {
+  const [value,setValue]=useState(draft);
+  return <Modal title={title} onClose={close}><form className="dialog-content" onSubmit={event=>{
+    event.preventDefault();
+    if(!value.name.trim()||!value.owner.trim())return;
+    save({...value,name:value.name.trim(),owner:value.owner.trim(),email:value.email.trim().toLowerCase()});
+  }}>
+    <Field label="Agency name"><input required value={value.name} onChange={event=>setValue({...value,name:event.target.value})}/></Field>
+    <Field label="Owner name"><input required value={value.owner} onChange={event=>setValue({...value,owner:event.target.value})}/></Field>
+    <Field label="Owner email"><input required type="email" value={value.email} onChange={event=>setValue({...value,email:event.target.value})}/></Field>
+    {title==='Edit agency'&&<label className="check-row"><input type="checkbox" checked={value.active} onChange={event=>setValue({...value,active:event.target.checked})}/>Workspace active</label>}
+    {error&&<p role="alert" className="error">{error}</p>}
+    <div className="actions"><button className="btn primary">{title==='Create agency'?'Create agency':'Save agency'}</button></div>
+  </form></Modal>;
 }
 
 function Assets({store,change}: {store: Store;change: (store: Store,message: string) => boolean}) {
