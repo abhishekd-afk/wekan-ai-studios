@@ -107,8 +107,37 @@ export function Architecture({client,plan}: {client: Client;plan:Plan}) {
   </figure>;
 }
 
+const examples = {
+  document: {
+    request:'New intake packet received', result:'Review needed · Engagement date missing',
+    detail:'A case coordinator checks extracted fields and approves the record before handoff.',
+    metric:'Measure intake review time', evidence:'Compare time per packet and the share of fields that need manual correction.',
+  },
+  shipment: {
+    request:'Where is shipment SW-1048?', result:'In transit · Estimated arrival Thursday',
+    detail:'Return the authorized carrier milestone and route exceptions to dispatch.',
+    metric:'Measure shipment self-service', evidence:'Compare routine tracking enquiries and missing or outdated milestones against the current process.',
+  },
+  crm: {
+    request:'Which open renewals need a follow-up?', result:'Westbank Studio · Renewal review due Friday',
+    detail:'Return approved deal fields for records the current user is authorized to read.',
+    metric:'Measure CRM lookup time', evidence:'Compare time to retrieve a deal and verify that users cannot see records outside their role.',
+  },
+};
+
+function workflowExample(client:Client,plan:Plan) {
+  if(client.offerId==='doc-intake'||/document intake/i.test(plan.title))return examples.document;
+  if(client.selection.opportunity==='shipment')return examples.shipment;
+  if(client.offerId==='crm-mcp')return examples.crm;
+}
+
+function hasShoppingExample(client:Client,plan:Plan) {
+  return client.offerId==='shopping'||(client.selection.opportunity==='product'&&plan.selected.some(asset=>asset.id==='catalogue'));
+}
+
 function Illustration({client,plan}: {client:Client;plan:Plan}) {
-  const shopping=client.selection.opportunity==='product';
+  const shopping=hasShoppingExample(client,plan);
+  const example=workflowExample(client,plan);
   const full=plan.selected.some(item=>item.id==='widget');
   return <div className="solution-illustration">
     <div className="illustration-heading"><span className="tile-icon">{shopping?<Package size={17}/>:<Workflow size={17}/>}</span><div><strong>{client.company}</strong><small>Illustrative client experience</small></div></div>
@@ -117,7 +146,8 @@ function Illustration({client,plan}: {client:Client;plan:Plan}) {
         <div><span className="sample-swatch oak"/><strong>Marlow loveseat</strong><small>68 in · Linen · $749</small></div>
         {full&&<div><span className="sample-swatch clay"/><strong>Rowan apartment sofa</strong><small>72 in · Woven · $789</small></div>}
       </div><small className="sample-caption">{full?'Sample shortlist from the approved catalogue.':'First phase shows a matching listing and links back to the store.'}</small>
-    </>:<div className="sample-flow"><span>{plan.route==='Custom development'?'Client record received':'Authorized request'}</span><span>{plan.title}</span><span>{plan.route==='Custom development'?'Human review of exceptions':'Approved result'}</span></div>}
+    </>:example?<><p className="sample-prompt">{example.request}</p><div className="sample-products one"><div><strong>{example.result}</strong></div></div><small className="sample-caption">{example.detail}</small></>:
+      <div className="sample-flow"><span>{plan.route==='Custom development'?'Client record received':'Authorized request'}</span><span>{plan.title}</span><span>{plan.route==='Custom development'?'Human review of exceptions':'Approved result'}</span></div>}
   </div>;
 }
 
@@ -126,12 +156,14 @@ function Walkthrough({client,plan}: {client: Client;plan: Plan}) {
   const [playing,setPlaying]=useState(false);
   const opportunity=opportunities.find(item=>item.sector===(client.selection.opportunity||plan.selected[0]?.sector));
   const steps=client.selection.scope?[plan.scope]:opportunity?.steps??plan.capabilities;
-  const totals=economics(client.commercial);
-  const product=opportunity?.sector==='product';
+  const example=workflowExample(client,plan);
+  const shopping=hasShoppingExample(client,plan);
+  const metric=example?.metric??(shopping?'Measure product engagement':'Measure the workflow outcome');
+  const evidence=example?.evidence??(shopping?'Compare product-page visits and incremental conversions with the current storefront.':'Set a baseline and measure the agreed outcome in a limited pilot.');
   const scenes=[
     {title:'The problem',caption:plan.problem,body:<div className="walk-hero"><span className="tile-icon"><Workflow size={25}/></span><h3>{client.company}</h3><p>{plan.problem}</p></div>},
-    {title:'How the solution would work',caption:plan.selected.length ? 'The proposed interface calls the selected MCP templates for the approved data.' : 'The custom application applies the client’s workflow and approval rules.',body:<div className="walk-hero"><span className="tile-icon"><AppWindow size={25}/></span><h3>{plan.title}</h3>{product&&<Illustration client={client} plan={plan}/>} {steps.length>1?<ol className="story-steps">{steps.map(step=><li key={step}>{step}</li>)}</ol>:<p>{plan.scope}</p>}{plan.selected.length>0 && <div className="tag-row">{plan.selected.map(template=><Badge key={template.id}>{template.name}</Badge>)}</div>}</div>},
-    {title:'Measure the outcome',caption:'Validate the assumptions with the client during a pilot.',body:<div className="walk-hero"><span className="tile-icon"><CirclePlay size={25}/></span><h3>{product?'Measure product engagement':`${totals.hours.toFixed(1)} illustrative hours / month`}</h3><p>{plan.scope}. Start with a pilot and measure volume, resolution and escalation rates.</p></div>},
+    {title:'How the solution would work',caption:plan.selected.length ? 'The proposed interface calls the selected MCP templates for the approved data.' : 'The custom application applies the client’s workflow and approval rules.',body:<div className="walk-hero"><span className="tile-icon"><AppWindow size={25}/></span><h3>{plan.title}</h3>{(shopping||example)&&<Illustration client={client} plan={plan}/>} {steps.length>1?<ol className="story-steps">{steps.map(step=><li key={step}>{step}</li>)}</ol>:<p>{plan.scope}</p>}{plan.selected.length>0 && <div className="tag-row">{plan.selected.map(template=><Badge key={template.id}>{template.name}</Badge>)}</div>}</div>},
+    {title:'Measure the outcome',caption:'Validate the assumptions with the client during a pilot.',body:<div className="walk-hero"><span className="tile-icon"><CirclePlay size={25}/></span><h3>{metric}</h3><p>{evidence}</p></div>},
   ];
   useEffect(()=>{
     if(!playing)return;

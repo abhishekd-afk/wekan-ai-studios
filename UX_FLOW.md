@@ -4,6 +4,31 @@ Baseline routing opened one seeded Clients workspace at root. The same store exp
 
 In the rebuilt product, scenario-prefixed hash routes preserve browser Back, Forward and refresh. Links inside an authenticated scenario keep its prefix.
 
+```mermaid
+flowchart TD
+  Root[Demo launcher] --> Signup[Signup and organization setup]
+  Root --> Signin[Demo sign-in]
+  Root --> Clients[Agency clients]
+  Root --> Maintain[Maintain and upsell]
+  Root --> Admin[Admin]
+  Signup --> Clients
+  Signin --> Clients
+  Admin --> Manage[Agencies, invitations, templates and contract defaults]
+  Clients --> Discover[Discover an opportunity]
+  Clients --> Brief[Use a client requirement]
+  Clients --> Library[Browse templates]
+  Discover --> Fit[Review fit and assumptions]
+  Fit --> Prepare[Prepare scope, price and client presentation]
+  Brief --> Prepare
+  Library --> Prepare
+  Prepare --> Close[Record a decision and review agreement]
+  Close -->|Revise| Prepare
+  Close -->|Acceptance recorded| Build[Build and configure]
+  Build --> Launch[Test, deploy and verify]
+  Launch -->|Verified release| Maintain
+  Maintain -->|Evidence for an extension| Prepare
+```
+
 | Route/state | Role and data | Purpose and primary action | Secondary actions, back and recovery |
 | --- | --- | --- | --- |
 | Root | Presenter; fixture descriptors | Start New agency, Empty workspace, Existing agency or Live client | Sign in, Admin, scoped reset. Confirm before replacing edited scenario data. |
