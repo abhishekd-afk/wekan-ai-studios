@@ -1,0 +1,92 @@
+export type ID = string;
+
+export type Account = { id: ID; name: string; email: string; password: string; verified: boolean; created: string; code?: string };
+export type Role = 'Owner' | 'Admin' | 'Member';
+export type Membership = { accountId: ID; orgId: ID; role: Role };
+export type Invitation = { code: string; orgId: ID; email: string; role: Role; invitedBy: ID; created: string; accepted?: string };
+export type RateCard = { hourlyCost: number; targetMargin: number; maintenanceHourly: number };
+export type Organization = { id: ID; name: string; slug: string; created: string; rates: RateCard; active: boolean; hasDevelopers: boolean };
+
+export type ClientStatus = 'active' | 'archived';
+export type Client = {
+  id: ID; orgId: ID; name: string; website: string; industry: string; size: string;
+  description: string; owner: ID; created: string; updated: string; status: ClientStatus;
+};
+export type Contact = { id: ID; clientId: ID; name: string; title: string; email: string; phone: string; primary: boolean };
+export type ActivityKind = 'note' | 'call' | 'email' | 'meeting' | 'system';
+export type Activity = { id: ID; clientId: ID; kind: ActivityKind; title: string; body: string; date: string; by: string; proposalId?: ID; contactId?: ID };
+export type Document = { id: ID; clientId: ID; name: string; size: number; kind: 'requirement' | 'transcript' | 'reference'; text: string; readable: boolean; added: string };
+
+export type Category = 'assistant' | 'automation' | 'app' | 'integration';
+export type Delivery = 'one-click' | 'configurable' | 'custom';
+export type ValueModel = 'leads' | 'conversion' | 'support' | 'processing' | 'time' | 'access';
+
+export type Feature = { id: string; name: string; hours: number; optional?: boolean };
+export type Integration = { id: string; name: string; readiness: 'documented' | 'custom'; authorization: string };
+export type Template = {
+  id: string; name: string; category: Category; shopify?: boolean;
+  pitch: string; buyers: string; whenToSell: string; whenNotTo: string;
+  delivery: Delivery; features: Feature[]; integrations: Integration[]; clientInputs: string[];
+  directCosts: number; monthlyRunning: number; valueModel: ValueModel; keywords: string[];
+  walkthrough: { kind: Category; persona: string; steps: { user?: string; reply: string; card?: string }[] };
+  architecture: string[]; active: boolean;
+};
+
+export type ProposalStatus = 'draft' | 'presented' | 'revising' | 'approved' | 'agreement' | 'won' | 'declined';
+export type Objection = 'price' | 'value' | 'technical' | 'existing' | 'other';
+export type Feasibility = 'feasible' | 'conditions' | 'assessment' | 'not-feasible';
+export type PendingAction = 'agreement' | 'present' | null;
+
+export type Pricing = {
+  hours: number; hourlyCost: number; directCosts: number; presalesHours: number; price: number;
+  targetMargin: number; monthlyRunning: number; maintenanceFee: number; maintenanceHours: number;
+  value: Record<string, number>; valueConfirmed: boolean; delegatedHours?: number;
+};
+export type Revision = { id: ID; date: string; reason: string; summary: string; price: number; cost: number };
+export type AgreementVersion = { version: number; created: string; fingerprint: string; text: string; accepted?: { by: string; title: string; date: string; method: string }; superseded?: boolean };
+export type Review = { outcome: Feasibility; notes: string; conditions: string; reviewer: string; date: string; fingerprint: string };
+export type Discovery = {
+  recommended: string; alternatives: string[]; facts: string[]; assumptions: string[];
+  answers: Record<string, 'yes' | 'no' | 'unsure'>;
+};
+export type Proposal = {
+  id: ID; orgId: ID; clientId: ID; title: string; problem: string; outcome: string;
+  templateId: string | null; source: 'discovery' | 'requirement' | 'template' | 'expansion';
+  features: Feature[]; disabled: string[]; integrations: Integration[]; customNotes: string;
+  pricing: Pricing; status: ProposalStatus; created: string; updated: string;
+  objection?: { kind: Objection; note: string; date: string };
+  declined?: { reason: string; date: string };
+  revisions: Revision[]; agreements: AgreementVersion[]; review?: Review;
+  pendingAction: PendingAction; discovery?: Discovery; expandsProjectId?: ID; phase?: number;
+  presentedAt?: string; contactId?: ID;
+};
+
+export type AssistanceKind = 'consultation' | 'implementation';
+export type AssistanceRequest = {
+  id: ID; orgId: ID; kind: AssistanceKind; proposalId?: ID; projectId?: ID; clientId: ID;
+  topic: string; question: string; context: string; status: 'requested' | 'answered';
+  created: string; response?: { date: string; text: string; feasibility?: Feasibility; quote?: number; hours?: number };
+};
+
+export type ProjectStage = 'setup' | 'build' | 'test' | 'deploy' | 'live';
+export type TestResult = { name: string; ok: boolean; detail: string; fix?: 'authorize' | 'config' | 'retry' };
+export type Issue = { id: ID; title: string; detail: string; severity: 'high' | 'medium'; opened: string; steps: string[]; done: string[]; resolved?: string };
+export type Project = {
+  id: ID; orgId: ID; clientId: ID; proposalId: ID; name: string; templateId: string | null; delivery: Delivery;
+  stage: ProjectStage; created: string;
+  authorized: string[]; config: Record<string, string>; repo: string; owner: string; ownerConfirmed: boolean;
+  tasks: { id: string; name: string; done: boolean }[];
+  tests?: { date: string; results: TestResult[] };
+  deploy?: { status: 'running' | 'failed' | 'done'; step: number; started: string; error?: string; url?: string; attempts: number };
+  live?: { since: string; url: string; usage: number; usageLabel: string; monthlyCost: number; budget: number; health: 'healthy' | 'degraded'; lastCheck: string };
+  issues: Issue[]; simulateFailure: { tests: boolean; deploy: boolean };
+};
+
+export type Store = {
+  version: 4;
+  accounts: Account[]; orgs: Organization[]; memberships: Membership[]; invitations: Invitation[];
+  clients: Client[]; contacts: Contact[]; activities: Activity[]; documents: Document[];
+  proposals: Proposal[]; projects: Project[]; requests: AssistanceRequest[];
+  templateOverrides: Record<string, boolean>; agreementTerms: string;
+  session: { accountId: ID | null; orgId: ID | null; admin?: boolean; pendingEmail?: string };
+};

@@ -1,0 +1,387 @@
+import { agreementText, commercialFingerprint, technicalFingerprint } from './agreement';
+import { domain, normalName, now, slugify, uid } from './format';
+import { accepted, awaitingReacceptance, configFields, newProject, newProposal } from './model';
+import { getStore, update } from './store';
+import { templateById } from './templates';
+import { economics, scopedHours } from './economics';
+import type { Activity, AssistanceKind, Client, Contact, Feasibility, Objection, Organization, Project, Proposal, Role, Store, TestResult } from './types';
+
+type Result<T = string> = { ok: true; value: T; message?: string } | { ok: false; error: string };
+const ok = <T,>(value: T, message?: string): Result<T> => ({ ok: true, value, message });
+const fail = (error: string): Result<never> => ({ ok: false, error });
+
+export const me = (s: Store = getStore()) => s.accounts.find(a => a.id === s.session.accountId);
+export const currentOrg = (s: Store = getStore()) => s.orgs.find(o => o.id === s.session.orgId);
+const actor = (s: Store) => me(s)?.name ?? 'You';
+const log = (s: Store, clientId: string, kind: Activity['kind'], title: string, body = '', proposalId?: string) =>
+  s.activities.push({ id: uid('a'), clientId, kind, title, body, date: now(), by: actor(s), proposalId });
+
+/* ---------- Account & organization ---------- */
+export function signUp(name: string, email: string, password: string): Result {
+  const e = email.trim().toLowerCase();
+  if (getStore().accounts.some(a => a.email === e)) return fail('An account with this email already exists. Sign in instead.');
+  const code = String(100000 + Math.floor(Math.random() * 900000));
+  update(s => { s.accounts.push({ id: uid('acc_'), name: name.trim(), email: e, password, verified: false, created: now(), code }); s.session = { accountId: null, orgId: null, pendingEmail: e }; });
+  return ok(code);
+}
+export function verifyEmail(code: string): Result {
+  const s = getStore(); const a = s.accounts.find(x => x.email === s.session.pendingEmail);
+  if (!a) return fail('Your sign-up session expired. Sign up again.');
+  if (code.trim() !== a.code) return fail('That code doesn’t match. Check the simulated email and try again.');
+  update(d => { const x = d.accounts.find(y => y.id === a.id)!; x.verified = true; delete x.code; d.session = { accountId: a.id, orgId: null }; });
+  return ok(a.id, 'Email verified');
+}
+export function resendCode(): Result {
+  const s = getStore(); const code = String(100000 + Math.floor(Math.random() * 900000));
+  if (!s.session.pendingEmail) return fail('Nothing to resend.');
+  update(d => { const x = d.accounts.find(y => y.email === d.session.pendingEmail); if (x) x.code = code; });
+  return ok(code, 'New code sent');
+}
+export function signIn(email: string, password: string): Result<'verify' | 'onboarding' | 'workspace' | 'admin'> {
+  const s = getStore(); const a = s.accounts.find(x => x.email === email.trim().toLowerCase());
+  if (!a || a.password !== password) return fail('Email or password is incorrect.');
+  if (!a.verified) { update(d => { d.session = { accountId: null, orgId: null, pendingEmail: a.email }; }); return ok('verify'); }
+  if (a.email.endsWith('@nitrostack.example')) { update(d => { d.session = { accountId: a.id, orgId: null, admin: true }; }); return ok('admin'); }
+  const m = s.memberships.find(x => x.accountId === a.id && s.orgs.find(o => o.id === x.orgId)?.active);
+  update(d => { d.session = { accountId: a.id, orgId: m?.orgId ?? null }; });
+  return ok(m ? 'workspace' : 'onboarding');
+}
+export const signOut = () => update(s => { s.session = { accountId: null, orgId: null }; });
+
+export function createOrg(name: string, hasDevelopers: boolean): Result {
+  const s = getStore(); const a = me(s);
+  if (!a) return fail('Sign in first.');
+  if (!name.trim()) return fail('Enter your agency name.');
+  const id = uid('org_');
+  update(d => {
+    d.orgs.push({ id, name: name.trim(), slug: slugify(name), created: now(), rates: { hourlyCost: 62.5, targetMargin: 50, maintenanceHourly: 62.5 }, active: true, hasDevelopers });
+    d.memberships.push({ accountId: a.id, orgId: id, role: 'Owner' }); d.session.orgId = id;
+  });
+  return ok(id, `${name.trim()} is ready`);
+}
+export function acceptInvite(code: string): Result {
+  const s = getStore(); const a = me(s); const inv = s.invitations.find(i => i.code === code);
+  if (!inv || inv.accepted) return fail('This invitation is no longer valid. Ask the agency owner for a new link.');
+  if (!a) return fail('Sign in or create an account to accept.');
+  if (a.email !== inv.email) return fail(`This invitation was sent to ${inv.email}. Sign in with that email.`);
+  update(d => {
+    const i = d.invitations.find(x => x.code === code)!; i.accepted = now();
+    if (!d.memberships.some(m => m.accountId === a.id && m.orgId === inv.orgId)) d.memberships.push({ accountId: a.id, orgId: inv.orgId, role: inv.role });
+    d.session.orgId = inv.orgId;
+  });
+  return ok(inv.orgId, `You joined ${s.orgs.find(o => o.id === inv.orgId)?.name}`);
+}
+export const switchOrg = (id: string) => update(s => { s.session.orgId = id; });
+export function invite(email: string, role: Role): Result {
+  const s = getStore(); const o = currentOrg(s)!; const e = email.trim().toLowerCase();
+  const memberIds = s.memberships.filter(m => m.orgId === o.id).map(m => m.accountId);
+  if (s.accounts.some(a => a.email === e && memberIds.includes(a.id))) return fail(`${e} is already a member.`);
+  if (s.invitations.some(i => i.orgId === o.id && i.email === e && !i.accepted)) return fail(`${e} already has a pending invitation.`);
+  const code = uid('inv-');
+  update(d => { d.invitations.push({ code, orgId: o.id, email: e, role, invitedBy: d.session.accountId!, created: now() }); });
+  return ok(code, `Invitation created for ${e}`);
+}
+export const revokeInvite = (code: string) => update(s => { s.invitations = s.invitations.filter(i => i.code !== code); });
+export const updateOrg = (patch: Partial<Organization>) => update(s => { Object.assign(s.orgs.find(o => o.id === s.session.orgId)!, patch); });
+
+/* ---------- Clients ---------- */
+export function findDuplicate(name: string, website: string, ignoreId?: string) {
+  const s = getStore(); const n = normalName(name); const d = domain(website);
+  return s.clients.find(c => c.orgId === s.session.orgId && c.id !== ignoreId && ((n && normalName(c.name) === n) || (d && domain(c.website) === d)));
+}
+export function addClient(input: Pick<Client, 'name' | 'website' | 'industry' | 'size' | 'description'>, contact?: Pick<Contact, 'name' | 'email' | 'title'>): Result {
+  if (!input.name.trim()) return fail('Company name is required.');
+  const dup = findDuplicate(input.name, input.website);
+  if (dup) return fail(`${dup.name} is already a client.`);
+  const id = uid('c_'); const s = getStore();
+  update(d => {
+    d.clients.push({ ...input, name: input.name.trim(), website: input.website.trim(), id, orgId: d.session.orgId!, owner: actor(d), created: now(), updated: now(), status: 'active' });
+    if (contact?.name.trim()) d.contacts.push({ id: uid('ct'), clientId: id, name: contact.name.trim(), email: contact.email.trim(), title: contact.title.trim(), phone: '', primary: true });
+    log(d, id, 'system', 'Client added', '');
+  });
+  void s; return ok(id, `${input.name.trim()} added`);
+}
+export function updateClient(id: string, patch: Partial<Client>): Result {
+  if (patch.name !== undefined && !patch.name.trim()) return fail('Company name is required.');
+  const c = getStore().clients.find(x => x.id === id)!;
+  const dup = findDuplicate(patch.name ?? c.name, patch.website ?? c.website, id);
+  if (dup) return fail(`Another client (${dup.name}) already uses this name or website.`);
+  update(s => { Object.assign(s.clients.find(x => x.id === id)!, patch, { updated: now() }); });
+  return ok(id, 'Client updated');
+}
+export const setClientStatus = (id: string, status: Client['status']) => update(s => {
+  const c = s.clients.find(x => x.id === id)!; c.status = status; log(s, id, 'system', status === 'archived' ? 'Client archived' : 'Client restored');
+});
+export function saveContact(c: Contact): Result {
+  if (!c.name.trim()) return fail('Name is required.');
+  update(s => {
+    if (c.primary) s.contacts.filter(x => x.clientId === c.clientId).forEach(x => { x.primary = false; });
+    const i = s.contacts.findIndex(x => x.id === c.id);
+    if (i >= 0) s.contacts[i] = c; else { s.contacts.push(c); log(s, c.clientId, 'system', `Contact added: ${c.name}`); }
+  });
+  return ok(c.id, 'Contact saved');
+}
+export const removeContact = (id: string) => update(s => { s.contacts = s.contacts.filter(c => c.id !== id); });
+export function logActivity(a: Omit<Activity, 'id' | 'by' | 'date'> & { date?: string }): Result {
+  if (!a.title.trim() && !a.body.trim()) return fail('Add a summary or notes.');
+  update(s => { s.activities.push({ ...a, title: a.title.trim() || a.body.trim().slice(0, 60), id: uid('a'), by: actor(s), date: a.date || now() }); const c = s.clients.find(x => x.id === a.clientId); if (c) c.updated = now(); });
+  return ok('', 'Activity logged');
+}
+export async function addDocuments(clientId: string, files: FileList | File[], kind: 'requirement' | 'transcript' | 'reference' = 'reference') {
+  const docs = await Promise.all([...files].map(async f => {
+    const readable = /^text\/|json|csv|markdown/.test(f.type) || /\.(txt|md|csv|json|vtt|srt)$/i.test(f.name);
+    const text = readable && f.size < 500_000 ? await f.text() : '';
+    return { id: uid('d'), clientId, name: f.name, size: f.size, kind, text, readable: readable && f.size < 500_000, added: now() };
+  }));
+  update(s => { s.documents.push(...docs); log(s, clientId, 'system', `Document added: ${docs.map(d => d.name).join(', ')}`); });
+  return docs;
+}
+export const removeDocument = (id: string) => update(s => { s.documents = s.documents.filter(d => d.id !== id); });
+
+/* ---------- Proposals ---------- */
+export function createProposal(opts: { clientId: string; templateId?: string | null; source: Proposal['source']; title?: string; problem?: string; customNotes?: string; discovery?: Proposal['discovery']; expandsProjectId?: string }): Result {
+  const s = getStore(); const client = s.clients.find(c => c.id === opts.clientId); const org = currentOrg(s);
+  if (!client || !org) return fail('Client not found.');
+  const template = templateById(opts.templateId ?? undefined);
+  const p = newProposal({ org, client, template, source: opts.source, title: opts.title, problem: opts.problem, customNotes: opts.customNotes, expandsProjectId: opts.expandsProjectId });
+  if (opts.discovery) p.discovery = opts.discovery;
+  update(d => { d.proposals.push(p); log(d, client.id, 'system', 'Proposal drafted', p.title, p.id); });
+  return ok(p.id, 'Proposal drafted');
+}
+
+export const reviewCurrent = (p: Proposal) => Boolean(p.review && p.review.fingerprint === technicalFingerprint(p) && ['feasible', 'conditions'].includes(p.review.outcome));
+/** Standard one-click templates with no custom work don't need a technical review. */
+export const reviewRequired = (p: Proposal) => {
+  const t = templateById(p.templateId);
+  return !(t?.delivery === 'one-click' && !p.customNotes.trim() && p.integrations.every(i => i.readiness === 'documented'));
+};
+
+/** Edit scope or pricing. Handles revision history, stale reviews and renewed acceptance. */
+export function editProposal(id: string, fn: (p: Proposal) => void, reason = 'Proposal updated'): Result<{ reacceptance: boolean; reviewStale: boolean }> {
+  const before = getStore().proposals.find(p => p.id === id)!;
+  const draft = structuredClone(before); fn(draft);
+  draft.pricing.hours = Math.max(0, scopedHours(draft) - (draft.pricing.delegatedHours ?? 0));
+  const commercialChanged = commercialFingerprint(draft) !== commercialFingerprint(before);
+  const reviewStale = Boolean(before.review) && technicalFingerprint(draft) !== before.review!.fingerprint && reviewCurrent(before);
+  const wasAccepted = accepted(before) || awaitingReacceptance(before);
+  let reacceptance = false;
+  update(s => {
+    const i = s.proposals.findIndex(p => p.id === id); draft.updated = now();
+    if (commercialChanged && ['presented', 'revising', 'approved', 'agreement', 'won'].includes(before.status)) {
+      const e = economics(draft.pricing);
+      const rev = { id: uid('r'), date: now(), reason, summary: `${draft.features.length - draft.disabled.length} features · ${draft.pricing.hours} h`, price: draft.pricing.price, cost: e.cost };
+      const last = draft.revisions[draft.revisions.length - 1];
+      // Coalesce rapid successive edits of the same kind into one revision entry.
+      if (last && last.reason === reason && Date.now() - new Date(last.date).getTime() < 120000) draft.revisions[draft.revisions.length - 1] = { ...rev, id: last.id }; else draft.revisions.push(rev);
+    }
+    if (commercialChanged && (before.status === 'agreement' || before.status === 'won')) {
+      draft.status = 'approved'; reacceptance = wasAccepted;
+      log(s, draft.clientId, 'system', wasAccepted ? 'Accepted terms changed — new acceptance needed' : 'Agreement needs regenerating', reason, id);
+    }
+    if (reviewStale) log(s, draft.clientId, 'system', 'Technical review needs updating', 'Components or integrations changed.', id);
+    s.proposals[i] = draft;
+  });
+  return ok({ reacceptance, reviewStale });
+}
+
+export function presentProposal(id: string): Result {
+  update(s => { const p = s.proposals.find(x => x.id === id)!; if (p.status === 'draft' || p.status === 'revising') { p.status = 'presented'; p.presentedAt = now(); log(s, p.clientId, 'system', 'Proposal presented', p.title, id); } });
+  return ok(id, 'Marked as presented');
+}
+
+export function recordResponse(id: string, outcome: 'approved' | 'changes' | 'declined', note: string, objection?: Objection): Result {
+  update(s => {
+    const p = s.proposals.find(x => x.id === id)!; p.updated = now();
+    if (outcome === 'approved') { p.status = 'approved'; p.objection = undefined; log(s, p.clientId, 'system', 'Client approved the proposal', note, id); }
+    if (outcome === 'changes') { p.status = 'revising'; p.objection = { kind: objection ?? 'other', note, date: now() }; log(s, p.clientId, 'note', 'Client requested changes', note, id); }
+    if (outcome === 'declined') { p.status = 'declined'; p.declined = { reason: note, date: now() }; p.pendingAction = null; log(s, p.clientId, 'system', 'Proposal declined', note, id); }
+  });
+  return ok(id, outcome === 'approved' ? 'Approval recorded' : outcome === 'changes' ? 'Changes requested — guidance below' : 'Proposal closed as declined. The client record is unchanged.');
+}
+export const reopenProposal = (id: string) => update(s => { const p = s.proposals.find(x => x.id === id)!; p.status = 'revising'; p.declined = undefined; log(s, p.clientId, 'system', 'Proposal reopened', p.title, id); });
+
+function generateAgreement(s: Store, p: Proposal) {
+  const client = s.clients.find(c => c.id === p.clientId)!; const org = s.orgs.find(o => o.id === p.orgId)!;
+  p.agreements.forEach(a => { if (!a.accepted) a.superseded = true; });
+  const version = p.agreements.length + 1;
+  p.agreements.push({ version, created: now(), fingerprint: commercialFingerprint(p), text: agreementText(p, client, org, s.agreementTerms, version) });
+  p.status = 'agreement'; p.pendingAction = null;
+  log(s, p.clientId, 'system', `Agreement v${version} prepared`, p.title, p.id);
+}
+
+/** Starts the agreement. If a technical review is needed, the action is parked and resumes automatically after review. */
+export function prepareAgreement(id: string): Result<'review' | 'done'> {
+  const p = getStore().proposals.find(x => x.id === id)!;
+  if (reviewRequired(p) && !reviewCurrent(p)) { update(s => { s.proposals.find(x => x.id === id)!.pendingAction = 'agreement'; }); return ok('review'); }
+  update(s => generateAgreement(s, s.proposals.find(x => x.id === id)!));
+  return ok('done', 'Agreement prepared');
+}
+
+export function recordReview(id: string, outcome: Feasibility, notes: string, conditions: string, reviewer?: string): Result<'resumed' | 'saved'> {
+  let resumed = false;
+  update(s => {
+    const p = s.proposals.find(x => x.id === id)!;
+    p.review = { outcome, notes, conditions, reviewer: reviewer ?? actor(s), date: now(), fingerprint: technicalFingerprint(p) };
+    log(s, p.clientId, 'system', `Technical review: ${feasibilityLabel[outcome]}`, [notes, conditions].filter(Boolean).join(' — '), id);
+    if ((outcome === 'feasible' || outcome === 'conditions') && p.pendingAction === 'agreement') { generateAgreement(s, p); resumed = true; }
+  });
+  return ok(resumed ? 'resumed' : 'saved', resumed ? 'Review saved — agreement prepared' : 'Review saved');
+}
+export const feasibilityLabel: Record<Feasibility, string> = { feasible: 'Feasible', conditions: 'Feasible with conditions', assessment: 'Needs further assessment', 'not-feasible': 'Not feasible' };
+
+export function recordAcceptance(id: string, by: string, title: string, date: string, method: string): Result {
+  if (!by.trim()) return fail('Enter who accepted the agreement.');
+  const s0 = getStore(); const p0 = s0.proposals.find(x => x.id === id)!;
+  if (p0.agreements[p0.agreements.length - 1]?.fingerprint !== commercialFingerprint(p0)) return fail('The proposal changed after this agreement was prepared. Prepare a new version first.');
+  let projectId = '';
+  update(s => {
+    const p = s.proposals.find(x => x.id === id)!; const a = p.agreements[p.agreements.length - 1];
+    a.accepted = { by: by.trim(), title: title.trim(), date: date || now(), method };
+    p.status = 'won';
+    log(s, p.clientId, 'system', `Agreement v${a.version} accepted`, `${by} · ${method}`, id);
+    const existing = s.projects.find(j => j.proposalId === id);
+    if (existing) {
+      projectId = existing.id;
+      const enabled = p.features.filter(f => !p.disabled.includes(f.id));
+      if (existing.delivery !== 'one-click') existing.tasks = enabled.map(f => existing.tasks.find(t => t.id === f.id) ?? { id: f.id, name: f.name, done: false });
+    } else { const j = newProject(p, s.clients.find(c => c.id === p.clientId)!); s.projects.push(j); projectId = j.id; log(s, p.clientId, 'system', 'Project created', j.name, id); }
+  });
+  return ok(projectId, 'Acceptance recorded — project created');
+}
+
+/* ---------- Assistance ---------- */
+export function requestAssistance(kind: AssistanceKind, opts: { clientId: string; proposalId?: string; projectId?: string; topic: string; question: string; context: string }): Result {
+  const s = getStore();
+  const open = s.requests.find(r => r.kind === kind && r.status === 'requested' && r.proposalId === opts.proposalId && r.projectId === opts.projectId);
+  if (open) return ok(open.id, 'A request is already open — showing it');
+  if (!opts.question.trim()) return fail('Describe what you need help with.');
+  const id = uid('req_');
+  update(d => { d.requests.push({ id, orgId: d.session.orgId!, kind, ...opts, status: 'requested', created: now() }); log(d, opts.clientId, 'system', kind === 'consultation' ? 'Developer consultation requested' : 'Implementation help requested', opts.question, opts.proposalId); });
+  return ok(id, 'Request sent (simulated)');
+}
+
+/** Demo-only: produces a labelled simulated response. Consultation answers feed the review and resume pending actions. */
+export function simulateResponse(id: string): Result {
+  const s = getStore(); const r = s.requests.find(x => x.id === id)!;
+  const p = s.proposals.find(x => x.id === r.proposalId);
+  if (r.kind === 'consultation') {
+    const custom = p?.integrations.some(i => i.readiness === 'custom');
+    const feasibility: Feasibility = custom ? 'conditions' : 'feasible';
+    const text = custom
+      ? 'Feasible with conditions: the custom connector needs API documentation and a test account before build starts. Allow 1–2 extra days for authentication.'
+      : 'Feasible: the documented APIs cover the proposed features. No blockers found.';
+    update(d => { const x = d.requests.find(y => y.id === id)!; x.status = 'answered'; x.response = { date: now(), text, feasibility }; });
+    if (p && !reviewCurrent(p)) {
+      const res = recordReview(p.id, feasibility, text, custom ? 'API documentation and test account before build' : '', 'NitroStack developer consultation (simulated)');
+      return ok(id, res.ok && res.value === 'resumed' ? 'Consultation answered — review recorded and agreement prepared' : 'Consultation answered — review recorded');
+    }
+    return ok(id, 'Consultation answered');
+  }
+  const base = p ? p.features.filter(f => !p.disabled.includes(f.id)).reduce((n, f) => n + f.hours, 0) : 30;
+  const hours = Math.round(base * 0.8); const quote = hours * 95;
+  update(d => { const x = d.requests.find(y => y.id === id)!; x.status = 'answered'; x.response = { date: now(), text: `Simulated partner quote: ${hours} hours of build work at $95/h. Your team keeps client management, configuration review and testing.`, quote, hours }; });
+  return ok(id, 'Quote received (simulated)');
+}
+/** Applies an implementation-help quote: partner fee becomes a direct cost, agency hours drop to oversight. */
+export function applyQuote(reqId: string): Result {
+  const r = getStore().requests.find(x => x.id === reqId)!;
+  if (!r.response?.quote || !r.proposalId) return fail('No quote to apply.');
+  const prop = getStore().proposals.find(p => p.id === r.proposalId)!;
+  if (prop.pricing.delegatedHours) return fail('A partner quote is already applied to this proposal.');
+  const res = editProposal(r.proposalId, p => { p.pricing.directCosts += r.response!.quote!; p.pricing.delegatedHours = Math.min(r.response!.hours ?? 0, Math.max(0, scopedHours(p) - 4)); }, 'Implementation help quote applied');
+  return res.ok ? ok(reqId, 'Pricing updated with the partner quote') : res;
+}
+
+/* ---------- Projects ---------- */
+const proj = (s: Store, id: string) => s.projects.find(p => p.id === id)!;
+export const patchProject = (id: string, fn: (p: Project) => void) => update(s => fn(proj(s, id)));
+
+export function setupMissing(p: Project) {
+  const s = getStore(); const prop = s.proposals.find(x => x.id === p.proposalId)!;
+  const missing: string[] = [];
+  prop.integrations.forEach(i => { if (!p.authorized.includes(i.id)) missing.push(`Authorize ${i.name}`); });
+  configFields(p).forEach(f => { if (!p.config[f.key]?.trim()) missing.push(f.label); });
+  if (p.delivery !== 'one-click' && !/^https:\/\/(github\.com|gitlab\.com|bitbucket\.org)\/[\w.-]+\/[\w.-]+/.test(p.repo)) missing.push('Repository link');
+  if (!p.owner.trim()) missing.push('Client owner');
+  return missing;
+}
+export function completeSetup(id: string): Result {
+  const p = proj(getStore(), id); const missing = setupMissing(p);
+  if (missing.length) return fail(`Still needed: ${missing.join(', ')}.`);
+  update(s => { const j = proj(s, id); j.stage = j.delivery === 'one-click' ? 'test' : 'build'; log(s, j.clientId, 'system', 'Project setup complete', j.name); });
+  return ok(id, p.delivery === 'one-click' ? 'Setup complete — template is ready to test' : 'Setup complete');
+}
+export function completeBuild(id: string): Result {
+  const p = proj(getStore(), id);
+  if (p.tasks.some(t => !t.done)) return fail('Finish or remove the remaining tasks first.');
+  update(s => { proj(s, id).stage = 'test'; });
+  return ok(id, 'Build complete — ready to test');
+}
+export function runTests(id: string): Result<boolean> {
+  const p = proj(getStore(), id); const s = getStore(); const prop = s.proposals.find(x => x.id === p.proposalId)!;
+  const results: TestResult[] = [];
+  const unauthorized = prop.integrations.filter(i => !p.authorized.includes(i.id));
+  results.push(unauthorized.length ? { name: 'Client system access', ok: false, detail: `${unauthorized.map(i => i.name).join(', ')} returned 401 Unauthorized.`, fix: 'authorize' } : { name: 'Client system access', ok: true, detail: 'All connected systems responded.' });
+  results.push(p.simulateFailure.tests ? { name: 'Functional scenarios', ok: false, detail: '2 of 12 sample conversations returned an answer without a source link.', fix: 'config' } : { name: 'Functional scenarios', ok: true, detail: '12 of 12 sample scenarios passed.' });
+  results.push({ name: 'Escalation path', ok: Boolean(p.config.contact?.includes('@')), detail: p.config.contact?.includes('@') ? `Hand-off reaches ${p.config.contact}.` : 'No valid escalation email.', fix: p.config.contact?.includes('@') ? undefined : 'config' });
+  const passed = results.every(r => r.ok);
+  update(d => { const j = proj(d, id); j.tests = { date: now(), results }; if (passed && j.stage === 'test') j.stage = 'deploy'; if (p.simulateFailure.tests) j.simulateFailure.tests = false; });
+  return ok(passed, passed ? 'All tests passed' : 'Some tests failed — see how to fix below');
+}
+export function deployBlocker(p: Project) {
+  const prop = getStore().proposals.find(x => x.id === p.proposalId)!;
+  if (!accepted(prop)) return awaitingReacceptance(prop) ? 'The client must accept the updated agreement before deployment.' : 'The agreement hasn’t been accepted.';
+  if (!p.tests?.results.every(r => r.ok)) return 'Tests must pass first.';
+  if (!p.ownerConfirmed) return 'Confirm who owns and operates the solution.';
+  return '';
+}
+export const deployDuration = 6000;
+export function startDeploy(id: string): Result {
+  const p = proj(getStore(), id); const block = deployBlocker(p);
+  if (block) return fail(block);
+  if (p.deploy?.status === 'running') return ok(id);
+  update(s => { const j = proj(s, id); j.deploy = { status: 'running', step: 0, started: now(), attempts: (j.deploy?.attempts ?? 0) + 1 }; log(s, j.clientId, 'system', 'Deployment started (simulated)', j.name); });
+  return ok(id, 'Deployment started');
+}
+export function finishDeploy(id: string) {
+  update(s => {
+    const j = proj(s, id); if (j.deploy?.status !== 'running') return;
+    if (j.simulateFailure.deploy) { j.deploy = { ...j.deploy, status: 'failed', step: 2, error: 'Health check timed out: the server did not respond on /health within 60 s. Usually a missing environment variable or a cold start.' }; j.simulateFailure.deploy = false; log(s, j.clientId, 'system', 'Deployment failed', j.deploy.error!); return; }
+    const slug = slugify(j.config.name || j.name);
+    j.deploy = { ...j.deploy, status: 'done', step: 4, url: `https://${slug}.nitrocloud.example` };
+  });
+}
+export function goLive(id: string): Result {
+  const p = proj(getStore(), id);
+  if (p.deploy?.status !== 'done') return fail('Deploy first.');
+  const prop = getStore().proposals.find(x => x.id === p.proposalId)!;
+  update(s => { const j = proj(s, id); j.stage = 'live'; j.live = { since: now(), url: j.deploy!.url!, usage: 0, usageLabel: 'conversations this month', monthlyCost: 0, budget: prop.pricing.monthlyRunning, health: 'healthy', lastCheck: now() }; log(s, j.clientId, 'system', 'Solution went live', j.name); });
+  return ok(id, `${p.name} is live`);
+}
+export function healthCheck(id: string): Result<boolean> {
+  const p = proj(getStore(), id); const issue = p.issues.find(i => !i.resolved);
+  const healthy = !issue || issue.done.includes(issue.steps[0]);
+  update(s => { const j = proj(s, id); j.live!.lastCheck = now(); j.live!.health = healthy ? 'healthy' : 'degraded'; const i = j.issues.find(x => !x.resolved); if (i && healthy && !i.done.includes(i.steps[1])) i.done.push(i.steps[1]); });
+  return ok(healthy, healthy ? 'Health check passed' : 'Health check failed — complete the earlier steps first');
+}
+export function resolveIssue(projectId: string, issueId: string): Result {
+  const i = proj(getStore(), projectId).issues.find(x => x.id === issueId)!;
+  if (i.done.length < i.steps.length - 1) return fail('Complete the earlier steps first.');
+  update(s => { const j = proj(s, projectId); const x = j.issues.find(y => y.id === issueId)!; x.resolved = now(); x.done = [...x.steps]; j.live!.health = 'healthy'; log(s, j.clientId, 'system', 'Issue resolved', x.title); });
+  return ok(issueId, 'Issue resolved');
+}
+export function reportIssue(projectId: string, title: string, detail: string): Result {
+  if (!title.trim()) return fail('Describe the issue.');
+  update(s => { const j = proj(s, projectId); j.issues.push({ id: uid('iss'), title: title.trim(), detail, severity: 'medium', opened: now(), steps: ['Investigate and fix', 'Run the health check', 'Confirm with the client and resolve'], done: [] }); log(s, j.clientId, 'system', 'Issue reported', title); });
+  return ok(projectId, 'Issue logged');
+}
+export function proposeExpansion(projectId: string, templateId: string | null, title: string, problem: string): Result {
+  const j = proj(getStore(), projectId);
+  const r = createProposal({ clientId: j.clientId, templateId, source: 'expansion', title, problem, expandsProjectId: projectId });
+  return r.ok ? ok(r.value, 'Expansion proposal drafted — the live solution is unchanged') : r;
+}
+
+/* ---------- Admin ---------- */
+export const setTemplateAvailable = (id: string, on: boolean) => update(s => { s.templateOverrides[id] = on; });
+export const setAgreementTerms = (text: string) => update(s => { s.agreementTerms = text; });
+export const setOrgActive = (id: string, active: boolean) => update(s => { s.orgs.find(o => o.id === id)!.active = active; });
