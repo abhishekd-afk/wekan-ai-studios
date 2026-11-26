@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { Boxes, Building2, Check, ChevronDown, ChevronRight, Filter, Plus, Search, Sparkles } from 'lucide-react';
+import { Building2, Check, ChevronDown, ChevronRight, Filter, Plus, Search } from 'lucide-react';
 import { defaultPreferences, economics } from './economics';
 import { blankClient, opportunities } from './seed';
 import { createProposal, id, nextStage, requirement, status, stepLabels, validWebsite } from './domain';
 import type { Agency, Client, Intake, Member, Stage, Template } from './model';
 import { Uploads } from './intake';
-import { Badge, ClientIcon, Field, Modal, Note, Panel, Status, TemplateCard } from './ui';
+import { Badge, ClientIcon, Field, Modal, Note, Panel, Status } from './ui';
 
 export function Dashboard({agency,clients,templates,add,open,explore,fill}: {agency:Agency;clients:Client[];templates:Template[];add:()=>void;open:(client:Client)=>void;explore:()=>void;fill:()=>void}) {
   const [search,setSearch]=useState('');
@@ -118,23 +118,6 @@ export function QuickStart({agency,clients,templates,save,close}: {agency:Agency
       <button className="btn primary" disabled={reading||busy}>{path==='known'?'Prepare solution':'Find opportunities'}</button></div>
     </form>}
   </Modal>;
-}
-
-export function Library({ templates }: { templates: Template[] }) {
-  const [search,setSearch]=useState('');
-  const [filter,setFilter]=useState('Business use cases');
-  const [preview,setPreview]=useState<Template>();
-  const [category,setCategory]=useState<string>();
-  const cases=opportunities.filter(item=>`${item.title} ${item.problem}`.toLowerCase().includes(search.toLowerCase()));
-  const visible=templates.filter(item=>item.active&&(!category||item.sector===category)&&`${item.name} ${item.description}`.toLowerCase().includes(search.toLowerCase()));
-  return <div className="page"><div className="page-title"><div><h1>Library</h1><p>Browse what to sell, how it could work, and which assets can help deliver it.</p></div></div>
-    <div className="library-tools"><div className="segmented">{['Business use cases','Technical assets'].map(value=><button className={filter===value?'active':''} key={value} onClick={()=>{setFilter(value);setCategory(undefined);setSearch('');}}>{value}</button>)}</div><label className="search"><Search size={16}/><input aria-label="Search library" placeholder="Search library…" value={search} onChange={event=>setSearch(event.target.value)}/></label></div>
-    {filter==='Business use cases'?<div className="library-grid">{cases.map(item=><article className="asset-card" key={item.sector}><span className="tile-icon"><Sparkles size={18}/></span><h3>{item.title}</h3><p>{item.impact}</p><details><summary>Solution blueprint</summary><p>{item.experience??item.why}</p>{item.steps&&<ol className="fact-list">{item.steps.map(step=><li key={step}>{step}</li>)}</ol>}</details><button className="text-control" onClick={()=>{setFilter('Technical assets');setCategory(item.sector);setSearch('');}}>View related assets</button></article>)}</div>:
-      <div className="library-grid">{visible.map(item=><TemplateCard key={item.id} template={item} action={<button className="text-control" onClick={()=>setPreview(item)}>Details</button>}/>)}</div>}
-    {(filter==='Business use cases'?!cases.length:!visible.length)&&<div className="empty panel"><Boxes size={22}/><strong>No matches</strong><p>Try a different search or clear the category.</p>{category&&<button className="btn" onClick={()=>setCategory(undefined)}>Show all assets</button>}</div>}
-    <details className="section-gap"><summary>Published NitroStack examples</summary><p>APAF connected guided client discovery to an existing delivery workflow. Devtron used MCP tools and a widget to expose operational information. These examples describe their own implementations.</p><div className="row-actions"><a href="https://nitrostack.ai/case-studies/apaf-wekan-mcp-runtime-project-guide" target="_blank" rel="noreferrer">APAF case study</a><a href="https://nitrostack.ai/case-studies/how-devtron-brought-kubernetes-operations-into-mcp-with-nitrostack" target="_blank" rel="noreferrer">Devtron case study</a></div></details>
-    {preview&&<Modal title={preview.name} subtitle={preview.description} onClose={()=>setPreview(undefined)}><div className="dialog-content"><AssetDetails template={preview}/></div></Modal>}
-  </div>;
 }
 
 export function AssetDetails({template}: {template:Template}) {

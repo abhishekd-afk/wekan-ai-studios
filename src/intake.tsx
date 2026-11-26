@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { BrainCircuit, Check, FileText, Globe, Paperclip, Sparkles, Workflow, X } from 'lucide-react';
+import { ChevronRight, FileText, Paperclip, X } from 'lucide-react';
 import type { Client, FileNote, Template } from './model';
-import { conflictingRequirements, discover, facts, readUpload, requirement, requirementsFingerprint, validWebsite } from './domain';
+import { conflictingRequirements, createProposal, discover, readUpload, requirement, validWebsite } from './domain';
 import { Badge, Field, Note, Panel } from './ui';
 import type { GoStage, SaveClient } from './workflow-types';
 
@@ -27,93 +27,97 @@ export function Uploads({ files, change, purpose, onBusy }: { files: FileNote[];
   </div>;
 }
 
-export function Requirements({client,save,go}: {client: Client;save: SaveClient;go: GoStage}) {
-  const [intake,setIntake]=useState(client.intake);
-  const [website,setWebsite]=useState(client.website);
-  const [reading,setReading]=useState(false);
-  const [analyzing,setAnalyzing]=useState(false);
-  const [description,setDescription]=useState(client.description);
-  const [adequate,setAdequate]=useState(Boolean(client.adequateExisting));
-  const timer=useRef<ReturnType<typeof setTimeout>>();
-  useEffect(()=>()=>clearTimeout(timer.current),[]);
+type IntakeProps={client:Client;templates:Template[];save:SaveClient;go:GoStage};
 
+export function Requirements({client,templates,save,go}:IntakeProps) {
+  const [draft,setDraft]=useState(client);
+  const [reading,setReading]=useState(false);
   const [error,setError]=useState('');
+  const known=draft.intake.path==='known';
+  function submit(){
+    const website=draft.website.trim();
+    if(website&&!validWebsite(website)){setError('Enter a full website URL or leave it blank and add context.');return;}
+    const updated={...draft,website,websiteContext:website===client.website?client.websiteContext:undefined,
+      discoveryDeferred:false,intake:{...draft.intake,analyzed:true}};
+    if(known&&!requirement(updated)){setError('Add the client’s brief, notes or a readable document.');return;}
+    if(known&&!updated.adequateExisting){
+      if(save(createProposal(updated,templates),'Client requirement saved'))go('Solution');
+    }else if(save(updated,'Client context saved'))go('Opportunities');
+  }
+  return <Panel title={known?'Client requirement':'What does your client do?'}>
+    <form className="form-section" onSubmit={event=>{event.preventDefault();submit();}}>
+      {known?<Field label="Client requirement"><textarea rows={4} value={draft.intake.manual} onChange={event=>setDraft({...draft,intake:{...draft.intake,manual:event.target.value}})}/></Field>:
+        <Field label="Business description or pasted website content"><textarea rows={3} value={draft.description} onChange={event=>setDraft({...draft,description:event.target.value})} placeholder="What do they sell, and where do customers or staff spend time?"/></Field>}
+      <Field label="Client website" hint={client.websiteContext?'This demo client has a seeded website snapshot.':'Live website retrieval is unavailable. A brief description or pasted content is enough.'}><input value={draft.website} onChange={event=>setDraft({...draft,website:event.target.value})}/></Field>
+      <details><summary>Optional notes, files and existing software</summary><div className="optional-fields">
+        <Field label="Meeting transcript"><textarea rows={3} value={draft.intake.transcript} onChange={event=>setDraft({...draft,intake:{...draft.intake,transcript:event.target.value}})}/></Field>
+        <Uploads files={draft.intake.files} change={files=>setDraft(value=>({...value,intake:{...value.intake,files}}))} purpose="Upload requirement document" onBusy={setReading}/>
+        <label className="check-row"><input type="checkbox" checked={Boolean(draft.adequateExisting)} onChange={event=>setDraft({...draft,adequateExisting:event.target.checked})}/>Existing software already meets this need</label>
+      </div></details>
+      {error&&<p className="error" role="alert">{error}</p>}
+      <div className="actions"><button className="btn primary" disabled={reading}>{known?'Prepare solution':'Find opportunities'}</button></div>
+    </form>
+  </Panel>;
+}
+
+export function Opportunities({client,templates,save,go}:IntakeProps) {
+  const [all,setAll]=useState(false);
+  const matches=client.adequateExisting||client.discoveryDeferred||!client.intake.analyzed?[]:discover(client,templates);
+  const conflicts=conflictingRequirements(client);
+  const insufficient=!(client.description||client.websiteContext||client.industry||requirement(client));
+  const shown=all?matches:matches.slice(0,1);
+  function choose(sector:Client['pendingOpportunity']) {
+    if(save({...client,pendingOpportunity:sector},'Opportunity selected'))go('Validation');
+  }
+  function exploreCustom(){
+    const prepared=createProposal(client,[]);
+    if(save(prepared,'Custom proposal prepared'))go('Solution');
+  }
   return <div className="stage-stack">
-    <Panel title="How are you starting?" detail="Choose a starting point for this client. Both paths lead to the same solution workspace.">
-      <fieldset className="path-picker"><legend className="sr-only">Choose a starting point</legend>
-        {([['discover','Help me discover what I can sell','Start with what you know about the business.',Sparkles],['known','I already have a client requirement','Match an existing requirement to a solution.',Workflow]] as const).map(([value,name,description,Icon])=><label className={`path-card ${intake.path===value?'selected':''}`} key={value}><input type="radio" name="intake" checked={intake.path===value} onChange={()=>setIntake({...intake,path:value})}/><span className="tile-icon"><Icon size={19}/></span><span><strong>{name}</strong><small>{description}</small></span></label>)}</fieldset>
-    </Panel>
-    <Panel title="Client inputs" detail="Add the information you have. For discovery, the company profile can be enough to start.">
-      <form className="form-section" onSubmit={e=>{
-        e.preventDefault();
-        const link=website.trim();
-        if(link && !validWebsite(link)) {setError('Enter a full HTTP or HTTPS website URL.');return;}
-        const update={...client,description:description.trim(),adequateExisting:adequate,discoveryDeferred:false,website:link,websiteContext:link===client.website ? client.websiteContext : undefined,intake:{...intake,analyzed:true}};
-        if(intake.path==='known' && !requirement(update).trim()) {setError('Add an explicit requirement using manual text, a transcript or a readable text file.');return;}
-        setError('');
-        setAnalyzing(true);
-        timer.current=setTimeout(()=>{setAnalyzing(false);if(save(update,'Recommendations updated from supplied inputs'))go('Opportunities');},360);
-      }}>
-        <Field label="Client website URL" hint={website===client.website && client.websiteContext ? 'A preloaded company profile is available for this demo client.' : 'Live website retrieval is unavailable in this prototype. Paste relevant content or describe the business.'}><input value={website} onChange={e=>setWebsite(e.target.value)} placeholder="https://company.example"/></Field>
-        {website===client.website && client.websiteContext && <div className="context-strip"><Globe size={16}/>{client.websiteContext}</div>}
-        <Field label="Business description or pasted website content"><textarea rows={3} value={description} onChange={event=>setDescription(event.target.value)} placeholder="What does the business sell, and which process is worth exploring?"/></Field>
-        <label className="check-row"><input type="checkbox" checked={adequate} onChange={event=>setAdequate(event.target.checked)}/>The current software already meets this need</label>
-        <Field label="Manual requirements"><textarea rows={4} value={intake.manual} onChange={e=>setIntake({...intake,manual:e.target.value})} placeholder="Describe the workflow, pain points or desired outcomes." /></Field>
-        <Field label="Meeting transcript"><textarea rows={4} value={intake.transcript} onChange={e=>setIntake({...intake,transcript:e.target.value})} placeholder="Paste meeting notes or a transcript." /></Field>
-        <div><h3>Supporting documents</h3><p className="subcopy">UTF-8 text, Markdown, CSV, TSV and JSON are read locally. Other formats can be attached for reference.</p><Uploads files={intake.files} change={files=>setIntake(value=>({...value,files}))} purpose="Upload requirement document" onBusy={setReading}/></div>
-        {error && <p role="alert" className="error">{error}</p>}
-        <div className="actions"><button type="button" className="btn" disabled={reading||analyzing} onClick={()=> {
-          const link=website.trim();
-          if(link && !validWebsite(link)) {setError('Enter a full HTTP or HTTPS website URL.');return;}
-          if (save({...client,description:description.trim(),adequateExisting:adequate,website:link,websiteContext:link===client.website ? client.websiteContext : undefined,intake:{...intake,analyzed:false}},'Requirement draft saved')) setError('');
-        }}>Save draft</button><button className="btn primary" disabled={reading||analyzing}><BrainCircuit size={16}/>{analyzing?'Reviewing supplied context…':intake.path==='known'?'Analyze requirements':'Find opportunities'}</button></div>
-      </form>
-    </Panel>
+    <div className="page-title inner-title"><div><h2>Opportunity discovery</h2>{client.industry&&<p>{client.industry}</p>}</div><button className="btn" onClick={()=>go('Requirements')}>Edit client context</button></div>
+    {(client.websiteContext||client.description||requirement(client))&&<details className="context-details"><summary>Context used for this recommendation</summary>
+      {client.websiteContext&&<p><strong>Seeded website observation</strong> · {client.websiteContext}</p>}
+      {client.description&&<p><strong>Agency-provided information</strong> · {client.description}</p>}
+      {requirement(client)&&<p><strong>Supplied brief and notes</strong> · {requirement(client)}</p>}
+    </details>}
+    {client.adequateExisting&&<Note>Existing software meets the reported need. Explore another process or add evidence of a complementary gap.</Note>}
+    {client.discoveryDeferred&&<Note tone="success">Exploration is deferred. Client details remain saved.</Note>}
+    {!client.adequateExisting&&!client.discoveryDeferred&&!matches.length&&<Note>{insufficient?'What does this business sell, and where do its customers or employees spend time? Add one detail to explore a fit.':'There is no convincing match for the information provided. Explore a different business process or set this aside.'}</Note>}
+    {conflicts.length>0&&<Note tone="warn">The brief both requests and rules out {conflicts.slice(0,3).join(', ')}. Confirm those constraints before proposing delivery.</Note>}
+    {shown.map((item,index)=><Panel key={item.sector} title={item.title} action={<Badge tone={index===0?'purple':'gray'}>{index===0?'Recommended':'Alternative'}</Badge>}>
+      <div className="form-section recommendation">
+        <p>{item.impact}</p>
+        <dl className="fit-details"><div><dt>Why it fits</dt><dd>{item.why}</dd></div><div><dt>Still to verify</dt><dd>{item.questions[0]}</dd></div><div><dt>Delivery</dt><dd>{item.templates.length?'Configuration and permissions review':'Custom work or consultation required'}</dd></div></dl>
+        <div className="actions"><button className={index===0?'btn primary':'btn'} onClick={()=>choose(item.sector)}>Explore this solution <ChevronRight size={15}/></button></div>
+      </div>
+    </Panel>)}
+    {matches.length>1&&<div><button className="text-control" onClick={()=>setAll(!all)}>{all?'Hide alternatives':`Show ${matches.length-1} alternatives`}</button></div>}
+    <div className="row-actions">
+      {!client.adequateExisting&&!matches.length&&!client.discoveryDeferred&&requirement(client)&&<button className="btn" onClick={exploreCustom}>Prepare custom solution</button>}
+      {!client.discoveryDeferred&&<button className="text-control" onClick={()=>save({...client,discoveryDeferred:true,pendingOpportunity:undefined},'Exploration deferred')}>Defer this exploration</button>}
+    </div>
   </div>;
 }
 
-export function Opportunities({client,templates,save,go}: {client: Client;templates: Template[];save: SaveClient;go: GoStage}) {
-  const matches=client.intake.analyzed ? discover(client,templates) : [];
-  const conflicts=client.intake.analyzed ? conflictingRequirements(client) : [];
-  const knownFacts=facts(client);
-  const provided=requirement(client);
-  const [expand,setExpand]=useState(false);
-  const shown=client.adequateExisting?[]:expand?matches:matches.slice(0,1);
-  const supplied=provided.split(/\n|(?<=[.!?])\s+/).filter(Boolean);
-  const audience=supplied.find(line=>/\b(users?|customers?|employees?|staff|team|shippers|partners)\b/i.test(line));
-  const constraints=supplied.filter(line=>/\b(must|restrict|before|only|approve|authorized|permission|limit)\b/i.test(line));
-  const brief=supplied.find(line=>/\b(build|need|require|provide|enable|create|want)\b/i.test(line))??supplied[0];
-  function prepare(item:typeof matches[number]) {
-    const suggested=(item.sector==='product'||item.sector==='shipment')?item.templates.slice(0,2):item.templates.slice(0,1);
-    if(client.selection.mode==='template'&&client.selection.opportunity===item.sector&&client.selection.ids.length){go('Solution');return;}
-    const selection={ids:suggested.map(template=>template.id),opportunity:item.sector,mode:'template' as const,title:item.title,scope:'',problem:item.problem,requirementsSnapshot:requirementsFingerprint(client)};
-    if(save({...client,selection,discoveryDeferred:false},'Recommended assets added to the proposal'))go('Solution');
-  }
-  return <div className="stage-stack">
-    <Panel title={client.intake.path==='known' ? 'Requirement matches' : 'Opportunity discovery'} detail="Recommendations combine supplied client context with prototype template metadata." action={<button className="btn" onClick={()=>go('Requirements')}>Revise inputs</button>}>
-      <div className="form-section">
-        <h3>Known client context</h3>
-        {knownFacts.length ? <ul className="fact-list">{client.websiteContext&&<li><strong>Seeded website observation</strong> · {client.websiteContext}</li>}{client.description&&<li><strong>Agency context</strong> · {client.description}</li>}{client.industry&&<li><strong>Industry</strong> · {client.industry}</li>}</ul> : <p className="muted">Add what the business sells or describe one process customers or staff struggle with.</p>}
-        {client.intake.path==='known'&&provided&&<details><summary>Extracted brief · review the excerpts</summary><div className="form-section flush"><p><strong>Objective and functionality</strong> · {brief}</p><p><strong>Intended users</strong> · {audience||'Confirm who will use the solution.'}</p><p><strong>Constraints</strong> · {constraints.slice(0,3).join(' ')||'Confirm access and acceptance constraints.'}</p></div></details>}
-        {provided && <details><summary>Submitted requirements and notes</summary><p className="preline">{provided}</p></details>}
-      </div>
-    </Panel>
-    {!client.intake.analyzed && <Note>Run analysis from Requirements to use the latest saved inputs.</Note>}
-    {client.adequateExisting&&<Note>The agency says existing software meets the need. Explore a different process or defer this opportunity unless a complementary gap is confirmed.</Note>}
-    {client.discoveryDeferred&&<Note tone="success">Discovery deferred. The client context remains available.</Note>}
-    {client.intake.analyzed && !matches.length && !client.adequateExisting && <Note>There is no reliable match for the current information. Add a specific workflow or discuss the desired outcome with the client, then try again. You can also define a custom project.</Note>}
-    {conflicts.length > 0 && <Note tone="warn">Some inputs both request and rule out the same work ({conflicts.slice(0,4).join(', ')}). Confirm the intended scope with the client, then revise the inputs or document the decision in the solution.</Note>}
-    {matches.length>1&&!client.adequateExisting&&<div><button className="text-control" onClick={()=>setExpand(!expand)}>{expand?'Show recommended opportunity':`Show ${matches.length-1} alternatives`}</button></div>}
-    {shown.map((item,index)=><Panel key={item.sector} title={item.title} action={<Badge tone={index===0?'purple':'gray'}>{index===0?'Top match':'Alternative'}</Badge>}>
-      <div className="form-section opportunity"><div className="tag-row"><Badge>Inferred opportunity</Badge></div>
-        <div className="form-grid"><div><h3>Potential problem</h3><p>{item.problem}</p></div><div><h3>Why it fits {client.company}</h3><p>{item.why} {item.fromRequirements.length ? `The supplied requirements mention ${item.fromRequirements.slice(0,3).join(', ')}.` : `The company context mentions ${item.fromContext.slice(0,3).join(', ')}.`}</p></div></div>
-        <div><h3>Potential impact</h3><p>{item.impact}</p></div><div><h3>Before building</h3><p>{item.alternative??'Check whether the current software or a native integration already covers the process.'} Confirm access to the required data and estimate the economics in Prepare.</p></div>
-        <div><h3>Validate with the client</h3><ul className="plain-list">{item.questions.map(question=><li key={question}><Check size={15}/>{question}</li>)}</ul></div>
-        <div><h3>Relevant MCP templates</h3><div className="tag-row">{item.templates.length ? item.templates.map(template=><Badge key={template.id}>{template.name}</Badge>) : <span className="muted">No active MCP template matches. Define a custom project.</span>}</div></div>
-        {item.templates.length>0&&<div className="actions"><button className="btn primary" onClick={()=>prepare(item)}>Prepare this solution</button></div>}
-
-      </div>
-    </Panel>)}
-    <div className="actions"><button className="btn" onClick={()=>save({...client,discoveryDeferred:true},'Discovery deferred')}>Defer opportunity</button>{!client.adequateExisting&&<><button className="btn" onClick={()=>{if(client.selection.mode==='custom' || save({...client,selection:{ids:[],opportunity:'',mode:'custom',title:'',scope:requirement(client),problem:''}},'Custom path selected'))go('Solution');}}>Define a custom solution</button><button className="btn" onClick={()=>go('Solution')}>Browse templates</button></>}</div>
-  </div>;
+export function Validation({client,templates,save,go}:IntakeProps) {
+  const fit=discover(client,templates).find(item=>item.sector===client.pendingOpportunity);
+  const [answers,setAnswers]=useState(client.validation?.sector===client.pendingOpportunity?client.validation?.answers??{}:{});
+  const [note,setNote]=useState(client.validation?.sector===client.pendingOpportunity?client.validation?.note??'':'');
+  if(!fit)return <Note>Choose an opportunity to review its fit. <button className="text-control" onClick={()=>go('Opportunities')}>Back to recommendations</button></Note>;
+  const questions=fit.sector==='product'?['Do shoppers frequently need help choosing products?','Is there a gap in the current search or support tools?','Is improving product discovery a client priority?']:fit.questions.slice(0,3);
+  const noFit=Object.values(answers).includes('No');
+  return <Panel title="Check if it’s a good fit" detail={fit.title}>
+    <form className="form-section" onSubmit={event=>{
+      event.preventDefault();
+      const validated={...client,validation:{sector:fit.sector,answers,note:note.trim()},pendingOpportunity:undefined,discoveryDeferred:noFit};
+      if(noFit){
+        if(save(validated,'Fit recorded. Explore another opportunity when ready.'))go('Opportunities');
+      }else if(save(createProposal(validated,templates,fit.sector),'Proposal prepared'))go('Solution');
+    }}>
+      <div className="validation-list">{questions.map(question=><Field label={question} key={question}><select value={answers[question]??'Not sure'} onChange={event=>setAnswers({...answers,[question]:event.target.value})}><option>Not sure</option><option>Yes</option><option>No</option></select></Field>)}</div>
+      <Field label="Notes (optional)"><input value={note} onChange={event=>setNote(event.target.value)} placeholder="e.g. review search analytics in a pilot"/></Field>
+      <Note tone={noFit?'warn':''}>{noFit?'One answer points to a poor fit. Save it and consider a different process.':'Unconfirmed answers stay visible as assumptions. You can prepare an exploratory proposal.'}</Note>
+      <div className="actions"><button type="button" className="btn" onClick={()=>go('Opportunities')}>Back to recommendations</button><button className="btn primary">{noFit?'Save and defer':'Prepare solution'}</button></div>
+    </form>
+  </Panel>;
 }

@@ -4,6 +4,7 @@ import type { Agency, ContractDefaults, Sector, Store, Template } from './model'
 import { contractVariables, opportunities } from './seed';
 import { date, id, validWebsite } from './domain';
 import { demoLink, navigate, readDemoRoute } from './demo-state';
+import { CatalogueSettings } from './templates';
 import { Team } from './dashboard';
 import { Badge, Field, Modal, Panel } from './ui';
 
@@ -14,7 +15,7 @@ export function Admin({ store, tab, recordId, change }: { store: Store; tab: Adm
   if(tab==='Agencies'&&recordId)return <AgencyRecord key={recordId} agency={store.agencies.find(item=>item.id===recordId)} store={store} change={change}/>;
   return <div className="page"><div className="page-title"><div><h1>{tab}</h1><p>{tab === 'Agencies' ? 'Manage agency workspaces and preview demo onboarding.' : tab === 'MCP templates' ? 'Manage reusable MCP templates and deployment requirements.' : 'Set the agreement text, payment terms and default clauses for new contracts.'}</p></div><Badge tone="purple">Admin portal</Badge></div>
     {tab === 'Agencies' && <Agencies store={store} change={change}/>}
-    {tab === 'MCP templates' && <Assets store={store} change={change}/>}
+    {tab === 'MCP templates' && <div className="stage-stack"><CatalogueSettings store={store} save={change}/><Assets store={store} change={change}/></div>}
     {tab === 'Contract defaults' && <Defaults key={JSON.stringify(store.defaults)} defaults={store.defaults} save={defaults => change({...store,defaults},'Contract defaults saved')}/>}
   </div>;
 }

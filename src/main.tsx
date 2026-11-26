@@ -2,18 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Building2, Check, ChevronDown, ChevronsUpDown, CircleHelp, FileSignature, LayoutTemplate, Menu, Pencil, RotateCcw, Settings, ShieldCheck, Users, X } from 'lucide-react';
 import { Admin, adminTabs } from './admin';
-import { ClientForm, Dashboard, Library, QuickStart, Team } from './dashboard';
+import { ClientForm, Dashboard, QuickStart, Team } from './dashboard';
 import { accepted, buildReady, currentFeedback, deploymentReady, journey, nextStage, reconcile, solution, stages, stepLabels } from './domain';
 import { ExecutionStage, LaunchStage } from './execution';
 import { AgencySettings } from './agency-settings';
 import { Assistance } from './assistance';
 import { Maintenance, ReleasePreview } from './maintenance';
-import { Opportunities, Requirements } from './intake';
+import { Opportunities, Requirements, Validation } from './intake';
 import type { Agency, Client, Stage, Store } from './model';
 import { CommercialStage } from './commercial';
 import { ContractStage, FeedbackStage } from './sales';
 import { blankExecution } from './seed';
 import { deploymentDuration } from './simulations';
+import { Templates } from './templates';
 import { SolutionStage } from './solution';
 import { ClientIcon, Crumb, Logo, Modal, Note, Status } from './ui';
 import { DemoRoot } from './demo';
@@ -82,7 +83,7 @@ function App({scenario,session,signOut}:{scenario:Scenario;session:Session;signO
   const release=area==='release'?client?.deployments?.find(item=>item.id===step):undefined;
   const clientStep=step==='sales-materials' ? 'Commercial' : stages.find(value=>slug(value)===step) ?? (client?nextStage(client,store.templates):'Requirements');
   const clients=store.clients.filter(item=>item.agencyId===agency.id);
-  const pageName=admin?adminTab:(area==='templates'||area==='library')?'Templates':area==='team'?'Team':'Clients';
+  const pageName=admin?adminTab:(area==='templates'||area==='library'||area==='template')?'Templates':area==='team'?'Team':'Clients';
   const open=(target:Client)=>navigate(clientRoute(target.id,nextStage(target,store.templates)));
   const login=(item:Agency)=>{if(item.active && write({...storeRef.current,activeAgency:item.id},`Opened ${item.name}`)){startSession(scenario,{role:'agency',email:item.email});navigate('clients');}};
   const saveClient=(item:Client,message='')=>{
@@ -123,7 +124,10 @@ function App({scenario,session,signOut}:{scenario:Scenario;session:Session;signO
     <div className="main-shell"><header className="topbar"><div className="topbar-start"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={()=>setMobile(!mobile)}><Menu size={20}/></button><Crumb labels={client?['Clients',client.company]:admin?['Admin portal',adminTab]:[agency.name,pageName]} first={client?()=>navigate('clients'):undefined}/></div><div className="topbar-end"><span className="demo-badge"><i/> Demo</span><button className="icon-button" aria-label="About this prototype" onClick={()=>setModal('about')}><CircleHelp size={19}/></button></div></header>
       <main id="main">
         {admin?<Admin store={store} tab={adminTab} recordId={step} change={write}/>:
-          (area==='templates'||area==='library')?<Library templates={store.templates}/>:
+          (area==='templates'||area==='library'||area==='template')?<Templates key={record??'catalogue'} store={store} agency={agency} record={area==='template'?record:undefined} open={value=>navigate('template/'+value)} back={()=>navigate('templates')} prepare={item=>{
+            if(!saveClient(item,'Template proposal created'))return false;
+            navigate(clientRoute(item.id,'Solution'));return true;
+          }}/>: 
           area==='team'?<Team agency={agency} change={changeTeam}/>:
           area==='clients'?<Dashboard agency={agency} clients={clients} templates={store.templates} add={()=>setModal('quick')} explore={()=>navigate('templates')} fill={()=>{const sample=scenarioSeed('existing-agency').clients.find(item=>item.id==='alder')!;if(!clients.length)saveClient({...sample,agencyId:agency.id,id:crypto.randomUUID()},'Sample client added');}} open={open}/>:
           client&&release?<ReleasePreview client={client} release={release}/>:area==='client'&&client?<ClientWorkspace key={client.id} client={client} stage={clientStep} store={store} agency={agency} save={saveClient} edit={()=>setModal('edit')}/>:
@@ -156,11 +160,12 @@ function ClientWorkspace({client,stage,store,agency,save,edit}: {client:Client;s
     <div className="client-header"><div className="client-heading"><ClientIcon client={client}/><div><div className="client-title"><h1>{client.company}</h1><Status client={client}/></div><p>{[client.industry,client.contact,client.email].filter(Boolean).join(' · ')||'Client profile'}</p></div></div><div className="row-actions"><Assistance client={client} templates={store.templates} stage={group.name} save={save}/><button className="btn" onClick={edit}><Pencil size={15}/>Edit client</button></div></div>
     <div className="workflow">
       <nav aria-label="Client journey" className="stage-nav">{journey.map(item=><a key={item.name} href={scoped(clientRoute(client.id,stageStart(item.steps)))} className={item===group?'active':''} aria-current={item===group?'step':undefined}>{completed[item.name]&&<Check size={13}/>}<span>{item.name}</span></a>)}</nav>
-      {group.steps.length>1&&<nav aria-label={group.name+' steps'} className="sub-nav">{group.steps.map(name=><a key={name} href={scoped(clientRoute(client.id,name))} aria-current={name===stage?'page':undefined}>{stepLabels[name]}</a>)}</nav>}
+      {group.steps.length>1&&<nav aria-label={group.name+' steps'} className="sub-nav">{group.steps.filter(name=>name!=='Validation'||stage==='Validation').map(name=><a key={name} href={scoped(clientRoute(client.id,name))} aria-current={name===stage?'page':undefined}>{stepLabels[name]}</a>)}</nav>}
     </div>
     <div className="stage-content" key={stage}>
       {stage==='Requirements'&&<Requirements key={client.website} {...props}/>}
       {stage==='Opportunities'&&<Opportunities {...props}/>}
+      {stage==='Validation'&&<Validation {...props}/>}
       {stage==='Solution'&&<SolutionStage {...props} agency={agency}/>}
       {stage==='Commercial'&&<CommercialStage {...props} agency={agency}/>}
       {stage==='Feedback'&&<FeedbackStage {...props}/>}

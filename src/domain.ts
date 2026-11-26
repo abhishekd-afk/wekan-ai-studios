@@ -126,6 +126,7 @@ export function status(client: Client) {
   return 'Discovery';
 }
 export function nextStage(client: Client, templates?: Template[]): Stage {
+  if (client.pendingOpportunity) return 'Validation';
   if (solutionNeedsReview(client)) return 'Solution';
   if (client.execution.status === 'live') return 'Maintain';
   if (accepted(client)) return templates&&buildReady(client,templates) ? 'Launch' : 'Execution';
