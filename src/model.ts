@@ -7,7 +7,7 @@ export type Template = {
 export type FileNote = { id: string; name: string; type: string; data: string; text: string; note: string };
 export type Intake = { path: 'discover' | 'known'; manual: string; transcript: string; files: FileNote[]; analyzed: boolean };
 export type Commercial = { effort: number; cost: number; price: number; monthly: number; interactions: number; minutes: number; coverage: number;
-  rate?: number; directExpenses?: number; presalesHours?: number; presalesExpenses?: number; target?: number;
+  rate?: number; directExpenses?: number; presalesHours?: number; presalesExpenses?: number; target?: number; winRate?: number;
   maintenanceFee?: number; maintenanceCost?: number; hosting?: number; credits?: number; creditCost?: number;
   conversionLift?: number; unitContribution?: number; monetaryBenefit?: number; benefitBasis?: string;
 };

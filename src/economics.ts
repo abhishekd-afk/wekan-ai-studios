@@ -21,6 +21,7 @@ export function economics(values: Commercial) {
     cost, gross, margin: margin !== null && Number.isFinite(margin) ? margin : null, hours, presales, contribution: gross - presales,
     targetPrice: target >= 0 && target < 100 ? Math.ceil(cost / (1 - target / 100) * 100 - 1e-8) / 100 : null,
     maintenanceFee, maintenanceContribution: maintenanceFee - (values.maintenanceCost ?? 0),
+    expectedPursuit:values.winRate===undefined||values.winRate<0||values.winRate>100?null:gross*values.winRate/100-presales,
     platform, running, benefit, productBenefit, payback: net > 0 ? values.price / net : null,
   };
 }

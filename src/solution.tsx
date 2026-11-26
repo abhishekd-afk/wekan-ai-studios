@@ -1,3 +1,4 @@
+import { useDraft } from './drafts';
 import { useEffect, useState } from 'react';
 import { AppWindow, Cable, ChevronLeft, ChevronRight, CirclePlay, Eye, GitBranch, Layers3, Package, Pause, Play, Plus, Workflow } from 'lucide-react';
 import type { Agency, Client, Template } from './model';
@@ -11,7 +12,8 @@ import type { GoStage, SaveClient } from './workflow-types';
 type Plan = ReturnType<typeof solution>;
 
 export function SolutionStage({client,agency,templates,save,go}: {client: Client;agency:Agency;templates: Template[];save: SaveClient;go: GoStage}) {
-  const [draft,setDraft]=useState(client.selection);
+  const [draft,setDraft]=useDraft(client.id+'/solution/'+client.updated,client.selection);
+  const [edit,setEdit]=useState(false);
   const [picker,setPicker]=useState(false);
   const [error,setError]=useState('');
   const [preview,setPreview]=useState<'Walkthrough'|'Client preview'>();
@@ -26,15 +28,19 @@ export function SolutionStage({client,agency,templates,save,go}: {client: Client
   return <div className="stage-stack">
     {client.adequateExisting&&<Note>Existing software covers the reported need. <button className="text-control" onClick={()=>go('Requirements')}>Add evidence of a complementary gap</button></Note>}
     {plan.needsReview && <Note tone="warn">Requirements changed. Review the selected templates and scope, then generate a new preview. Any existing agreement needs review and renewed acceptance.</Note>}
-    {plan.ready && <Panel title={plan.title} detail={plan.problem} action={<Badge tone="purple">{plan.route==='One-click'?'One-click simulation':plan.route}</Badge>}>
+    {plan.ready && <Panel title={plan.title} detail={client.selection.scope?undefined:plan.problem} action={<Badge tone="purple">{plan.route==='One-click'?'One-click simulation':plan.route}</Badge>}>
       <div className="form-section">
         {edited && <Note>The preview shows the saved solution. Generate a new preview to apply your edits.</Note>}
-        <div className="form-grid"><div><h3>Expected experience</h3><p>{client.selection.scope||opportunity?.experience||plan.scope}</p></div><div><h3>Potential value</h3><p>{opportunity?.impact??'Validate the agreed process and measure delivery time during a pilot.'}</p></div></div>
-        <div className="context-strip">Estimated fee {usd(client.commercial.price)} · Estimated running cost {usd(economics(client.commercial).running)}/mo</div>
-        <div className="actions spread"><div className="row-actions">
-          <button className="btn" onClick={()=>setPreview('Walkthrough')}><CirclePlay size={17}/>Play walkthrough</button>
-          <button className="btn" onClick={()=>setPreview('Client preview')}><Eye size={17}/>Client preview</button>
-        </div><button className="btn primary" onClick={()=>go('Commercial')}>Review business value and price</button></div>
+        <div className="prepare-overview">
+          <Illustration client={client} plan={plan}/>
+          <div className="prepare-summary"><h3>Pricing and profit</h3>
+            <dl><div><dt>Client price</dt><dd>{usd(client.commercial.price)}</dd></div><div><dt>Delivery cost</dt><dd>{usd(economics(client.commercial).cost)}</dd></div><div><dt>Gross profit</dt><dd>{usd(economics(client.commercial).gross)}</dd></div><div><dt>Margin</dt><dd>{economics(client.commercial).margin===null?'—':`${Number(economics(client.commercial).margin?.toFixed(1))}%`}</dd></div></dl>
+            <button className="text-control" onClick={()=>go('Commercial')}>Review pricing</button>
+          </div>
+        </div>
+        <div className="solution-outcome"><strong>What the client gets</strong><p>{client.selection.scope||opportunity?.experience||plan.scope}</p><p>{opportunity?.impact??'Use a pilot to verify the agreed process and measure the effort saved.'}</p></div>
+        {client.validation&&<p className="subcopy">Fit assumptions remain exploratory. {client.validation.note}</p>}
+        <div className="actions spread"><div className="row-actions"><button className="btn" onClick={()=>setPreview('Walkthrough')}><CirclePlay size={17}/>Play walkthrough</button><button className="text-control" onClick={()=>setEdit(!edit)}>{edit?'Hide solution editor':'Edit solution'}</button></div><button className="btn primary" onClick={()=>setPreview('Client preview')}><Eye size={17}/>Present to client</button></div>
         <details><summary>Architecture, assets and implementation</summary>
           <div className="section-gap"><Architecture client={client} plan={plan}/></div>
           <div className="form-grid section-gap"><div><h3>Project scope</h3>{client.selection.scope || !plan.capabilities.length ? <p>{plan.scope}</p> : <ul className="fact-list">{plan.capabilities.map(value=><li key={value}>{value}</li>)}</ul>}</div>
@@ -54,26 +60,26 @@ export function SolutionStage({client,agency,templates,save,go}: {client: Client
         {requirement(client) && <details><summary>Requirements used for this design</summary><p className="preline">{requirement(client)}</p></details>}
       </div>
     </Panel>}
-    <Panel title="Prepare the solution" detail="Combine MCP templates or define a custom project." action={<Badge tone="purple">{plan.needsReview ? 'Review required' : plan.ready ? (plan.route==='One-click'?'One-click simulation':plan.route) : 'Draft'}</Badge>}>
+    {(!plan.ready||edit)&&<Panel title="Prepare the solution" detail="Combine MCP templates or define a custom project." action={<Badge tone="purple">{plan.needsReview ? 'Review required' : plan.ready ? (plan.route==='One-click'?'One-click simulation':plan.route) : 'Draft'}</Badge>}>
       <form className="form-section" onSubmit={e=>{
         e.preventDefault();
         if(client.adequateExisting){setError('Review the existing alternative and record the remaining gap in client context.');return;}
         if(!staged.ready){setError(draft.mode==='custom'?'Enter a solution name and describe the custom scope.':'Select at least one template or switch to a custom project.');return;}
         const changed=plan.ready&&(staged.scope!==plan.scope||staged.title!==plan.title||staged.selected.map(item=>item.id).join()!==plan.selected.map(item=>item.id).join());
-        if(save({...client,selection,revisions:changed?recordRevision(client,templates,'Solution scope changed'):client.revisions},'Solution preview generated')){setDraft(selection);setError('');window.scrollTo(0,0);}
+        if(save({...client,selection,revisions:changed?recordRevision(client,templates,'Solution scope changed'):client.revisions},'Solution preview generated')){setDraft(selection);setError('');setEdit(false);window.scrollTo(0,0);}
       }}>
         <fieldset className="choice-set horizontal"><legend className="sr-only">Solution type</legend>{(['template','custom'] as const).map(mode=><label className={`choice ${draft.mode===mode?'selected':''}`} key={mode}><input type="radio" name="solution-mode" checked={draft.mode===mode} onChange={()=>setDraft({...draft,mode,opportunity:mode==='custom'?'':draft.opportunity})}/>{mode==='template'?<Package size={17}/>:<GitBranch size={17}/>} {mode==='template'?'Use templates':'Custom project'}</label>)}</fieldset>
         {draft.mode==='template' && <div className="asset-picking"><div className="tag-row">{staged.selected.length ? staged.selected.map(asset=><Badge key={asset.id} tone="purple">{asset.name}</Badge>) : <span className="muted">No templates selected</span>}</div><button type="button" className="btn" onClick={()=>setPicker(true)}><Plus size={16}/>Choose templates</button></div>}
         <div className="form-grid"><Field label={`Solution name${draft.mode==='template'?' (optional)':''}`}><input value={draft.title} placeholder={staged.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></Field><Field label="Business problem (optional)"><textarea rows={2} value={draft.problem} placeholder={staged.problem} onChange={e=>setDraft({...draft,problem:e.target.value})}/></Field></div>
         <Field label={`Project scope${draft.mode==='template'?' (optional override)':''}`}><textarea rows={3} value={draft.scope} placeholder={staged.scope || 'Describe what the solution will do.'} onChange={e=>setDraft({...draft,scope:e.target.value})}/></Field>
         {error && <p className="error" role="alert">{error}</p>}
-        <div className="actions"><button className="btn primary"><Layers3 size={16}/>Generate solution preview</button></div>
+        <div className="actions"><button className="btn primary"><Layers3 size={16}/>Save solution</button></div>
       </form>
-    </Panel>
+    </Panel>}
     {picker && <TemplatePicker templates={templates} selected={draft.ids} close={()=>setPicker(false)} apply={ids=>{setDraft({...draft,ids});setPicker(false);}}/>}
     {preview && <Modal title={preview} subtitle={`${client.company} · ${plan.title}`} onClose={()=>setPreview(undefined)} wide><div className="dialog-content">
       {preview==='Walkthrough' && <Walkthrough client={client} plan={plan}/>}
-      {preview==='Client preview' && <ClientPreview client={client} plan={plan}/>}
+      {preview==='Client preview'&&<><ClientPreview client={client} plan={plan}/><div className="actions no-print"><button className="btn primary" onClick={()=>{setPreview(undefined);go('Feedback');}}>Record client decision</button></div></>}
     </div></Modal>}
   </div>;
 }
@@ -86,7 +92,7 @@ function TemplatePicker({templates,selected,close,apply}: {templates: Template[]
   </div></Modal>;
 }
 
-function Architecture({client,plan}: {client: Client;plan:Plan}) {
+export function Architecture({client,plan}: {client: Client;plan:Plan}) {
   const custom=plan.route==='Custom development';
   return <figure className="architecture"><figcaption><Workflow size={16}/> Solution architecture</figcaption>
     <div className="architecture-flow">
@@ -101,6 +107,20 @@ function Architecture({client,plan}: {client: Client;plan:Plan}) {
   </figure>;
 }
 
+function Illustration({client,plan}: {client:Client;plan:Plan}) {
+  const shopping=client.selection.opportunity==='product';
+  const full=plan.selected.some(item=>item.id==='widget');
+  return <div className="solution-illustration">
+    <div className="illustration-heading"><span className="tile-icon">{shopping?<Package size={17}/>:<Workflow size={17}/>}</span><div><strong>{client.company}</strong><small>Illustrative client experience</small></div></div>
+    {shopping?<><p className="sample-prompt">I need a compact sofa under $800.</p>
+      <div className={full?'sample-products':'sample-products one'}>
+        <div><span className="sample-swatch oak"/><strong>Marlow loveseat</strong><small>68 in · Linen · $749</small></div>
+        {full&&<div><span className="sample-swatch clay"/><strong>Rowan apartment sofa</strong><small>72 in · Woven · $789</small></div>}
+      </div><small className="sample-caption">{full?'Sample shortlist from the approved catalogue.':'First phase shows a matching listing and links back to the store.'}</small>
+    </>:<div className="sample-flow"><span>{plan.route==='Custom development'?'Client record received':'Authorized request'}</span><span>{plan.title}</span><span>{plan.route==='Custom development'?'Human review of exceptions':'Approved result'}</span></div>}
+  </div>;
+}
+
 function Walkthrough({client,plan}: {client: Client;plan: Plan}) {
   const [frame,setFrame]=useState(0);
   const [playing,setPlaying]=useState(false);
@@ -110,7 +130,7 @@ function Walkthrough({client,plan}: {client: Client;plan: Plan}) {
   const product=opportunity?.sector==='product';
   const scenes=[
     {title:'The problem',caption:plan.problem,body:<div className="walk-hero"><span className="tile-icon"><Workflow size={25}/></span><h3>{client.company}</h3><p>{plan.problem}</p></div>},
-    {title:'How the solution would work',caption:plan.selected.length ? 'The proposed interface calls the selected MCP templates for the approved data.' : 'The custom application applies the client’s workflow and approval rules.',body:<div className="walk-hero"><span className="tile-icon"><AppWindow size={25}/></span><h3>{plan.title}</h3>{steps.length>1?<ol className="story-steps">{steps.map(step=><li key={step}>{step}</li>)}</ol>:<p>{plan.scope}</p>}{plan.selected.length>0 && <div className="tag-row">{plan.selected.map(template=><Badge key={template.id}>{template.name}</Badge>)}</div>}</div>},
+    {title:'How the solution would work',caption:plan.selected.length ? 'The proposed interface calls the selected MCP templates for the approved data.' : 'The custom application applies the client’s workflow and approval rules.',body:<div className="walk-hero"><span className="tile-icon"><AppWindow size={25}/></span><h3>{plan.title}</h3>{product&&<Illustration client={client} plan={plan}/>} {steps.length>1?<ol className="story-steps">{steps.map(step=><li key={step}>{step}</li>)}</ol>:<p>{plan.scope}</p>}{plan.selected.length>0 && <div className="tag-row">{plan.selected.map(template=><Badge key={template.id}>{template.name}</Badge>)}</div>}</div>},
     {title:'Measure the outcome',caption:'Validate the assumptions with the client during a pilot.',body:<div className="walk-hero"><span className="tile-icon"><CirclePlay size={25}/></span><h3>{product?'Measure product engagement':`${totals.hours.toFixed(1)} illustrative hours / month`}</h3><p>{plan.scope}. Start with a pilot and measure volume, resolution and escalation rates.</p></div>},
   ];
   useEffect(()=>{
@@ -135,7 +155,7 @@ function ClientPreview({client,plan}: {client: Client;plan: Plan}) {
   const summary=[client.company,plan.title,plan.problem,experience,benefit,'Scope',plan.scope,`Project fee ${usd(client.commercial.price)}`,`Estimated monthly running cost ${usd(financial.running)}`,limit].join('\n\n');
   return <div className="client-preview"><div className="segmented">{['Overview','Walkthrough'].map(name=><button key={name} className={view===name?'active':''} onClick={()=>setView(name)}>{name}</button>)}</div>
     {view==='Overview'&&<div className="preview-overview"><div className="preview-hero"><Badge tone="purple">Prepared for {client.company}</Badge><h2>{plan.title}</h2><p>{plan.problem}</p></div>
-      <div><h3>Proposed experience</h3><p>{experience}</p></div><div><h3>Potential benefit</h3><p>{benefit}</p></div><div><h3>{client.contract?.accepted?'Agreed':'Proposed'} functionality and implementation scope</h3><p>{plan.scope}</p></div>
+      <Illustration client={client} plan={plan}/><div><h3>Proposed experience</h3><p>{experience}</p></div><div><h3>Potential benefit</h3><p>{benefit}</p></div><div><h3>{client.contract?.accepted?'Agreed':'Proposed'} functionality and implementation scope</h3><p>{plan.scope}</p></div>
       <div className="form-grid"><div><h3>Estimated project fee</h3><strong>{usd(client.commercial.price)}</strong></div><div><h3>Estimated monthly running cost</h3><strong>{usd(financial.running)}</strong></div></div><Note>{limit}</Note>
       <PrintDocument title={`${client.company} solution overview`} content={summary}/>
     </div>}
