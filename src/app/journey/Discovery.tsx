@@ -11,6 +11,7 @@ import { Button, FillDemo, toast } from '../../ui';
 import type { ProfileField, Proposal } from '../../lib/types';
 import { Celebrate, StepFrame, goNext } from './Frame';
 import { TemplateArt } from '../Templates';
+import { scriptFor } from '../Walkthrough';
 
 const provLabel: Record<ProfileField['source'], [string, string]> = { observed: ['fact', 'Seen on website'], agency: ['prepared', 'From your notes'], inferred: ['assume', 'Our inference'] };
 const demoNotes: Record<string, string> = {
@@ -135,6 +136,7 @@ export function DiscoveryStep({ p, step, sub }: { p: Proposal; step: string; sub
 
   if (step === 'blueprint') {
     const t = templateById(d.chosen); const bp = blueprint(s, c, d);
+    if (t && bp[3]) { const first = scriptFor(t, `${c.description} ${c.industry} ${d.context.notes}`).steps[0]; bp[3].v = (first.user ?? first.reply).replaceAll('{client}', c.name); }
     if (!t) return <StepFrame {...F} title="Choose an opportunity first" primary={<Button variant="primary" size="lg" onClick={() => go(journeyLink(p, 'discovery', 'options'))}>See opportunities</Button>} />;
     return <StepFrame {...F} title="Your opportunity blueprint" lede="Everything that follows — economics, scope and the pitch — is built from this." wide help={help}
       primary={<Button variant="primary" size="lg" onClick={() => {

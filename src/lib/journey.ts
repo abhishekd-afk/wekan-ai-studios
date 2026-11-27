@@ -15,7 +15,7 @@ export const STAGES: { id: StageId; n: number; title: string; goal: string; step
     { id: 'overview', title: 'Solution overview' }, { id: 'evidence', title: 'Commercial evidence' }, { id: 'economics', title: 'Economics & pricing' },
     { id: 'scope', title: 'Technical scope' }, { id: 'demo', title: 'Demo resources' }, { id: 'presentation', title: 'Final presentation' }] },
   { id: 'agreement', n: 3, title: 'Client decision', goal: 'Present, negotiate and agree', steps: [
-    { id: 'present', title: 'Present' }, { id: 'response', title: 'Client decision' }, { id: 'changes', title: 'Requested changes' },
+    { id: 'present', title: 'Present' }, { id: 'response', title: 'Their decision' }, { id: 'changes', title: 'Requested changes' },
     { id: 'conditions', title: 'Conditions' }, { id: 'agreement', title: 'Agreement' }, { id: 'acceptance', title: 'Acceptance' }] },
   { id: 'build', n: 4, title: 'Implementation', goal: 'Configure and build what was agreed', steps: [{ id: 'setup', title: 'Setup & access' }, { id: 'tasks', title: 'Build tasks' }] },
   { id: 'launch', n: 5, title: 'Testing & go-live', goal: 'Prove it works, deploy and verify', steps: [{ id: 'test', title: 'Testing' }, { id: 'deploy', title: 'Deployment' }, { id: 'verify', title: 'Live verification' }] },
@@ -179,7 +179,7 @@ export function migrateJourney(store: Store) {
   for (const p of store.proposals) {
     if (p.journey) continue;
     p.journey = { steps: {}, confirmed: {} };
-    if (p.status !== 'draft') { for (const st of ['overview', 'evidence', 'economics', 'scope', 'demo', 'presentation']) p.journey.steps[`proposal.${st}`] = p.created; p.journey.confirmed.proposal = { date: p.created, fp: stageFingerprint(p, 'proposal') }; }
+    if (p.status !== 'draft') { for (const st of ['overview', 'evidence', 'economics', 'scope', 'demo', 'presentation']) p.journey.steps[`proposal.${st}`] = p.created; p.journey.steps['agreement.present'] = p.presentedAt ?? p.created; p.journey.confirmed.proposal = { date: p.created, fp: stageFingerprint(p, 'proposal') }; }
   }
   return store;
 }
