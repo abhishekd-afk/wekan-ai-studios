@@ -3,6 +3,7 @@ import { domain, normalName, now, slugify, uid, validEmail } from './format';
 import { accepted, agreementCurrent, awaitingReacceptance, configFields, newProject, newProposal, proposalDelivery } from './model';
 import { getStore, update } from './store';
 import { templateById } from './templates';
+import { deliveryTasks, pathOptions, projectTasks, requiredOpen, testSuites, type DeliveryPath } from './delivery';
 import { economics, scopedHours } from './economics';
 import type { Activity, AssistanceKind, Client, Contact, Feasibility, Objection, Organization, Project, Proposal, Role, Store, TestResult } from './types';
 
@@ -232,7 +233,8 @@ export function editProposal(id: string, fn: (p: Proposal) => void, reason = 'Pr
       if (project) {
         project.stage = 'setup';
         project.tests = undefined;
-        project.deploy = undefined; project.releaseCheck = undefined; project.resources = undefined;
+        project.deploy = undefined;
+        if (draft.journey) { draft.journey.signoff = undefined; draft.journey.verification = undefined; } project.releaseCheck = undefined; project.resources = undefined;
         project.ownerConfirmed = false;
         project.authorized = project.authorized.filter(key => draft.integrations.some(i => i.id === key && before.integrations.some(previous => previous.id === key && previous.authorization === i.authorization && previous.readiness === i.readiness)));
       }
@@ -390,14 +392,29 @@ export function applyQuote(reqId: string): Result {
 const proj = (s: Store, id: string) => s.projects.find(p => p.id === id)!;
 export const patchProject = (id: string, fn: (p: Project) => void) => update(s => fn(proj(s, id)));
 
-export function confirmResources(id: string, choice: 'reuse' | 'custom'): Result {
-  const s=getStore(); const j=proj(s,id); const proposal=s.proposals.find(p=>p.id===j.proposalId)!;
-  if (!accepted(proposal)) return fail('Record agreement acceptance before selecting implementation resources.');
-  if (j.stage!=='setup') return fail('Implementation resources are confirmed during setup.');
-  if (choice==='reuse'&&!templateById(proposal.templateId)) return fail('Choose custom implementation for this proposal.');
-  update(s=>{const d=proj(s,id); d.resources=choice; d.delivery=choice==='custom'?'custom':proposalDelivery(proposal);
-    d.tasks=d.delivery==='one-click'?[]:activeFeatures(proposal).map(f=>d.tasks.find(t=>t.id===f.id)??{id:f.id,name:f.name,done:false});});
-  return ok(id,'Implementation resources confirmed');
+const clientName = (s: Store, j: Project) => s.clients.find(c => c.id === j.clientId)?.name ?? 'the client';
+const proposalOf = (s: Store, j: Project) => s.proposals.find(p => p.id === j.proposalId)!;
+/** Current tasks for a project (derived from scope + path; only completion is stored). */
+export const tasksOf = (j: Project, s: Store = getStore()) => projectTasks(j, proposalOf(s, j), clientName(s, j));
+
+export function confirmResources(id: string, choice: DeliveryPath): Result {
+  const s=getStore(); const j=proj(s,id); const proposal=proposalOf(s,j);
+  if (!accepted(proposal)) return fail('Record agreement acceptance before choosing the delivery path.');
+  if (j.stage!=='setup') return fail('The delivery path is chosen during setup.');
+  if (choice==='reuse'&&!templateById(proposal.templateId)) return fail(pathOptions(proposal).reuseReason);
+  const before = tasksOf(j, s);
+  update(d=>{const x=proj(d,id); x.resources=choice; x.delivery=choice==='custom'?'custom':proposalDelivery(proposal);
+    x.tasks=deliveryTasks(proposal,choice,clientName(d,x)).map(t=>({...t,done:Boolean(before.find(b=>b.id===t.id)?.done)}));});
+  const n = tasksOf(proj(getStore(), id)).length;
+  return ok(id, `${choice === 'reuse' ? 'Use existing templates' : 'Custom implementation'} selected — ${n} implementation tasks prepared`);
+}
+/** Mark implementation tasks done or open again ('all' for every task). */
+export function setTasksDone(id: string, ids: string[] | 'all', done: boolean): Result {
+  const s = getStore(); const j = proj(s, id); const tasks = tasksOf(j, s);
+  update(d => { proj(d, id).tasks = tasks.map(t => ids === 'all' || ids.includes(t.id) ? { ...t, done } : t); });
+  const t = ids !== 'all' && ids.length === 1 ? tasks.find(x => x.id === ids[0]) : undefined;
+  const left = requiredOpen(tasksOf(proj(getStore(), id))).length;
+  return ok(id, t ? `${done ? 'Done' : 'Reopened'}: ${t.name}${done && !left ? ' — all required tasks complete' : ''}` : done ? 'All tasks marked done' : 'Tasks reopened');
 }
 export function setupMissing(p: Project) {
   const s = getStore(); const prop = s.proposals.find(x => x.id === p.proposalId)!;
@@ -410,27 +427,30 @@ export function setupMissing(p: Project) {
 }
 export function completeSetup(id: string): Result {
   const p = proj(getStore(), id); const missing = setupMissing(p);
+  if (!p.resources) return fail('Still needed: choose the delivery path.');
   if (missing.length) return fail(`Still needed: ${missing.join(', ')}.`);
-  if (!p.resources) return fail('Still needed: confirm implementation resources.');
-  update(s => { const j = proj(s, id); j.stage = j.delivery === 'one-click' ? 'test' : 'build'; log(s, j.clientId, 'system', 'Project setup complete', j.name); });
-  return ok(id, p.delivery === 'one-click' ? 'Setup complete — template is ready to test' : 'Setup complete');
+  update(s => { const j = proj(s, id); j.stage = 'build'; log(s, j.clientId, 'system', 'Project setup complete', `${j.name} · ${j.resources === 'custom' ? 'Custom implementation' : 'Use existing templates'}`); });
+  return ok(id, 'Setup complete — implementation tasks are ready');
 }
 export function completeBuild(id: string): Result {
-  const p = proj(getStore(), id);
-  if (p.tasks.some(t => !t.done)) return fail('Finish or remove the remaining tasks first.');
-  update(s => { proj(s, id).stage = 'test'; });
-  return ok(id, 'Build complete — ready to test');
+  const p = proj(getStore(), id); const open = requiredOpen(tasksOf(p));
+  if (open.length) return fail(`Complete the remaining required task${open.length > 1 ? 's' : ''} first: ${open.map(t => t.name).join('; ')}.`);
+  update(s => { const j = proj(s, id); j.stage = 'test'; log(s, j.clientId, 'system', 'Implementation complete', j.name); });
+  return ok(id, 'All required tasks complete — ready to test');
 }
 export function runTests(id: string): Result<boolean> {
-  const p = proj(getStore(), id); const s = getStore(); const prop = s.proposals.find(x => x.id === p.proposalId)!;
-  const results: TestResult[] = [];
+  const s = getStore(); const p = proj(s, id); const prop = proposalOf(s, p);
   const unauthorized = prop.integrations.filter(i => !p.authorized.includes(i.id));
-  results.push(unauthorized.length ? { name: 'Client system access', ok: false, detail: `${unauthorized.map(i => i.name).join(', ')} returned 401 Unauthorized.`, fix: 'authorize' } : { name: 'Client system access', ok: true, detail: 'All connected systems responded.' });
-  results.push(p.simulateFailure.tests ? { name: 'Functional scenarios', ok: false, detail: '2 of 12 sample scenarios returned an incomplete result — usually a configuration value. Check configuration and run again.', fix: 'config' } : { name: 'Functional scenarios', ok: true, detail: '12 of 12 sample scenarios passed.' });
-  results.push({ name: 'Escalation path', ok: Boolean(p.config.contact?.includes('@')), detail: p.config.contact?.includes('@') ? `Hand-off reaches ${p.config.contact}.` : 'No valid escalation email.', fix: p.config.contact?.includes('@') ? undefined : 'config' });
-  const passed = results.every(r => r.ok);
-  update(d => { const j = proj(d, id); j.tests = { date: now(), results }; if (passed && j.stage === 'test') j.stage = 'deploy'; if (!passed && j.stage === 'deploy' && j.deploy?.status !== 'done') j.stage = 'test'; if (p.simulateFailure.tests) j.simulateFailure.tests = false; });
-  return ok(passed, passed ? 'All tests passed' : 'Some tests failed — see how to fix below');
+  const contactOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.config.contact ?? '');
+  const results: TestResult[] = testSuites(prop, p, clientName(s, p)).filter(x => x.kind !== 'acceptance').map(x => {
+    if (x.kind === 'access') return unauthorized.length ? { name: x.name, ok: false, detail: `${unauthorized.map(i => i.name).join(', ')} returned 401 Unauthorized.`, fix: 'authorize' } : { name: x.name, ok: true, detail: x.pass };
+    if (x.kind === 'handoff') return contactOk ? { name: x.name, ok: true, detail: x.pass } : { name: x.name, ok: false, detail: x.fail, fix: 'config' };
+    return x.demoFail && p.simulateFailure.tests ? { name: x.name, ok: false, detail: x.fail, fix: 'config' } : { name: x.name, ok: true, detail: x.pass };
+  });
+  const passed = results.every(r => r.ok); const failed = results.filter(r => !r.ok).length;
+  update(d => { const j = proj(d, id); j.tests = { date: now(), results }; if (passed && j.stage === 'test') j.stage = 'deploy'; if (!passed && j.stage === 'deploy' && j.deploy?.status !== 'done') j.stage = 'test'; if (p.simulateFailure.tests) j.simulateFailure.tests = false;
+    log(d, j.clientId, 'system', passed ? 'All required tests passed (simulated)' : `${failed} test suite${failed > 1 ? 's' : ''} failed (simulated)`, j.name, j.proposalId); });
+  return ok(passed, passed ? 'All required tests passed' : `${failed} of ${results.length} suites failed — each shows how to fix it`);
 }
 export function deployBlocker(p: Project) {
   const prop = getStore().proposals.find(x => x.id === p.proposalId)!;
@@ -439,8 +459,9 @@ export function deployBlocker(p: Project) {
   if (p.stage !== 'deploy') return 'Complete setup and testing first.';
   const missing = setupMissing(p);
   if (missing.length) return `Still needed: ${missing.join(', ')}.`;
-  if (p.tasks.some(t => !t.done)) return 'Complete the implementation tasks first.';
+  if (requiredOpen(tasksOf(p)).length) return 'Complete the required implementation tasks first.';
   if (!p.tests?.results.every(r => r.ok)) return 'Tests must pass first.';
+  if (!prop.journey?.signoff) return 'Record client acceptance of the test results before deployment.';
   if (!p.ownerConfirmed) return 'Confirm who owns and operates the solution.';
   return '';
 }
@@ -457,7 +478,7 @@ export function finishDeploy(id: string) {
     const j = proj(s, id); if (j.deploy?.status !== 'running') return;
     const version=j.deploy.attempts;
     const history=j.releases??=[];
-    if (j.simulateFailure.deploy) { history.push({version,date:now(),status:'failed',owner:j.owner,detail:'Endpoint health check timed out.'}); j.deploy = { ...j.deploy, status: 'failed', step: 2, error: 'Health check timed out: the server did not respond on /health within 60 s. Usually a missing environment variable or a cold start.' }; j.simulateFailure.deploy = false; log(s, j.clientId, 'system', 'Deployment failed', j.deploy.error!); return; }
+    if (j.simulateFailure.deploy) { history.push({version,date:now(),status:'failed',owner:j.owner,detail:'Endpoint health check timed out.'}); j.deploy = { ...j.deploy, status: 'failed', step: 2, error: 'Health check timed out: the server did not respond on /mcp/health within 60 s. Usually a missing environment variable or a cold start.' }; j.simulateFailure.deploy = false; log(s, j.clientId, 'system', 'Deployment failed', j.deploy.error!); return; }
     const slug = slugify(j.config.name || j.name);
     history.push({version,date:now(),status:'deployed',owner:j.owner,detail:'Simulated build deployed. Client-access verification required.'});
     log(s,j.clientId,'system','Deployment ready for verification',j.name,j.proposalId);

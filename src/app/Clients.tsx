@@ -18,7 +18,8 @@ export const demoProfiles = [
 ];
 export const industries = ['', 'Retail · Shopify', 'Retail · Other e-commerce', 'Healthcare', 'Professional services', 'Logistics', 'Manufacturing', 'Hospitality', 'Real estate', 'Education', 'SaaS / Software', 'Non-profit', 'Other'];
 
-export const ClientLogo = ({ c }: { c: Pick<Client, 'name'> }) => {
+export const ClientLogo = ({ c, size }: { c: Pick<Client, 'name'> & Partial<Pick<Client, 'logo' | 'logoPlate'>>; size?: 'lg' }) => {
+  if (c.logo) return <span className={`co-logo co-logo-img ${size ?? ''}`} style={{ background: c.logoPlate ?? 'var(--surface)' }}><img src={c.logo} alt={`${c.name} logo`} /></span>;
   const hue = [...c.name].reduce((h, ch) => h + ch.charCodeAt(0), 0) % 360;
   return <span className="co-logo" style={{ background: `hsl(${hue} 70% 96%)`, color: `hsl(${hue} 45% 35%)`, borderColor: `hsl(${hue} 50% 90%)` }}>{c.name[0]}</span>;
 };

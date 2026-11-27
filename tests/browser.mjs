@@ -10,7 +10,7 @@ const SHOTS = process.env.SCREENSHOT_DIR ? resolve(process.env.SCREENSHOT_DIR) :
 if (SHOTS) await mkdir(SHOTS, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome') });
 const results = []; let page, errors;
-const KEY = s => `agency-kit-v5:${s}`;
+const KEY = s => `agency-kit-v6:${s}`;
 
 const primary = () => page.locator('.actionbar .btn-primary');
 const where = () => page.evaluate(() => location.hash.split('/o/')[1]?.split('/').slice(1).join('/') ?? location.hash);
@@ -40,7 +40,7 @@ await journey('Credentials: invalid sign-in, first-time setup, returning user sk
   for (let i = 0; i < 5; i++) { if (!(await page.evaluate(() => location.hash.includes('onboarding')))) break; if (i === 0) await shot('03-onboarding'); await fill(); await page.locator('.auth-box .btn-primary').click(); await page.waitForTimeout(250); }
   await page.waitForFunction(() => location.hash.includes('overview'));
   await page.locator('.account-btn').click(); await page.getByRole('menuitem', { name: /Sign out/ }).click();
-  await page.getByLabel('Work email').fill('jordan@northstar.example'); await page.getByLabel('Password').fill('northstar-2026'); await click('Sign in');
+  await page.getByLabel('Work email').fill('jordan@wekan.demo'); await page.getByLabel('Password').fill('northstar-2026'); await click('Sign in');
   await page.waitForFunction(() => location.hash.includes('overview'));
 });
 
@@ -68,11 +68,11 @@ await journey('Persona A path: Shopify discovery → proposal → presentation (
   await next('questions/1'); await shot('09-adaptive-question');
   for (let i = 0; i < 4 && (await where()).includes('questions'); i++) { await fill(); await next(); await page.waitForTimeout(200); }
   await page.waitForFunction(() => location.hash.endsWith('discovery/options')); await shot('10-options');
-  assert.match(await page.locator('.optcard h3').first().innerText(), /Shopify Shopping Assistant/);
-  await page.reload(); await page.locator('.optcard').first().waitFor(); assert.ok((await where()).endsWith('options'), 'refresh keeps the step');
+  assert.match(await page.getByRole('heading',{name:'Shopify Shopping Assistant',exact:true}).first().innerText(), /Shopify Shopping Assistant/);
+  await page.reload(); await page.getByRole('heading',{name:'Shopify Shopping Assistant',exact:true}).first().waitFor(); assert.ok((await where()).endsWith('options'), 'refresh keeps the step');
   await next('discovery/blueprint'); await shot('11-blueprint'); await next('discovery/done'); await celebrate();
   await page.waitForFunction(() => location.hash.endsWith('proposal/overview')); await shot('12-solution-overview');
-  await next('proposal/evidence'); await shot('13-evidence'); assert.ok(await page.locator('a[href^="https://baymard.com"]').count() >= 1, 'sourced market evidence');
+  await next('proposal/evidence'); await click('Customer needs'); await shot('13-evidence'); assert.ok(await page.locator('a[href^="https://baymard.com"]').count() >= 1, 'sourced market evidence');
   await next('proposal/economics'); await shot('14-economics');
   await page.getByLabel('Client price').fill('1000'); await page.getByLabel('Client price').press('Enter'); await page.getByText(/This price loses/).waitFor(); await shot('15-negative-margin');
   await click('Price at 50% margin'); await page.getByText(/This price loses/).waitFor({ state: 'detached' });
@@ -96,9 +96,9 @@ await journey('Persona B path: existing requirement skips discovery; agreement �
   await next('agreement/response'); await page.getByRole('radio', { name: 'Approved', exact: true }).click(); await next('agreement/agreement');
   await next(); await page.getByText(/Agreement v1/).first().waitFor(); await shot('23-agreement'); await next('agreement/acceptance');
   await fill(); await next('agreement/done'); await celebrate(); await page.waitForFunction(() => location.hash.endsWith('build/setup'));
-  await fill(); await page.locator('.optcard', { hasText: 'Configurable' }).click();
+  await fill(); await page.getByRole('radio', { name: /Use existing templates/ }).click();
   while (await page.getByRole('button', { name: 'Record access' }).count()) { await page.getByRole('button', { name: 'Record access' }).first().click(); await page.waitForTimeout(120); }
-  await shot('24-build-setup'); await next('build/tasks'); await fill(); await next('build/done'); await celebrate();
+  await shot('24-build-setup'); await next('build/tasks'); await fill(); await next('launch/test');
   await page.getByRole('switch', { name: /next test run fail/ }).click(); await next(); await page.getByRole('heading', { name: 'Some tests failed' }).waitFor(); await shot('25-tests-failed');
   await next(); await page.getByRole('heading', { name: 'All tests passed' }).waitFor(); await fill(); await next('launch/deploy');
   await fill(); await page.getByRole('switch', { name: /next deployment fail/ }).click(); await next(); await page.getByRole('heading', { name: 'Deployment failed' }).waitFor({ timeout: 12000 }); await shot('26-deploy-failed');
@@ -141,6 +141,85 @@ await journey('Templates: four classifications, platform filter, use for a clien
   await go('agency/templates'); await page.getByRole('heading', { name: 'Conversational AI Assistants' }).waitFor(); await shot('36-templates');
   assert.equal(await page.getByRole('tab').count(), 5);
   await page.getByLabel('Works with').selectOption('Shopify'); assert.ok(await page.locator('.tpl').count() >= 3);
+});
+
+await journey('WeKan × AWL discovery branches and recommends a scoped pilot', async () => {
+  await page.getByRole('link', { name: 'Open AWL workspace' }).click();
+  await page.getByRole('heading', { name: /AWL Consultores/ }).first().waitFor();
+  await shot('awl-01-client');
+  await click('Find an AI opportunity');
+  await fill(); await next('discovery/profile'); await page.getByText('AWLi', { exact: false }).first().waitFor(); await shot('awl-02-profile');
+  await next('questions/1');
+  await fill(); await next('questions/2'); await fill(); await next('questions/3');
+  await page.getByRole('radio', { name: 'It handles them effectively' }).click(); await next('discovery/options');
+  await page.getByRole('heading', { name: 'No opportunity worth selling yet' }).waitFor();
+  const base = (await page.url()).split('/discovery/')[0];
+  await page.goto(base + '/discovery/questions/3');
+  await page.getByRole('radio', { name: 'We need to investigate' }).click(); await next('discovery/options');
+  await page.goto(base + '/discovery/questions/3');
+  await fill(); await next('questions/4'); await fill(); await next('discovery/options');
+  await page.getByText('Customer Care & Legal Enquiry Assistant', { exact: true }).first().waitFor(); await shot('awl-03-opportunities');
+  await next('discovery/blueprint'); await next('discovery/done'); await celebrate();
+  await page.waitForFunction(() => location.hash.endsWith('proposal/overview'));
+});
+
+await journey('WeKan × AWL cost modes, evidence, resources and client-safe pitch', async () => {
+  const route = 'awl-proposal/clients/c_awl/o/p_awl/proposal/';
+  await go(route + 'evidence');
+  await page.getByRole('link', {name:'AWL Consultores website'}).waitFor();
+  await click('Customer needs'); await page.getByText(/Clio Legal Trends/).first().waitFor();
+  await click('Client-specific value'); await click('Add evidence'); await page.getByLabel('Finding').fill('Demo note about an unconfirmed handoff gap');
+  await page.getByLabel('Source', {exact:true}).fill('Test source');
+  await page.getByLabel('Keep this evidence private').check(); await click('Save evidence');
+  await page.reload(); await click('Client-specific value'); await page.locator('.item-list').getByText('Demo note about an unconfirmed handoff gap',{exact:true}).waitFor();
+  await shot('awl-04-evidence');
+  await go(route + 'economics');
+  const figures = page.locator('.figures');
+  for(const text of ['$1,500','$4,000','$2,500','62.5%']) await figures.getByText(text,{exact:true}).waitFor();
+  await shot('awl-05-economics');
+  await page.getByText('Cost assumptions',{exact:true}).click();
+  await page.getByLabel('Delivery cost method').selectOption('direct');
+  await page.getByLabel('Direct delivery estimate').fill('1600'); await page.getByLabel('Direct delivery estimate').press('Enter');
+  await figures.getByText('$1,600',{exact:true}).waitFor();
+  await page.getByLabel('Delivery cost method').selectOption('detailed');
+  await page.getByLabel('Integration expenses').fill('100'); await page.getByLabel('Integration expenses').press('Enter');
+  await figures.getByText('$1,600',{exact:true}).waitFor();
+  await page.getByLabel('Integration expenses').fill('0'); await page.getByLabel('Integration expenses').press('Enter');
+  await page.getByLabel('Client price').fill('1000'); await page.getByLabel('Client price').press('Enter');
+  await page.getByText(/This price loses \$500/).waitFor(); await figures.getByText(/-50%|−50%/).waitFor();
+  await page.getByLabel('Target margin').fill('40'); await page.getByLabel('Target margin').press('Enter');
+  await page.getByText(/Price at 40% margin/).waitFor();
+  await page.getByLabel('Client price').fill('0'); await page.getByLabel('Client price').press('Enter'); assert.ok(await primary().isDisabled());
+  await page.getByLabel('Client price').fill('4000'); await page.getByLabel('Client price').press('Enter');
+  await go(route+'demo/interactive'); await page.getByRole('button',{name:/immigration assistance/}).click();
+  await page.getByText(/lists immigration services/).waitFor(); await shot('awl-06-interactive');
+  await page.getByRole('link',{name:'Playable walkthrough'}).click(); await click('Play');
+  await page.getByText(/Walkthrough · 2 of/).waitFor();
+  await page.getByRole('link',{name:'Demo access'}).click(); const demo=await page.getByRole('link',{name:'Open demo'}).getAttribute('href');
+  assert.match(demo,/demo\/p_awl$/);
+  await page.getByRole('link',{name:'Commercial summary'}).click(); await page.locator('.summary').getByText('$4,000').waitFor();
+  await go('awl-proposal/present/p_awl');
+  await page.getByText(/AWL has not approved/).first().waitFor();
+  assert.doesNotMatch(await page.locator('.present').innerText(), /gross margin|agency profit|hourly cost|unconfirmed handoff gap/i);
+  for (const brand of ['WeKan Enterprise Solutions','AWL Consultores']) assert.ok(await page.getByRole('img',{name:brand,exact:true}).first().evaluate(img=>img.naturalWidth>0));
+  await shot('awl-07-pitch');
+  await go('awl-delivery/clients/c_awl/o/p_awl/agreement/agreement');
+  await page.getByText(/AWL has not approved or signed/).first().waitFor(); await shot('awl-08-agreement');
+});
+
+await journey('WeKan × AWL custom tasks and direct deployment gate', async () => {
+  const base='awl-delivery/clients/c_awl/o/p_awl/';
+  await go(base+'build/setup'); await page.getByRole('radio',{name:/Custom implementation/}).click(); await fill();
+  while(await page.getByRole('button',{name:'Record access',exact:true}).count())await page.getByRole('button',{name:'Record access',exact:true}).first().click();
+  await next('build/tasks'); assert.ok(await primary().isDisabled());
+  await fill(); await next('launch/test');
+  await next(); await page.getByRole('heading',{name:'All tests passed'}).waitFor();
+  await go(base+'launch/deploy'); await page.getByText(/Record client acceptance of the test results/).waitFor();
+  assert.ok(await primary().isDisabled());
+  await click('Return to testing'); await fill(); await next('launch/deploy');
+  await go('awl-live/clients/c_awl/o/p_awl/maintain/health');
+  await page.getByRole('heading',{name:/How is .* doing|Service health|AWL Care Assistant|Live and healthy|Health and usage|How’s it running|Running smoothly/i}).first().waitFor();
+  await shot('awl-09-maintenance');
 });
 
 await journey('Mobile: no horizontal scroll on key screens', async () => {

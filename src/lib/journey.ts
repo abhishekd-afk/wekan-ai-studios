@@ -74,7 +74,7 @@ export const stepDone = (p: Proposal, stage: StageId, step: string) => Boolean(J
 
 /** Economics was reviewed for the current scope and price (scope changes after review need a new price check). */
 /** Only what changes cost or price: effort, money and fees. */
-export const ecoFingerprint = (p: Proposal) => hash(JSON.stringify([p.features.filter(f => !p.disabled.includes(f.id)).map(f => [f.name, f.hours]), p.pricing.price, p.pricing.hourlyCost, p.pricing.directCosts, p.pricing.maintenanceFee, p.pricing.monthlyRunning, p.pricing.delegatedHours]));
+export const ecoFingerprint = (p: Proposal) => hash(JSON.stringify([p.features.filter(f => !p.disabled.includes(f.id)).map(f => [f.name, f.hours]), p.pricing.price, p.pricing.hourlyCost, p.pricing.directCosts, p.pricing.maintenanceFee, p.pricing.monthlyRunning, p.pricing.delegatedHours, p.pricing.costMode, p.pricing.directEstimate, p.pricing.costs, p.pricing.maintenanceExpenses, p.pricing.maintenanceHours]));
 export const economicsFresh = (p: Proposal) => !J(p).ecoFp || J(p).ecoFp === ecoFingerprint(p);
 
 /** What the final presentation still needs before it can be called client-ready. */
@@ -88,7 +88,8 @@ export function presentationMissing(p: Proposal) {
 export function resumePoint(s: Store, p: Proposal): { stage: StageId; step: string } {
   const order: StageId[] = ['discovery', 'proposal', 'agreement', 'build', 'launch', 'maintain'];
   const pj = projectOf(s, p);
-  const target = order.find(st => ['attention', 'current', 'waiting'].includes(stageState(s, p, st))) ?? (pj?.stage === 'live' ? 'maintain' : 'agreement');
+  if (pj?.stage==='live')return {stage:'maintain',step:openIssues(pj).length?'issues':'health'};
+  const target = order.find(st => ['attention', 'current', 'waiting'].includes(stageState(s, p, st))) ?? 'agreement';
   if (target === 'discovery') return { stage: target, step: (stageDef('discovery').steps.find(x => !stepDone(p, 'discovery', x.id)) ?? { id: 'blueprint' }).id };
   if (target === 'proposal') return { stage: target, step: stageState(s, p, 'proposal') === 'attention' ? 'presentation' : (stageDef('proposal').steps.find(x => !stepDone(p, 'proposal', x.id)) ?? { id: 'presentation' }).id };
   if (target === 'agreement') return { stage: target, step: p.status === 'draft' ? 'present' : p.status === 'presented' ? 'response' : p.status === 'revising' ? 'changes' : p.status === 'conditional' ? 'conditions' : p.status === 'approved' ? 'agreement' : J(p).agreementSent ? 'acceptance' : 'agreement' };
@@ -153,7 +154,14 @@ export function applyTemplate(pid: string, templateId: string | null, volume?: n
   const fresh = newProposal({ org, client, template: t, source: before.source });
   update(d => {
     const p = d.proposals.find(x => x.id === pid)!;
+    if(client.id==='c_awl'&&templateId==='enquiry-assistant'){
+      fresh.disabled=fresh.features.filter(f=>f.optional).map(f=>f.id);
+      fresh.pricing.hours=fresh.features.filter(f=>!fresh.disabled.includes(f.id)).reduce((hours,f)=>hours+f.hours,0);
+    }
     const pricing = { ...pricingFor(t, fresh.pricing.hours, org), presalesHours: p.pricing.presalesHours };
+    if(client.id==='c_awl'&&templateId==='enquiry-assistant'){
+      pricing.price=4000;pricing.value={volume:300,share:40,minutes:15,rate:20};
+    }
     if (volume && t) pricing.value = { ...valueDefaults[t.valueModel], volume };
     else if (t?.valueModel === 'time') { const n = Number((client.size.match(/\d+/) ?? ['12'])[0]); pricing.value = { ...valueDefaults.time, volume: Math.max(2, Math.round(n / 4)) }; }
     Object.assign(p, { templateId, features: fresh.features, disabled: fresh.disabled, integrations: fresh.integrations, pricing, title: fresh.title, outcome: fresh.outcome, problem: p.problem || fresh.problem, updated: now() });
@@ -167,13 +175,14 @@ export function defaultSlides(s: Store, p: Proposal): Slide[] {
   const problems = d?.problems.filter(x => x.on).map(x => x.text) ?? [p.problem].filter(Boolean);
   const S = (kind: string, title: string, body: string): Slide => ({ id: kind, kind, title, body });
   return [
-    S('cover', p.outcome, `A proposal for ${c.name}`),
+    S('cover', c.id==='c_awl'?'A clearer path from enquiry to legal service':p.outcome, c.id==='c_awl'?'Assess whether a focused pilot would improve AWL’s existing service-request experience.':`A proposal for ${c.name}`),
     S('problem', 'What we heard', (problems.join('\n') || p.problem || 'To confirm together.')),
-    S('why', 'Why it matters now', (() => { const tools = (d?.systems ?? []).filter(x => !['Phone', 'Email', 'PDF forms'].includes(x)); return tools.length ? `${c.name} already uses ${tools.join(', ')}. ${t?.whenToSell ?? ''} Today these tools don’t do this on their own.` : (t?.whenToSell ?? ''); })()),
+    S('why', 'Why it matters now', c.id==='c_awl'?'AWL already routes service requests through AWLi. Evaluate its current service and pilot only a gap AWL confirms.':(() => { const tools = (d?.systems ?? []).filter(x => !['Phone', 'Email', 'PDF forms'].includes(x)); return tools.length ? `${c.name} already uses ${tools.join(', ')}. ${t?.whenToSell ?? ''} Today these tools don’t do this on their own.` : (t?.whenToSell ?? ''); })()),
     S('solution', 'What we propose', t?.pitch ?? p.outcome),
     ...(t ? [S('demo', 'See it in action', 'An interactive demo of the experience (simulated).')] : []),
     S('evidence', 'What the evidence says', 'Selected in Commercial evidence.'),
     S('value', 'What it could mean for you', 'Estimated from figures we’ll confirm together.'),
+    S('scope', 'Scope of the pilot', ''),
     S('plan', 'How we’ll deliver it', `Set up access${p.integrations.length ? ` to ${p.integrations.map(i => i.readiness === 'custom' ? `${c.name}’s own system` : i.name.replace(/ \(.*\)/, '')).join(', ')}` : ''}\nConfigure and build, then test with your team\nLaunch, support and improve`),
     S('investment', 'Investment and next steps', 'Taken from the agreed pricing.'),
   ];

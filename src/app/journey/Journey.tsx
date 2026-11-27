@@ -1,3 +1,4 @@
+import { ClientLogo } from '../Clients';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, ClipboardList, Compass, ListChecks, Plus, X } from 'lucide-react';
 import { useStore } from '../../lib/store';
@@ -24,7 +25,7 @@ export function JourneyPage({ clientId, pid, stage, step, sub }: { clientId: str
   if (!p) return <NotFound what="opportunity" back={`clients/${clientId}`} />;
   if (target || !valid(stage)) return null;
   if (stage === 'discovery') return <DiscoveryStep p={p} step={step!} sub={sub} key={step + (sub ?? '')} />;
-  if (stage === 'proposal') return <ProposalStep p={p} step={step!} key={step} />;
+  if (stage === 'proposal') return <ProposalStep p={p} step={step!} sub={sub} key={step + (sub ?? '')} />;
   if (stage === 'agreement') return <AgreementStep p={p} step={step!} key={step} />;
   return <DeliveryStep p={p} stage={stage as 'build' | 'launch' | 'maintain'} step={step!} key={stage + step} />;
 }
@@ -46,7 +47,7 @@ export function ContextPanel() {
   return <>
     <button className="btn btn-secondary btn-sm cp-toggle" style={{ position: 'fixed', top: 9, right: 90, zIndex: 25 }} onClick={() => setOpen(true)}><ListChecks size={14} />Progress</button>
     <aside className={`context-panel ${open ? 'open' : ''}`} aria-label="Progress for this opportunity">
-      <div className="row-between"><a className="cp-client" href={href(`clients/${c.id}`)}><span className="org-logo" style={{ width: 24, height: 24, fontSize: 11 }}>{c.name[0]}</span>{c.name}</a>{open && <button className="icon-btn" aria-label="Close progress" onClick={() => setOpen(false)}><X size={16} /></button>}</div>
+      <div className="row-between"><a className="cp-client" href={href(`clients/${c.id}`)}><ClientLogo c={c} />{c.name}</a>{open && <button className="icon-btn" aria-label="Close progress" onClick={() => setOpen(false)}><X size={16} /></button>}</div>
       <div className="cp-opp">{opps.length > 1 ? <select aria-label="Opportunity" value={p.id} onChange={ev => go(journeyLink(opps.find(x => x.id === ev.target.value)!))}>{opps.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}</select> : <small className="muted">{p.title}</small>}</div>
       <div className="stack-sm"><span className="cp-label">Progress · {progressOf(s, p)} of {STAGES.length}</span>
         {STAGES.map(sd => { const state = stageState(s, p, sd.id); const on = sd.id === active; return <div key={sd.id} className={`cp-stage ${on ? 'on' : ''}`}>

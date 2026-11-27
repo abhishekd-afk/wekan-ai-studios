@@ -5,14 +5,16 @@ import { agreementText, commercialFingerprint, legacyCommercialFingerprint, lega
 import type { Store } from './types';
 import { migrateJourney } from './journey';
 
-const key = (s: Scenario) => `agency-kit-v5:${s}`;
+const key = (s: Scenario) => `agency-kit-v6:${s}`;
+const previousKeys = (s: Scenario) => [`agency-kit-v5:${s}`, `agency-kit-v4:${s}`];
 let current: Store | null = null;
 let currentScenario: Scenario | null = null;
 const listeners = new Set<() => void>();
 
 function load(s: Scenario): Store {
   try {
-    const raw = localStorage.getItem(key(s));
+    const current = localStorage.getItem(key(s));
+    const raw = current ?? previousKeys(s).map(k=>localStorage.getItem(k)).find(Boolean);
     if (raw) {
       const parsed = JSON.parse(raw) as Store;
       if (parsed.version === 4) {
@@ -46,7 +48,9 @@ function load(s: Scenario): Store {
           agreement.fingerprint = commercialFingerprint(proposal);
           if (agreement.accepted && proposal.review?.fingerprint === legacyTechnicalFingerprint(proposal)) proposal.review.fingerprint = technicalFingerprint(proposal);
         }
-        return migrateJourney(parsed);
+        const migrated=migrateJourney(parsed);
+        if(!current)save(s,migrated);
+        return migrated;
       }
     }
   } catch { /* fall through to seed */ }
@@ -59,7 +63,11 @@ function save(s: Scenario, store: Store) {
 }
 
 let idle: Store | null = null;
+/** Seeding only: run real actions against an in-memory store so demo starting points are built by the same rules as the app. */
+let sandbox: Store | null = null;
+export function withStore<T>(store: Store, fn: () => T): T { const prev = sandbox; sandbox = store; try { return fn(); } finally { sandbox = prev; } }
 export function getStore(): Store {
+  if (sandbox) return sandbox;
   const s = parse().scenario;
   // The launcher has no scenario: return an unsaved placeholder so browsing it never creates scenario data.
   if (!s) { idle ??= seed('empty'); return idle; }
@@ -69,6 +77,7 @@ export function getStore(): Store {
 
 /** Apply a mutation to a copy of the store, persist it, notify subscribers. */
 export function update(fn: (draft: Store) => void) {
+  if (sandbox) { fn(sandbox); return; }
   if (!parse().scenario) return;
   const draft = structuredClone(getStore());
   fn(draft);
@@ -78,11 +87,11 @@ export function update(fn: (draft: Store) => void) {
 }
 
 export function resetScenario(s: Scenario) {
-  localStorage.removeItem(key(s));
+  [key(s),...previousKeys(s)].forEach(k=>localStorage.removeItem(k));
   try { Object.keys(sessionStorage).filter(k => k.startsWith(`draft:${s}:`)).forEach(k => sessionStorage.removeItem(k)); } catch { /* ignore */ }
   if (currentScenario === s) { current = null; listeners.forEach(l => l()); }
 }
-export const scenarioTouched = (s: Scenario) => { try { return localStorage.getItem(key(s)) !== null; } catch { return false; } };
+export const scenarioTouched = (s: Scenario) => { try { return [key(s),...previousKeys(s)].some(k=>localStorage.getItem(k)!==null); } catch { return false; } };
 
 const subscribe = (cb: () => void) => {
   listeners.add(cb);

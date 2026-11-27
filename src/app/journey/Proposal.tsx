@@ -5,11 +5,11 @@ import { go, href } from '../../lib/router';
 import { applyTemplate, confirmStage, defaultSlides, ecoFingerprint, economicsFresh, evidenceDefaults, feasibilityOk, journeyLink, markStep, presentationMissing, setJourney, stageState, stepDone } from '../../lib/journey';
 import { editProposal, feasibilityLabel, recordReview, simulateResponse, simulateUnavailable } from '../../lib/actions';
 import { activeFeatures, commercialFingerprint } from '../../lib/agreement';
-import { clientValue, economics, pricingErrors, valueModels } from '../../lib/economics';
+import { clientValue, economics, expenseLines, noCosts, pricingErrors, valueModels } from '../../lib/economics';
 import { pct, uid, usd } from '../../lib/format';
 import { categoryName, deliveryLabel, templateById, templates } from '../../lib/templates';
 import { Button, FillDemo, Simulated, Toggle, feedback, toast } from '../../ui';
-import type { Evidence, Feasibility, Proposal, Slide } from '../../lib/types';
+import type { Evidence, EvidenceKind, Feasibility, Proposal, Slide } from '../../lib/types';
 import { Celebrate, HelpSheet, StepFrame, goNext } from './Frame';
 import { DemoApp, Storyboard } from './Demo';
 import { scriptFor } from '../Walkthrough';
@@ -20,12 +20,12 @@ export function NumField({ label, value, onCommit, prefix, suffix, hint, tag }: 
   const commit = () => { if (!bad && n !== value) onCommit(n); };
   return <div className={`field ${bad ? 'has-error' : ''}`}><label>{label}{tag === 'estimate' && <span className="assume">Estimate</span>}{tag === 'confirmed' && <span className="fact">Confirmed</span>}</label>
     <div className={`input-wrap ${prefix ? 'has-prefix' : ''} ${suffix ? 'has-suffix' : ''}`}>{prefix && <span className="affix">{prefix}</span>}
-      <input className="input tnum" type="number" min={0} inputMode="decimal" value={v} aria-invalid={bad || undefined} onChange={e => setV(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); }} aria-label={label} />
+      <input className="input tnum" type="number" min={0} inputMode="decimal" value={v} aria-invalid={bad || undefined} onChange={e => { const raw=e.target.value; setV(raw); const amount=Number(raw); if(raw.trim()&&Number.isFinite(amount)&&amount>=0&&amount!==value)onCommit(amount); }} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); }} aria-label={label} />
       {suffix && <span className="affix affix-r">{suffix}</span>}</div>
     {bad ? <p className="field-error" role="alert">Enter a number of zero or more.</p> : hint ? <p className="field-hint">{hint}</p> : null}</div>;
 }
 
-export function ProposalStep({ p, step }: { p: Proposal; step: string }) {
+export function ProposalStep({ p, step, sub }: { p: Proposal; step: string; sub?: string }) {
   const s = useStore(); const c = s.clients.find(x => x.id === p.clientId)!; const t = templateById(p.templateId); const e = economics(p.pricing);
   const F = { p, stage: 'proposal' as const, step };
   const done = (id = step) => { markStep(p.id, 'proposal', id); goNext(p, 'proposal', id); };
@@ -58,31 +58,32 @@ export function ProposalStep({ p, step }: { p: Proposal; step: string }) {
 
   if (step === 'economics') {
     const model = valueModels[t?.valueModel ?? 'time']; const cv = clientValue(t?.valueModel ?? 'time', p.pricing.value);
+    const capacity = ['support','processing','time'].includes(t?.valueModel ?? 'time');
     const errs = pricingErrors(p.pricing); const loss = e.profit < 0; const max = Math.max(e.cost, p.pricing.price, (cv?.monthly ?? 0) * 12, 1);
-    const reuse = () => edit(x => { const tf = templateById(x.templateId); x.features.forEach(f => { if (tf?.features.some(g => g.name === f.name)) f.hours = Math.max(1, Math.round(f.hours * 0.8)); }); }, 'Reuse from a previous build');
+    const reuse = () => go(journeyLink(p, 'proposal', 'scope'));
     return <StepFrame {...F} title="Is it worth it — for you and for them?" lede={e.targetPrice ? <>We suggest <strong>{usd(e.targetPrice)}</strong>: your delivery cost at a {p.pricing.targetMargin}% target margin. You decide the price.</> : 'Set a valid price.'} wide
       help={{ prompt: 'Want an expert to review these estimates?', kinds: ['consultation', 'implementation'] }}
       badge={<FillDemo onFill={() => { if (e.targetPrice) edit(x => { x.pricing.price = Math.ceil(e.targetPrice! / 50) * 50; }, 'Price set to target margin'); }} />}
       primary={<Button variant="primary" size="lg" disabled={errs.length > 0} onClick={() => { if (loss && !confirm(`This price loses ${usd(-e.profit)}. Confirm anyway?`)) return; setJourney(p.id, (jj, x) => { jj.ecoFp = ecoFingerprint(x); }); done(); }}>Confirm economics</Button>}>
       <div className="figures">
-        <div><span>Delivery cost</span><strong>{usd(e.cost)}</strong><small>{p.pricing.hours} h × {usd(p.pricing.hourlyCost, 2)}{p.pricing.directCosts ? ` + ${usd(p.pricing.directCosts)}` : ''}</small></div>
+        <div><span>Delivery cost</span><strong>{usd(e.cost)}</strong><small>{e.direct ? 'Direct estimate' : `${p.pricing.hours} h × ${usd(p.pricing.hourlyCost, 2)}${e.expenses ? ` + ${usd(e.expenses)} expenses` : ''}`}</small></div>
         <div><span>Client price</span><strong>{usd(p.pricing.price)}</strong><small>one-time</small></div>
         <div><span>Gross profit</span><strong style={{ color: loss ? 'var(--red)' : 'var(--green)' }}>{usd(e.profit)}</strong><small>price − cost</small></div>
         <div><span>Gross margin</span><strong style={{ color: loss ? 'var(--red)' : undefined }}>{pct(e.margin)}</strong><small>target {p.pricing.targetMargin}%</small></div>
-        <div><span>Client benefit</span><strong>{cv ? usd(cv.monthly) : '—'}<small>/mo</small></strong><small>{p.pricing.valueConfirmed ? 'confirmed with client' : 'estimate'}</small></div>
+        <div><span>{capacity?'Staff capacity value':'Client benefit'}</span><strong>{cv ? usd(cv.monthly) : '—'}<small>/mo</small></strong><small>{p.pricing.valueConfirmed ? 'inputs confirmed' : 'illustrative estimate'}</small></div>
       </div>
       {loss && <div className="item" style={{ border: '1px solid #fecaca', background: 'var(--red-soft)', borderRadius: 12 }}><span className="item-icon" style={{ background: '#fff', color: 'var(--red)' }}><AlertTriangle size={16} /></span>
         <div className="item-text"><strong>This price loses {usd(-e.profit)} ({pct(e.margin)})</strong><small>Break-even is {usd(e.breakEven)}. Choose a way to recover:</small>
           <div className="row wrap" style={{ marginTop: 8 }}>{e.targetPrice && <Button size="sm" onClick={() => edit(x => { x.pricing.price = e.targetPrice!; }, 'Price set to target margin')}>Price at {p.pricing.targetMargin}% margin · {usd(e.targetPrice)}</Button>}
             <Button size="sm" variant="ghost" onClick={() => edit(x => { x.pricing.price = e.breakEven; }, 'Price set to break-even')}>Break even · {usd(e.breakEven)}</Button>
             <Button size="sm" variant="ghost" onClick={() => go(journeyLink(p, 'proposal', 'scope'))}>Smaller scope</Button>
-            <Button size="sm" variant="ghost" onClick={reuse}>Reuse a previous build (−20% effort)</Button></div></div></div>}
+            <Button size="sm" variant="ghost" onClick={reuse}>Review reusable work</Button></div></div></div>}
       <div className="grid-2" style={{ alignItems: 'start' }}>
         <div className="hero-card"><span className="cp-label">Compared</span>
           <div className="bars">
             <div className="bar-row"><span>Your cost</span><div className="bar muted"><i style={{ width: `${e.cost / max * 100}%` }} /></div><strong>{usd(e.cost)}</strong></div>
             <div className="bar-row"><span>Client price</span><div className="bar"><i style={{ width: `${p.pricing.price / max * 100}%` }} /></div><strong>{usd(p.pricing.price)}</strong></div>
-            <div className="bar-row"><span>Client benefit / yr</span><div className="bar profit"><i style={{ width: `${(cv?.monthly ?? 0) * 12 / max * 100}%` }} /></div><strong>{cv ? usd(cv.monthly * 12) : '—'}</strong></div>
+            <div className="bar-row"><span>{capacity?'Capacity value / yr':'Client benefit / yr'}</span><div className="bar profit"><i style={{ width: `${(cv?.monthly ?? 0) * 12 / max * 100}%` }} /></div><strong>{cv ? usd(cv.monthly * 12) : '—'}</strong></div>
           </div>
           <dl className="kv" style={{ fontSize: 13.5 }}>
             <div><dt>After sales time</dt><dd className="tnum">{usd(e.contribution)} <span className="muted">({p.pricing.presalesHours} h unpaid = {usd(e.presales)})</span></dd></div>
@@ -98,33 +99,34 @@ export function ProposalStep({ p, step }: { p: Proposal; step: string }) {
       <details className="hero-card"><summary style={{ fontWeight: 600, cursor: 'pointer' }}>Client benefit — {model.label.toLowerCase()} {cv && <span className="muted" style={{ fontWeight: 400 }}>· {cv.sentence}</span>}</summary>
         <div className="grid-2" style={{ marginTop: 12 }}>{model.fields.map(f => <NumField key={f.key} label={f.label} value={p.pricing.value[f.key] ?? 0} prefix={f.money ? '$' : undefined} suffix={f.unit} tag={p.pricing.valueConfirmed ? 'confirmed' : 'estimate'} onCommit={n => edit(x => { x.pricing.value[f.key] = n; x.pricing.valueConfirmed = false; }, 'Value assumptions updated')} />)}</div>
         <Toggle checked={p.pricing.valueConfirmed} onChange={on => edit(x => { x.pricing.valueConfirmed = on; }, 'Value confirmation')} label={`${c.name} agreed these figures`} description="Until then the pitch says “estimate”. If the benefit can’t be verified, keep it as an estimate." /></details>
-      <details className="hero-card"><summary style={{ fontWeight: 600, cursor: 'pointer' }}>Cost assumptions</summary>
-        <div className="grid-2" style={{ marginTop: 12 }}>
-          {activeFeatures(p).map(f => <NumField key={f.id} label={f.name} suffix="h" value={f.hours} onCommit={n => edit(x => { x.features.find(y => y.id === f.id)!.hours = n; }, 'Effort updated')} />)}
-          <NumField label="Loaded hourly cost" prefix="$" value={p.pricing.hourlyCost} hint="Pay, overheads and tools per hour" onCommit={n => edit(x => { x.pricing.hourlyCost = n; }, 'Rate updated')} />
-          <NumField label="External expenses" prefix="$" value={p.pricing.directCosts} hint="Licences, partner fees" onCommit={n => edit(x => { x.pricing.directCosts = n; }, 'Direct costs updated')} />
-          <NumField label="Unpaid sales hours" suffix="h" value={p.pricing.presalesHours} onCommit={n => edit(x => { x.pricing.presalesHours = n; }, 'Sales effort updated')} />
-          <NumField label="Support hours per month" suffix="h" value={p.pricing.maintenanceHours} onCommit={n => edit(x => { x.pricing.maintenanceHours = n; }, 'Support effort updated')} />
-        </div></details>
+      <details className="cost-settings"><summary>Cost assumptions</summary>
+        <div className="grid-2">
+          <label className="field"><span>Delivery cost method</span><select className="input" value={p.pricing.costMode ?? 'detailed'} onChange={ev=>{
+            const mode=ev.target.value as 'direct'|'detailed';
+            edit(x=>{x.pricing.costMode=mode;if(mode==='direct'&&x.pricing.directEstimate===undefined)x.pricing.directEstimate=e.cost;},'Delivery cost method changed');
+          }}><option value="detailed">Hours and expenses</option><option value="direct">Direct estimate</option></select></label>
+          {e.direct ? <NumField label="Direct delivery estimate" prefix="$" value={p.pricing.directEstimate??0} hint="Replaces implementation hours and expenses in this calculation." onCommit={n=>edit(x=>{x.pricing.directEstimate=n;},'Direct estimate updated')}/> :
+            <NumField label="Other direct expenses" prefix="$" value={p.pricing.directCosts} onCommit={n=>edit(x=>{x.pricing.directCosts=n;},'Direct expenses updated')}/>}
+          <NumField label="Loaded hourly cost" prefix="$" value={p.pricing.hourlyCost} hint={e.direct?'Used for presales and support time.':'Pay, overheads and tools per hour.'} onCommit={n=>edit(x=>{x.pricing.hourlyCost=n;},'Loaded rate updated')}/>
+          {!e.direct&&expenseLines.map(line=><NumField key={line.key} label={line.label} prefix="$" value={p.pricing.costs?.[line.key]??0} hint={line.hint} onCommit={n=>edit(x=>{x.pricing.costs={...noCosts,...x.pricing.costs,[line.key]:n};},'Delivery expense updated')}/>)}
+          <NumField label="Unpaid sales hours" suffix="h" value={p.pricing.presalesHours} onCommit={n=>edit(x=>{x.pricing.presalesHours=n;},'Sales effort updated')}/>
+          <NumField label="Support hours per month" suffix="h" value={p.pricing.maintenanceHours} onCommit={n=>edit(x=>{x.pricing.maintenanceHours=n;},'Support effort updated')}/>
+          <NumField label="Monthly support expenses" prefix="$" value={p.pricing.maintenanceExpenses??0} onCommit={n=>edit(x=>{x.pricing.maintenanceExpenses=n;},'Support expenses updated')}/>
+          <label className="field"><span>Assumed win rate (%)</span><input aria-label="Assumed win rate (%)" className="input" type="number" min={0} max={100} key={p.pricing.winRate} defaultValue={p.pricing.winRate} onBlur={ev=>{
+            const raw=ev.target.value;const n=raw===''?undefined:Number(raw);
+            if(n!==undefined&&(!Number.isFinite(n)||n<0||n>100)){ev.target.value=String(p.pricing.winRate??'');toast('Enter a win rate from 0 to 100.','error');return;}
+            if(n!==p.pricing.winRate)edit(x=>{x.pricing.winRate=n;},'Win rate assumption updated');
+          }}/></label>
+          {e.expectedContribution!==null&&<p>Expected contribution per pursuit <strong>{usd(e.expectedContribution)}</strong></p>}
+        </div>
+        {!e.direct&&<details><summary>Hours by feature · {p.pricing.hours} h</summary><div className="grid-2">{activeFeatures(p).map(f=><NumField key={f.id} label={f.name} suffix="h" value={f.hours} onCommit={n=>edit(x=>{x.features.find(y=>y.id===f.id)!.hours=n;},'Effort updated')}/>)}</div></details>}
+      </details>
     </StepFrame>;
   }
 
   if (step === 'scope') return <ScopeStep p={p} onDone={() => { if (stepDone(p, 'proposal', 'economics') && !economicsFresh(getStore().proposals.find(x => x.id === p.id)!)) { markStep(p.id, 'proposal', 'scope'); toast('Scope changed — check the price before you continue', 'info'); go(journeyLink(p, 'proposal', 'economics')); } else done(); }} />;
 
-  if (step === 'demo') return <StepFrame {...F} title={`Show ${c.name} how it works`} lede="One interactive demo, reused in the pitch, the walkthrough and a shareable link." wide help={{ prompt: 'Need a demo of something custom?', kinds: ['consultation'] }}
-    primary={<Button variant="primary" size="lg" disabled={!t} onClick={() => done()}>The demo is ready</Button>}>
-    {t ? <div className="grid-2" style={{ alignItems: 'start' }}>
-      <div className="stack-sm"><span className="cp-label">Interactive demo</span><DemoApp t={t} client={c.name} context={ctx} /></div>
-      <div className="stack">
-        <div className="stack-sm"><span className="cp-label">Playable walkthrough</span><Storyboard t={t} client={c.name} context={ctx} /></div>
-        <div className="hero-card" style={{ gap: 10 }}><span className="cp-label">Demo link</span>
-          <div className="row wrap"><a className="text-link row" href={href(`demo/${p.id}`)} target="_blank" rel="noreferrer">Open demo <ExternalLink size={13} /></a>
-            <Button size="sm" variant="ghost" icon={<Copy size={13} />} onClick={() => navigator.clipboard?.writeText(location.origin + location.pathname + href(`demo/${p.id}`)).then(() => toast('Link copied'), () => toast('Copy failed', 'error'))}>Copy</Button></div>
-          <small className="muted">Opens in this browser only — it isn’t publicly hosted.</small>
-          <span className="cp-label" style={{ marginTop: 6 }}>MCP connection</span><small className="muted">No endpoint exists until the solution is deployed to NitroCloud. Connection details appear after live verification.</small></div>
-      </div></div>
-      : <div className="hero-card"><strong>Custom solutions don’t have a ready-made demo</strong><span className="muted">Ask for a developer consultation to scope a prototype.</span></div>}
-  </StepFrame>;
+  if (step === 'demo') return <DemoResources p={p} sub={sub} onDone={() => done()} />;
 
   if (step === 'presentation') return <Deck p={p} />;
 
@@ -132,34 +134,79 @@ export function ProposalStep({ p, step }: { p: Proposal; step: string }) {
   return null;
 }
 
+const demoTabs = [['interactive','Interactive demo'],['walkthrough','Playable walkthrough'],['access','Demo access'],['summary','Commercial summary']] as const;
+
+function DemoResources({ p, sub, onDone }: { p: Proposal; sub?: string; onDone: () => void }) {
+  const s=useStore(); const c=s.clients.find(x=>x.id===p.clientId)!; const t=templateById(p.templateId);
+  const section=demoTabs.some(([key])=>key===sub)?sub:'interactive';
+  const route=journeyLink(p,'proposal','demo');
+  const context=c.description+' '+c.industry;
+  const prepared=p.journey?.steps['proposal.demo'];
+  const title=demoTabs.find(([key])=>key===section)?.[1];
+  return <StepFrame p={p} stage="proposal" step="demo" title={title??'Interactive demo'} lede={prepared?'Resources reviewed.':'Review what you will share with '+c.name+'.'} wide
+    help={{prompt:'Need a custom prototype?',kinds:['consultation']}}
+    primary={<Button variant="primary" size="lg" onClick={onDone}>{t?'The demo is ready':'Continue with commercial summary'}</Button>}>
+    <nav className="resource-tabs" aria-label="Demonstration resources">{demoTabs.map(([key,label])=><a key={key} href={href(route+'/'+key)} aria-current={section===key?'page':undefined}>{label}</a>)}</nav>
+    {section==='interactive'&&(t?<DemoApp t={t} client={c.name} context={context}/>:<p>No interactive demo is available for this custom scope. Use the commercial summary or request a developer consultation.</p>)}
+    {section==='walkthrough'&&(t?<Storyboard t={t} client={c.name} context={context}/>:<p>A playable walkthrough is not available for this proposal.</p>)}
+    {section==='access'&&<div className="stack-sm">
+      {t&&<div className="row wrap"><a className="text-link row" href={href('demo/'+p.id)} target="_blank" rel="noreferrer">Open demo <ExternalLink size={13}/></a>
+        <Button size="sm" variant="ghost" icon={<Copy size={13}/>} onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+location.pathname+href('demo/'+p.id));toast('Local demo link copied');}catch{toast('Open the demo and copy its address.','info');}}}>Copy local link</Button></div>}
+      <p>{t?'The demo opens in this browser with the same saved scenario.':'No demo link is available for this scope.'}</p><p className="muted">This prototype has no live MCP endpoint.</p>
+    </div>}
+    {section==='summary'&&<div className="stack"><dl className="summary">
+      {[['Proposed outcome',p.outcome],['Project investment',usd(p.pricing.price)],['Estimated monthly service',usd(economics(p.pricing).clientMonthly)]].map(([label,value])=><div className="summary-row" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <a className="text-link" href={href(journeyLink(p,'proposal','economics'))}>Edit commercial assumptions</a></div>}
+  </StepFrame>;
+}
+
 /* ---------- Commercial evidence ---------- */
+const evidenceKinds: [EvidenceKind, string][] = [['industry', 'Industry context'], ['customer', 'Customer needs'], ['existing', 'Existing solutions'], ['value', 'Client-specific value']];
+
 function EvidenceStep({ p, onDone }: { p: Proposal; onDone: () => void }) {
   const s = useStore(); const c = s.clients.find(x => x.id === p.clientId)!;
   const list = p.journey?.evidence ?? evidenceDefaults(s, p);
-  const [add, setAdd] = useState({ claim: '', source: '', url: '' });
-  const save = (fn: (all: Evidence[]) => void) => setJourney(p.id, j => { const all = j.evidence ?? evidenceDefaults(getStore(), p); fn(all); j.evidence = all; });
-  const stance = { supports: ['fact', 'Supports'], mixed: ['assume', 'Mixed evidence'], caution: ['assume', 'Use with care'] } as const;
-  const row = (x: Evidence) => <div key={x.id} className={`item ${x.use ? '' : 'off'}`}>
-    <input type="checkbox" checked={x.use} onChange={() => save(all => { const y = all.find(z => z.id === x.id)!; y.use = !y.use; })} aria-label={`Use: ${x.claim}`} style={{ width: 18, height: 18, marginTop: 4, accentColor: 'var(--accent)' }} />
-    <div className="item-text"><strong style={{ fontWeight: 400 }}>{x.claim}</strong>
-      <small>{x.url ? <a className="text-link" href={x.url} target="_blank" rel="noreferrer">{x.source} <ExternalLink size={11} /></a> : x.source}</small> <span className={stance[x.stance][0]}>{stance[x.stance][1]}</span>{x.internal && <span className="tag-plain">For you only — not shown to the client</span>}</div>
-    {x.own && <button className="icon-btn" aria-label="Remove" onClick={() => save(all => { all.splice(all.findIndex(z => z.id === x.id), 1); })}><Trash2 size={14} /></button>}
-  </div>;
-  const client = list.filter(x => !x.url && !x.id.startsWith('market')); const market = list.filter(x => x.url || x.id.startsWith('market'));
-  return <StepFrame p={p} stage="proposal" step="evidence" title="Why would they buy?" lede="The strongest reasons, with sources. Client facts and market evidence are kept apart." wide
-    info={{ why: 'Agencies win on credibility. A couple of sourced facts beat a page of claims — and clients notice invented numbers.', example: 'Gartner (2024): only 14% of service issues are fully resolved in self-service.' }}
-    badge={<FillDemo onFill={() => setAdd({ claim: `${c.name}’s team estimates repeat questions take about 10 hours a week.`, source: `${c.name} — call notes`, url: '' })} />}
-    help={{ prompt: 'Need stronger evidence?', kinds: ['consultation'] }}
-    primary={<Button variant="primary" size="lg" disabled={!list.some(x => x.use)} onClick={() => { if (!p.journey?.evidence) save(() => undefined); onDone(); }}>Use this evidence</Button>}>
-    <span className="cp-label">About {c.name}</span>
-    <div className="item-list">{client.length ? client.map(row) : <div className="item"><small className="muted">No client facts recorded yet — add one below from your conversations.</small></div>}</div>
-    <span className="cp-label">Market evidence</span>
-    <div className="item-list">{market.length ? market.map(row) : <div className="item"><small className="muted">No verified source in our library for this solution yet. Add one you trust, or rely on client facts.</small></div>}</div>
-    <form className="hero-card" onSubmit={ev => { ev.preventDefault(); if (!add.claim.trim() || !add.source.trim()) return toast('Add the finding and its source.', 'error'); if (add.url && !/^https?:\/\//.test(add.url)) return toast('Use a full link starting with https://', 'error'); save(all => { all.push({ id: uid('ev'), claim: add.claim.trim(), source: add.source.trim(), url: add.url.trim(), stance: 'supports', use: true, own: true }); }); setAdd({ claim: '', source: '', url: '' }); toast('Evidence added'); }}>
-      <strong>Add your own evidence</strong>
-      <input className="input" placeholder="Finding, e.g. Elena says 22 order-status emails arrive each week" value={add.claim} onChange={e => setAdd({ ...add, claim: e.target.value })} aria-label="Finding" />
-      <div className="grid-2"><input className="input" placeholder="Source" value={add.source} onChange={e => setAdd({ ...add, source: e.target.value })} aria-label="Source" /><input className="input" placeholder="Link (optional)" value={add.url} onChange={e => setAdd({ ...add, url: e.target.value })} aria-label="Link" /></div>
-      <Button size="sm" type="submit" icon={<Plus size={14} />} style={{ justifySelf: 'start' }}>Add evidence</Button></form>
+  const [kind, setKind] = useState<EvidenceKind>('existing');
+  const [form, setForm] = useState<Evidence>();
+  const blank = (): Evidence => ({ id: uid('ev'), claim: '', source: '', url: '', kind, stance: 'supports', use: true, own: true });
+  const save = (change: (rows: Evidence[]) => void) => setJourney(p.id, j => { j.evidence ??= evidenceDefaults(getStore(), p); change(j.evidence); });
+  const visible = list.filter(e => (e.kind ?? (e.url ? 'industry' : 'value')) === kind);
+  const selected = list.filter(e => e.use);
+  function submit() {
+    if (!form?.claim.trim() || !form.source.trim()) return toast('Enter a finding and a source.', 'error');
+    if (form.url.trim() && !/^https?:\/\/[^ /]+/i.test(form.url.trim())) return toast('Enter a full HTTP or HTTPS source link.', 'error');
+    save(rows => {
+      const i = rows.findIndex(e => e.id === form.id);
+      const row = { ...form, claim: form.claim.trim(), source: form.source.trim(), url: form.url.trim(), reviewed: true };
+      if (i < 0) rows.push(row); else rows[i] = row;
+    });
+    setForm(undefined); toast('Evidence saved');
+  }
+  return <StepFrame p={p} stage="proposal" step="evidence" title="Why would they buy?" lede="Client facts, market context and assumptions each have a place." wide
+    badge={<FillDemo onFill={() => setForm({ ...blank(), claim: 'Illustrative assumption: incomplete enquiries may take four hours of staff follow-up each week.', source: c.name + ' · fictional agency notes', internal: true })} />}
+    primary={<Button variant="primary" size="lg" onClick={() => { save(rows => rows.filter(e => e.use).forEach(e => { e.reviewed = true; })); onDone(); }}>Use this evidence</Button>}>
+    <div className="resource-tabs" role="group" aria-label="Evidence categories">{evidenceKinds.map(([key, label]) => <button key={key} aria-pressed={kind === key} onClick={() => { setKind(key); setForm(undefined); }}>{label}</button>)}</div>
+    <div className="item-list">{visible.length ? visible.map(e => <div className="item" key={e.id}>
+      <input type="checkbox" checked={e.use} aria-label={'Include ' + e.claim} onChange={() => save(rows => { const row = rows.find(x => x.id === e.id)!; row.use = !row.use; row.reviewed = true; })} />
+      <div className="item-text"><strong>{e.claim}</strong><small>{e.url ? <a className="text-link" href={e.url} target="_blank" rel="noreferrer">{e.source} <ExternalLink size={11} /></a> : e.source}{e.scope ? ' · ' + e.scope : ''}</small>
+        <small> · {e.internal ? 'Agency only · ' : ''}{e.stance === 'caution' ? 'Limit or caution' : e.stance === 'mixed' ? 'Mixed evidence' : 'Supporting context'}</small>
+        {e.attachment && <a className="text-link" href={e.attachment.data} download={e.attachment.name}>{e.attachment.name}</a>}</div>
+      <div className="row"><Button size="sm" variant="ghost" onClick={() => setForm({ ...e })}>Edit</Button>{e.own && <button className="icon-btn" aria-label="Remove evidence" onClick={() => save(rows => { const i = rows.findIndex(x => x.id === e.id); if (i >= 0) rows.splice(i, 1); })}><Trash2 size={14} /></button>}</div>
+    </div>) : <p className="muted">No source recorded here. Add one if it helps the decision.</p>}</div>
+    {form ? <form className="cost-settings stack" onSubmit={ev => { ev.preventDefault(); submit(); }} aria-label="Evidence details">
+      <label className="field"><span>Finding</span><textarea className="input textarea" rows={3} value={form.claim} onChange={ev => setForm({ ...form, claim: ev.target.value })} /></label>
+      <div className="grid-2"><label className="field"><span>Source</span><input className="input" value={form.source} onChange={ev => setForm({ ...form, source: ev.target.value })} /></label>
+      <label className="field"><span>Source link (optional)</span><input className="input" value={form.url} onChange={ev => setForm({ ...form, url: ev.target.value })} /></label></div>
+      <label className="field"><span>Attach reference (optional)</span><input className="input" type="file" accept=".pdf,.txt,.png,.jpg,.jpeg" onChange={ev => {
+        const file = ev.target.files?.[0]; if (!file) return;
+        if (file.size > 200000 || !['application/pdf', 'text/plain', 'image/png', 'image/jpeg'].includes(file.type)) return toast('Choose a PDF, text file or image under 200 KB.', 'error');
+        const reader = new FileReader(); reader.onload = () => setForm(current => current?.id === form.id ? { ...current, attachment: { name: file.name, data: String(reader.result) } } : current); reader.readAsDataURL(file);
+      }} /></label>
+      <label className="check"><input type="checkbox" checked={!!form.internal} onChange={ev => setForm({ ...form, internal: ev.target.checked })} />Keep this evidence private</label>
+      <div className="row"><Button type="submit" size="sm">Save evidence</Button><Button type="button" size="sm" variant="ghost" onClick={() => setForm(undefined)}>Cancel</Button></div>
+    </form> : <Button size="sm" icon={<Plus size={14} />} onClick={() => setForm(blank())}>Add evidence</Button>}
+    <details className="cost-settings"><summary>Business case · {selected.length} selected sources</summary>
+      {selected.length ? <ul>{selected.map(e => <li key={e.id}>{e.client ?? e.claim}</li>)}</ul> : <p>No evidence selected. Confirm the opportunity with the client before relying on the estimate.</p>}</details>
   </StepFrame>;
 }
 
@@ -182,7 +229,9 @@ function ScopeStep({ p, onDone }: { p: Proposal; onDone: () => void }) {
   };
   const addInt = () => {
     if (!ni.trim()) return;
-    const known = templates.flatMap(x => x.integrations).find(i => i.name.toLowerCase().includes(ni.trim().toLowerCase()));
+    const query=ni.trim().toLowerCase();
+    const known=templates.flatMap(x=>x.integrations).find(i=>i.id===query||i.name.toLowerCase()===query);
+    if(p.integrations.some(i=>i.id===known?.id||i.name.toLowerCase()===query))return toast('This integration is already in scope.','info');
     editProposal(p.id, x => { x.integrations.push(known ? { ...known } : { id: uid('int'), name: ni.trim(), readiness: 'custom', authorization: `${c.name} provides API access — connector to be built` }); }, 'Integration added');
     toast(known ? `${known.name} added` : `${ni.trim()} isn’t a documented integration — added as custom work`, known ? 'success' : 'info'); setNi('');
   };
@@ -291,15 +340,16 @@ function Deck({ p }: { p: Proposal }) {
 export function SlideView({ p, slide }: { p: Proposal; slide: Slide }) {
   const s = useStore(); const c = s.clients.find(x => x.id === p.clientId)!; const org = s.orgs.find(o => o.id === p.orgId)!; const t = templateById(p.templateId); const e = economics(p.pricing);
   const brand = p.journey?.brand; const lines = slide.body.split('\n').filter(Boolean);
-  const logos = <div className="slide-logos">{brand?.showAgencyLogo !== false && org.logo && <img src={org.logo} alt={org.name} />}{brand?.clientLogo && <img src={brand.clientLogo} alt={c.name} />}</div>;
+  const logos = <div className="slide-logos">{brand?.showAgencyLogo !== false && org.logo && <span style={{background:org.logoPlate}}><img src={org.logo} alt={org.name} /></span>}{(brand?.clientLogo??c.logo) && <span style={{background:c.logoPlate}}><img src={brand?.clientLogo??c.logo} alt={c.name} /></span>}</div>;
   const foot = <span className="slide-foot">{org.name} · Prepared for {c.name}</span>;
   const wrap = (eyebrow: string, body: React.ReactNode, cls = '') => <div className={`slide ${cls}`}>{logos}<span className="slide-eyebrow">{eyebrow}</span><h2>{slide.title}</h2>{body}{cls !== 'cover' && foot}</div>;
-  if (slide.kind === 'cover') return wrap(brand?.title ?? `${org.name} × ${c.name}`, <p>{slide.body}</p>, 'cover');
+  if (slide.kind === 'cover') return wrap(brand?.title ?? `${org.name} × ${c.name}`, <><p>{slide.body}</p>{c.id==='c_awl'&&<p className="slide-disclosure">Illustrative proposal · AWL has not approved this project.</p>}</>, 'cover');
   if (slide.kind === 'demo' && t) return <div className="slide" style={{ alignContent: 'start' }}>{logos}<span className="slide-eyebrow">Interactive demo · simulated</span><h2 style={{ fontSize: 'clamp(16px,2vw,26px)' }}>{slide.title}</h2><div style={{ transform: 'scale(.8)', transformOrigin: 'top left', width: '125%' }}><DemoApp t={t} client={c.name} context={c.description} compact /></div></div>;
+  if (slide.kind === 'scope') return wrap('Proposed scope', <ul>{activeFeatures(p).map(f=><li key={f.id}>{f.name}</li>)}</ul>);
   if (slide.kind === 'evidence') { const ev = (p.journey?.evidence ?? []).filter(x => x.use && !x.internal).slice(0, 3); return wrap('Evidence', ev.length ? <ul>{ev.map(x => <li key={x.id}>{x.client ?? x.claim}{x.url && <em style={{ color: '#94a3b8' }}> — {x.source.split(' —')[0]}</em>}</li>)}</ul> : <p>Evidence will be added after review.</p>); }
-  if (slide.kind === 'value') { const v = t ? clientValue(t.valueModel, p.pricing.value) : null; return wrap('Expected benefit', v ? <><div className="bigfig">{usd(v.monthly)}<span style={{ fontSize: '40%' }}>/month</span></div><p>{v.sentence}. {p.pricing.valueConfirmed ? 'Based on figures we agreed together.' : 'An estimate from assumptions we’ll confirm with you — not a guarantee.'}</p></> : <p>{slide.body}</p>); }
+  if (slide.kind === 'value') { const v = t ? clientValue(t.valueModel, p.pricing.value) : null; const capacity=t&&['support','processing','time'].includes(t.valueModel); return wrap(capacity?'Value of staff capacity':'Estimated benefit', v ? <><div className="bigfig">{usd(v.monthly)}<span style={{ fontSize: '40%' }}>/month</span></div><p>{v.sentence}. {p.pricing.valueConfirmed ? 'Based on client-confirmed inputs.' : 'Illustrative assumptions for pilot review.'}{capacity?' This estimates time staff could use elsewhere.':''}</p></> : <p>{slide.body}</p>); }
   if (slide.kind === 'plan') return wrap('Delivery', <div className="flowline">{lines.map((l, n) => <div key={l}><b>Step {n + 1}</b>{l}</div>)}</div>);
-  if (slide.kind === 'investment') return wrap('Investment', <><div className="bigfig">{usd(p.pricing.price)}</div><p>One-time implementation{e.clientMonthly > 0 ? `, then ${usd(e.clientMonthly)}/month for support, hosting and AI usage (usage billed at cost).` : '.'}</p><p><strong style={{ color: '#0f172a' }}>Next:</strong> confirm scope · short agreement · kick-off within a week of signature.</p></>);
+  if (slide.kind === 'investment') return wrap('Investment', <><div className="bigfig">{usd(p.pricing.price)}</div><p>One-time implementation{e.clientMonthly > 0 ? `, then ${usd(e.clientMonthly)}/month for support, hosting and AI usage (usage billed at cost).` : '.'}</p><p><strong style={{ color: '#0f172a' }}>Next:</strong> confirm scope · short agreement · agree a kick-off date.</p></>);
   const eyebrows: Record<string, string> = { problem: 'The problem', why: 'Why now', solution: 'Our proposal' };
   return wrap(eyebrows[slide.kind] ?? categoryName(t?.category ?? 'assistant'), lines.length > 1 ? <ul>{lines.map(l => <li key={l}>{l}</li>)}</ul> : <p>{slide.body}</p>);
 }

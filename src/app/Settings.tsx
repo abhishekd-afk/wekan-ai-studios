@@ -35,7 +35,7 @@ function Team() {
     const code = feedback(invite(email, role)); if (code) { setEmail(''); setErr(''); navigator.clipboard?.writeText(link(code)).catch(() => undefined); }
   };
   return <div className="stack-lg">
-    <Card title="Invite a teammate" action={<FillDemo onFill={() => setEmail('sam.ortiz@northstar.example')} />}><div className="stack">
+    <Card title="Invite a teammate" action={<FillDemo onFill={() => setEmail('sam.ortiz@wekan.demo')} />}><div className="stack">
       <div className="row" style={{ alignItems: 'flex-start' }}><div style={{ flex: 1 }}><Input label="Email" value={email} onChange={e => { setEmail(e.target.value); setErr(''); }} error={err || undefined} placeholder="name@agency.com" /></div>
         <div style={{ width: 140 }}><Select label="Role" value={role} onChange={e => setRole(e.target.value as Role)} options={['Member', 'Admin']} /></div></div>
       <div className="row-between"><Simulated>No email is sent — share the link</Simulated><Button variant="primary" onClick={send}>Create invitation</Button></div>

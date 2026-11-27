@@ -57,6 +57,18 @@ export const templates: Template[] = [
       { user: 'About 40 units, starting in March.', reply: 'That fits our commercial team. I’ve shared your details with {client} — would Tuesday or Thursday suit a call?', card: 'booking' },
       { reply: 'A qualified lead with a summary is created in HubSpot and the sales owner is emailed.', card: 'crm' },
     ] }),
+  T({ id: 'enquiry-assistant', name: 'Customer Care & Enquiry Assistant', alias: { legal: 'Customer Care & Legal Enquiry Assistant' }, ...base('assistant', 'configurable', 'support'),
+    pitch: 'Explains the firm’s services from approved content, helps visitors find the right service area, and turns real enquiries into complete service requests for the team.',
+    buyers: 'Professional-services firms with many first-time enquiries', whenToSell: 'Prospective clients ask similar first questions, or enquiries arrive incomplete and need back-and-forth before anyone can respond.', whenNotTo: 'An existing assistant or intake process already answers and routes enquiries well — improve it instead of adding another.',
+    features: [F('Approved service knowledge base', 6), F('Service-area guidance', 4), F('Enquiry intake and service request', 6), F('Hand-off to the right professional', 4), F('Website widget', 4), F('English and Spanish responses', 4, true)],
+    integrations: [EMAIL], clientInputs: ['Approved service descriptions', 'Escalation contacts per practice area', 'What may and may not be answered'],
+    directCosts: 0, monthlyRunning: 40, keywords: ['legal', 'lawyer', 'lawyers', 'law firm', 'enquiries', 'enquiry', 'inquiries', 'service request', 'consultation', 'practice area', 'professional services', 'immigration', 'contracts'],
+    architecture: ['Website chat widget (NitroChat)', 'NitroStack MCP server (service lookup, create enquiry tools)', 'Approved service content', 'Email hand-off to the team', 'NitroCloud'],
+    persona: 'Prospective client', steps: [
+      { user: 'Do you provide immigration assistance for businesses relocating employees?', reply: '{client} lists immigration services, including visas and residence permits. I can’t give legal advice, but I can pass your request to the right professional.', card: 'service' },
+      { user: 'Yes please — we are moving three engineers in March.', reply: 'Thanks. I’ve prepared a service request with your timeline and team size. A member of the team will reply with a service proposal.', card: 'request' },
+      { reply: 'The team receives a complete request, tagged “Immigration”, with the visitor’s contact details. Fees and advice come from a professional, never from the assistant.' },
+    ] }),
   T({ id: 'customer-support', name: 'Customer Support Assistant', ...base('assistant', 'one-click', 'support'),
     pitch: 'Answers repeat customer questions from approved help content and hands anything else to staff with context.',
     buyers: 'Any business with repetitive support questions', whenToSell: 'The same questions arrive daily and the answers already exist in an FAQ or help docs.', whenNotTo: 'Questions need account-specific data the client cannot share, or the helpdesk’s built-in AI already covers it.',
@@ -112,6 +124,17 @@ export const templates: Template[] = [
       { reply: 'New intake form received from {client}’s portal.', card: 'doc' },
       { reply: '9 of 10 fields extracted. "Policy number" is missing — sent to the review queue.', card: 'fields' },
       { reply: 'Reviewer fills one field; the record is exported to the destination system.', card: 'done' },
+    ] }),
+  T({ id: 'enquiry-routing', name: 'Enquiry Routing Automation', alias: { legal: 'Legal Enquiry Routing Automation' }, ...base('automation', 'configurable', 'processing'),
+    pitch: 'Reads each incoming enquiry, suggests the service area and urgency, and routes it to the right person with a short summary.',
+    buyers: 'Firms where staff sort and forward every enquiry by hand', whenToSell: 'Someone reads every enquiry to decide who should handle it, and enquiries wait while that happens.', whenNotTo: 'Volumes are low or one person handles every enquiry anyway.',
+    features: [F('Enquiry classification', 8), F('Routing rules per service area', 6), F('Summary for the assigned professional', 4), F('Daily unassigned-enquiry digest', 4, true)],
+    integrations: [EMAIL], clientInputs: ['Service areas and owners', 'Routing rules', 'Shared enquiry inbox'],
+    directCosts: 0, monthlyRunning: 30, keywords: ['legal', 'routing', 'classify', 'enquiries', 'inbox', 'triage', 'practice area', 'manual intervention'],
+    architecture: ['Shared enquiry inbox', 'NitroStack Workflows (classify, route)', 'Email notifications', 'NitroCloud'],
+    persona: 'Coordinator', steps: [
+      { reply: 'New enquiry: “We need to register our trademark in Colombia.” Suggested area: Intellectual property · Normal urgency.', card: 'route' },
+      { reply: 'Routed to the IP coordinator with a three-line summary. The coordinator can change the area with one click.' },
     ] }),
   T({ id: 'lead-routing', name: 'Lead Routing and Follow-up', ...base('automation', 'configurable', 'leads'),
     pitch: 'Scores new leads, assigns the right owner and sends a first follow-up so no enquiry waits.',
@@ -186,7 +209,7 @@ export const templates: Template[] = [
       { user: 'Stock of model X40 in the east warehouse?', reply: '120 units at {client}’s east warehouse. Your dealer price is $412.', card: 'stock' },
       { user: 'Where is order 5521?', reply: 'Shipped yesterday, arriving Thursday.', card: 'status' },
     ] }),
-  T({ id: 'status-portal', name: 'Order and Service Status Portal', ...base('app', 'configurable', 'support'),
+  T({ id: 'status-portal', name: 'Order and Service Status Portal', alias: { legal: 'Client Service Status Portal' }, ...base('app', 'configurable', 'support'),
     pitch: 'Customers check order or service status themselves instead of calling.',
     buyers: 'Logistics, repair and service businesses', whenToSell: '“Where is my order / job?” is a top reason customers call.', whenNotTo: 'Status data is not recorded anywhere digital.',
     features: [F('Lookup by reference', 10), F('Status timeline', 10), F('Exception explanations', 8), F('Notifications', 8, true)],
@@ -228,6 +251,16 @@ export const templates: Template[] = [
     persona: 'Customer', steps: [{ user: 'Can I get last month’s invoice?', reply: 'Here’s invoice #1042 from {client}, paid on the 3rd.', card: 'invoice' }] }),
 
   // 4. AI enablement & MCP integrations
+  T({ id: 'knowledge-mcp', name: 'Service Knowledge MCP Server', alias: { legal: 'Legal Knowledge & Service Integration' }, ...base('integration', 'configurable', 'access'),
+    pitch: 'Makes approved service information and selected request tools available to ChatGPT, Claude and other MCP-capable assistants.',
+    buyers: 'Firms whose clients already use AI assistants', whenToSell: 'Clients or staff already ask AI assistants about the firm’s services and get generic answers.', whenNotTo: 'The firm has no approved, current service content yet.',
+    features: [F('Approved content as MCP resources', 8), F('Service lookup tool', 6), F('Create-enquiry tool with permissions', 8), F('Usage logging', 4)],
+    integrations: [EMAIL], clientInputs: ['Approved service content', 'Which actions AI assistants may take'],
+    directCosts: 0, monthlyRunning: 35, keywords: ['mcp', 'chatgpt', 'claude', 'knowledge', 'legal', 'services'],
+    architecture: ['ChatGPT / Claude (MCP clients)', 'NitroStack MCP server (resources + tools)', 'Approved service content', 'NitroCloud'],
+    persona: 'Assistant user', steps: [
+      { user: 'Which firms in Santo Domingo help with trademark registration?', reply: 'Using {client}’s approved service information: trademark registration is offered under Intellectual property. Want me to start an enquiry?', card: 'service' },
+    ] }),
   T({ id: 'saas-to-chatgpt', name: 'SaaS to ChatGPT', ...base('integration', 'configurable', 'access'),
     pitch: 'Makes a client’s software product usable from ChatGPT and Claude through an MCP server and app.',
     buyers: 'SaaS companies with an API', whenToSell: 'Their customers already use AI assistants and the product has a usable API.', whenNotTo: 'No public or internal API exists yet.',
@@ -278,6 +311,8 @@ export const templates: Template[] = [
     steps: [{ user: 'Check status of job 4410', reply: 'Calling {client} API → get_job. Job 4410 is awaiting parts.', card: 'widget' }] }),
 ];
 
+/** Commercial name in the client's context (e.g. legal services). */
+export const nameIn = (t: Template | undefined, kind?: string) => (t && kind && t.alias?.[kind]) || t?.name || '';
 export const templateById = (id: string | null | undefined) => templates.find(t => t.id === id);
 export const categoryName = (c: Category) => categories.find(x => x.id === c)!.name;
 export const deliveryLabel: Record<Delivery, string> = {

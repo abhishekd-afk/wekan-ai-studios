@@ -3,6 +3,7 @@ import { daysAgo } from './format';
 import { defaultRates, newProject, newProposal } from './model';
 import type { Scenario } from './router';
 import { templateById } from './templates';
+import { AWL_DEMO_NOTE, WEKAN, advanceAwl, awlClient, type AwlStage } from './awlSeed';
 import type { Account, Activity, Client, Contact, Organization, Project, Proposal, Store } from './types';
 
 const empty = (): Store => ({
@@ -11,6 +12,7 @@ const empty = (): Store => ({
 });
 
 const account = (id: string, name: string, email: string): Account => ({ id, name, email, created: daysAgo(120) });
+const wekan = (o: Organization): Organization => ({ ...o, logo: WEKAN.logo, logoPlate: WEKAN.logoPlate, website: WEKAN.website, about: WEKAN.about });
 const org = (id: string, name: string, hasDevelopers = true): Organization => ({ id, name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), created: daysAgo(420), rates: { ...defaultRates }, active: true, hasDevelopers });
 let seq = 0;
 const client = (orgId: string, id: string, name: string, website: string, industry: string, size: string, description: string, created = 60): Client =>
@@ -19,22 +21,25 @@ const contact = (clientId: string, name: string, title: string, email: string, p
 const act = (clientId: string, kind: Activity['kind'], title: string, body: string, d: number, by = 'Jordan Lee', proposalId?: string): Activity => ({ id: `a${++seq}`, clientId, kind, title, body, date: daysAgo(d), by, proposalId });
 
 function northstar(s: Store, withIssue = false) {
-  const me = account('acc_jordan', 'Jordan Lee', 'jordan@northstar.example');
-  const o = org('org_northstar', 'Northstar Digital', false);
+  const me = account('acc_jordan', 'Jordan Lee', 'jordan@wekan.demo');
+  const o = wekan(org('org_northstar', WEKAN.name, true));
   const meridian = org('org_meridian', 'Meridian Advisory', false);
-  s.accounts.push(me, account('acc_ava', 'Ava Brooks', 'ava@northstar.example'));
+  s.accounts.push(me, account('acc_ava', 'Ava Brooks', 'ava@wekan.demo'));
   s.orgs.push(o, meridian);
   s.memberships.push({ accountId: me.id, orgId: o.id, role: 'Owner' }, { accountId: 'acc_ava', orgId: o.id, role: 'Member' }, { accountId: me.id, orgId: meridian.id, role: 'Admin' });
-  s.invitations.push({ code: 'inv-northstar-sam', orgId: o.id, email: 'sam@northstar.example', role: 'Member', invitedBy: me.id, created: daysAgo(1) });
+  s.invitations.push({ code: 'inv-northstar-sam', orgId: o.id, email: 'sam@wekan.demo', role: 'Member', invitedBy: me.id, created: daysAgo(1) });
   s.session = { accountId: me.id, orgId: o.id };
 
-  const bloom = client(o.id, 'c_bloom', 'Bloom & Co.', 'https://bloomandco.example', 'Retail · Shopify', '20–50', 'Shopify furniture retailer. Northstar runs their website and paid social. Customers often ask about sizes and fabrics before buying.', 90);
-  const lumen = client(o.id, 'c_lumen', 'Lumen Dental', 'https://lumendental.example', 'Healthcare', '10–20', 'Two-location dental practice. Northstar manages their website and local SEO.', 45);
+  const bloom = client(o.id, 'c_bloom', 'Bloom & Co.', 'https://bloomandco.example', 'Retail · Shopify', '20–50', 'Shopify furniture retailer. WeKan runs their website and paid social. Customers often ask about sizes and fabrics before buying.', 90);
+  const lumen = client(o.id, 'c_lumen', 'Lumen Dental', 'https://lumendental.example', 'Healthcare', '10–20', 'Two-location dental practice. WeKan manages their website and local SEO.', 45);
   const harbor = client(o.id, 'c_harbor', 'Harbor Home', 'https://harborhome.example', 'Retail · Shopify', '50–100', 'Home goods store on Shopify. Live support assistant since spring.', 200);
   const green = client(o.id, 'c_green', 'Greenleaf Accounting', 'https://greenleaf.example', 'Professional services', '10–20', 'Accounting firm. Website retainer client.', 150);
   const cedar = client(meridian.id, 'c_cedar', 'Cedar & Finch', 'https://cedarandfinch.example', 'Professional services', '20–50', 'Accounting and advisory firm. Staff re-type data from client intake PDF forms into their practice system — roughly 300 forms a month.', 30);
-  const fern = client(o.id, 'c_fern', 'Fernwood Outdoor', 'https://fernwoodoutdoor.example', 'Retail · Shopify', '20–50', 'Shopify store for hiking boots, apparel and camping gear. Northstar runs their paid social and email campaigns.', 70);
-  s.clients.push(bloom, lumen, harbor, green, cedar, fern);
+  const fern = client(o.id, 'c_fern', 'Fernwood Outdoor', 'https://fernwoodoutdoor.example', 'Retail · Shopify', '20–50', 'Shopify store for hiking boots, apparel and camping gear. WeKan runs their paid social and email campaigns.', 70);
+  const awl = awlClient(o.id);
+  s.clients.push(awl.client, bloom, lumen, harbor, green, cedar, fern);
+  s.contacts.push(awl.contact);
+  s.activities.push(act(awl.client.id, 'note', 'Account context (demo assumption)', `WeKan supports AWL’s digital channels (fictional relationship for this demo). ${AWL_DEMO_NOTE.replace('Demo assumption (fictional): ', '')}`, 9));
   s.contacts.push(
     contact(bloom.id, 'Elena Park', 'Head of E-commerce', 'elena@bloomandco.example', true), contact(bloom.id, 'Marcus Hale', 'Founder', 'marcus@bloomandco.example'),
     contact(lumen.id, 'Dr. Priya Shah', 'Practice owner', 'priya@lumendental.example', true),
@@ -97,11 +102,11 @@ function liveProject(s: Store, o: Organization, c: Client, withIssue: boolean): 
 export function seed(s: Scenario): Store {
   const store = empty();
   if (s === 'signup') {
-    const o = org('org_northstar', 'Northstar Digital', false);
+    const o = wekan(org('org_northstar', WEKAN.name, true));
     store.orgs.push(o);
-    store.accounts.push({ ...account('acc_jordan', 'Jordan Lee', 'jordan@northstar.example'), onboardingPending: true, temporaryUntil: new Date(Date.now() + 86400000).toISOString() });
+    store.accounts.push({ ...account('acc_jordan', 'Jordan Lee', 'jordan@wekan.demo'), onboardingPending: true, temporaryUntil: new Date(Date.now() + 86400000).toISOString() });
     store.memberships.push({ accountId: 'acc_jordan', orgId: o.id, role: 'Owner' });
-    store.invitations.push({ code: 'inv-northstar-sam', orgId: o.id, email: 'sam@northstar.example', role: 'Member', invitedBy: 'acc_jordan', created: daysAgo(1) });
+    store.invitations.push({ code: 'inv-northstar-sam', orgId: o.id, email: 'sam@wekan.demo', role: 'Member', invitedBy: 'acc_jordan', created: daysAgo(1) });
     return store;
   }
   if (s === 'empty') {
@@ -132,6 +137,12 @@ export function seed(s: Scenario): Store {
     store.memberships.push({ accountId: 'acc_dev', orgId: a.id, role: 'Owner' });
     store.accounts.push(account('acc_admin', 'Sam Rivera', 'admin@nitrostack.example'));
     store.session = { accountId: 'acc_admin', orgId: null, admin: true };
+    return store;
+  }
+  if (s.startsWith('awl')) {
+    const { o } = northstar(store);
+    const stage: Record<string, AwlStage> = { awl: 'start', 'awl-proposal': 'proposal', 'awl-decision': 'decision', 'awl-delivery': 'delivery', 'awl-live': 'live' };
+    advanceAwl(store, stage[s], o);
     return store;
   }
   const { o, bloom, p } = northstar(store, s === 'live');

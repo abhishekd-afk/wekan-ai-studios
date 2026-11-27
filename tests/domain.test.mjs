@@ -136,6 +136,8 @@ test('project cannot deploy before acceptance, tests fail without authorization,
   const t1 = L.runTests(j0.id); assert.equal(t1.value, false, 'Shopify not authorized yet');
   L.patchProject(j0.id, x => { x.authorized.push('shopify'); });
   assert.equal(L.runTests(j0.id).value, true);
+  assert.match(L.startDeploy(j0.id).error, /acceptance of the test results/);
+  L.setJourney(j0.proposalId, j=>{ j.signoff={by:'Test client',date:new Date().toISOString(),note:''}; });
   assert.equal(L.startDeploy(j0.id).ok, false, 'ownership not confirmed');
   L.patchProject(j0.id, x => { x.ownerConfirmed = true; x.simulateFailure.deploy = true; });
   L.startDeploy(j0.id); L.finishDeploy(j0.id);

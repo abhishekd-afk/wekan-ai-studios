@@ -1,19 +1,31 @@
 import type { Pricing, Proposal, ValueModel } from './types';
 
-/** Implementation cost = labour + direct delivery costs. Gross profit = price − cost. Margin = profit / price. */
+export const expenseLines = [
+  { key: 'development', label: 'Additional development', hint: 'Work outside the template features' },
+  { key: 'external', label: 'External implementation', hint: 'Contractors or NitroStack implementation assistance' },
+  { key: 'integration', label: 'Integration expenses', hint: 'Connector licences, API plans, sandbox accounts' },
+  { key: 'testing', label: 'Testing & deployment', hint: 'Test data, review time, release effort not in features' },
+] as const;
+export const noCosts = { development: 0, external: 0, integration: 0, testing: 0 };
+
+/** Implementation cost = labour + other direct delivery expenses — or one agreed estimate in 'direct' mode (never both, so nothing is counted twice).
+ *  Gross profit = price − cost. Margin = profit / price. Target-margin price = cost / (1 − target). */
 export function economics(p: Pricing) {
   const labour = p.hours * p.hourlyCost;
-  const cost = labour + p.directCosts;
+  const lines = { ...noCosts, ...(p.costs ?? {}) };
+  const expenses = p.directCosts + lines.development + lines.external + lines.integration + lines.testing;
+  const direct = p.costMode === 'direct';
+  const cost = direct ? (p.directEstimate ?? labour + expenses) : labour + expenses;
   const profit = p.price - cost;
   const margin = p.price > 0 ? (profit / p.price) * 100 : null;
   const presales = p.presalesHours * p.hourlyCost;
   const contribution = profit - presales;
   const targetPrice = p.targetMargin >= 0 && p.targetMargin < 100 ? Math.ceil(cost / (1 - p.targetMargin / 100)) : null;
-  const maintenanceCost = p.maintenanceHours * p.hourlyCost;
+  const maintenanceCost = p.maintenanceHours * p.hourlyCost + (p.maintenanceExpenses ?? 0);
   const maintenanceProfit = p.maintenanceFee - maintenanceCost;
   const clientMonthly = p.maintenanceFee + p.monthlyRunning;
   const expectedContribution = p.winRate === undefined || p.winRate < 0 || p.winRate > 100 ? null : profit * p.winRate / 100 - presales;
-  return { expectedContribution, labour, cost, profit, margin, presales, contribution, targetPrice, breakEven: Math.ceil(cost), maintenanceCost, maintenanceProfit, clientMonthly };
+  return { direct, expenses, expectedContribution, labour, cost, profit, margin, presales, contribution, targetPrice, breakEven: Math.ceil(cost), maintenanceCost, maintenanceProfit, clientMonthly };
 }
 
 export const pricingErrors = (p: Pricing) => {
@@ -22,6 +34,8 @@ export const pricingErrors = (p: Pricing) => {
   if (!num(p.hours)) e.push('Hours must be zero or more.');
   if (!num(p.hourlyCost)) e.push('Hourly cost must be zero or more.');
   if (!num(p.directCosts)) e.push('Direct costs must be zero or more.');
+  if (p.costMode === 'direct' && !(num(p.directEstimate ?? NaN))) e.push('Enter the delivery-cost estimate.');
+  for (const [k, v] of Object.entries(p.costs ?? {})) if (!num(v)) e.push(`${k} must be zero or more.`);
   if (!num(p.price) || p.price === 0) e.push('Enter a selling price above zero.');
   if (!(p.targetMargin >= 0 && p.targetMargin < 100)) e.push('Target margin must be between 0 and 99%.');
   return e;
@@ -38,8 +52,8 @@ type Model = { label: string; fields: Field[]; compute: (v: Record<string, numbe
 export const valueModels: Record<ValueModel, Model> = {
   support: {
     label: 'Support capacity',
-    fields: [{ key: 'volume', label: 'Support questions per month' }, { key: 'share', label: 'Share answered without staff', unit: '%' }, { key: 'minutes', label: 'Minutes per question today' }, { key: 'rate', label: "Client's staff cost per hour", money: true }],
-    compute: v => { const hrs = v.volume * v.share / 100 * v.minutes / 60; return { monthly: hrs * v.rate, sentence: `${Math.round(hrs)} staff hours a month freed from repeat questions` }; },
+    fields: [{ key: 'volume', label: 'Enquiries or questions per month' }, { key: 'share', label: 'Share handled without staff', unit: '%' }, { key: 'minutes', label: 'Staff minutes per enquiry today' }, { key: 'rate', label: "Client's staff cost per hour", money: true }],
+    compute: v => { const hrs = v.volume * v.share / 100 * v.minutes / 60; return { monthly: hrs * v.rate, sentence: `${Math.round(hrs)} staff hours a month freed for client work` }; },
   },
   leads: {
     label: 'Qualified leads',

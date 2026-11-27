@@ -1,6 +1,7 @@
 import { templateById } from './templates';
 import { now, uid } from './format';
 import { activeFeatures, commercialFingerprint } from './agreement';
+import { deliveryTasks, recommendedPath } from './delivery';
 import type { Client, Organization, Pricing, Project, Proposal, ProposalStatus, Store, Template, ValueModel } from './types';
 
 export const defaultRates = { hourlyCost: 62.5, targetMargin: 50, maintenanceHourly: 62.5 };
@@ -35,7 +36,7 @@ export function newProposal(opts: { org: Organization; client: Client; template?
   const hours = features.filter(f => !disabled.includes(f.id)).reduce((s, f) => s + f.hours, 0);
   return {
     id: uid('p_'), orgId: opts.org.id, clientId: opts.client.id,
-    title: opts.title ?? (t ? `${t.name} for ${opts.client.name}` : `Custom solution for ${opts.client.name}`),
+    title: opts.title ?? (t ? `${(/legal|law/i.test(opts.client.industry) && t.alias?.legal) || t.name} for ${opts.client.name}` : `Custom solution for ${opts.client.name}`),
     problem: opts.problem ?? t?.whenToSell ?? '', outcome: t ? outcomeFor(t, opts.client) : 'Outcome to be agreed with the client.',
     templateId: t?.id ?? null, source: opts.source, features, disabled, integrations: t ? t.integrations.map(i => ({ ...i })) : [],
     customNotes: opts.customNotes ?? '', pricing: pricingFor(t, hours, opts.org), status: 'draft', created: now(), updated: now(),
@@ -44,6 +45,9 @@ export function newProposal(opts: { org: Organization; client: Client; template?
 }
 
 const specific: Record<string, (n: string) => string> = {
+  'enquiry-assistant': n => `Prospective clients of ${n} find the right service and submit a complete request at any time, so the team receives better-prepared enquiries.`,
+  'enquiry-routing': n => `Every enquiry to ${n} reaches the right person with a summary, without anyone sorting the inbox by hand.`,
+  'knowledge-mcp': n => `People using ChatGPT or Claude get ${poss(n)} approved service information and can start an enquiry from there.`,
   'appointment-booking': n => `${poss(n)} customers book any time, without waiting on the phone.`,
   'employee-knowledge': n => `${poss(n)} staff get answers from approved documents in seconds.`,
   reporting: n => `${poss(n)} weekly report builds itself, with a plain-language summary.`,
@@ -75,11 +79,11 @@ export function proposalDelivery(p: Proposal): Project['delivery'] {
 }
 
 export function newProject(p: Proposal, client: Client): Project {
-  const delivery = proposalDelivery(p);
+  const delivery = proposalDelivery(p); const resources = recommendedPath(p);
   return {
     id: uid('j_'), orgId: p.orgId, clientId: p.clientId, proposalId: p.id, name: p.title.replace(/ for .*$/, ''),
-    templateId: p.templateId, delivery, stage: 'setup', created: now(), authorized: [], config: {}, repo: '', owner: '', ownerConfirmed: false,
-    tasks: delivery === 'one-click' ? [] : [...activeFeatures(p).map(f => ({ id: f.id, name: f.name, done: false })), ...p.integrations.filter(i => i.readiness === 'custom').map(i => ({ id: `conn-${i.id}`, name: `Build and test the ${i.name} connector`, done: false }))],
+    templateId: p.templateId, delivery: resources === 'custom' ? 'custom' : delivery, resources, stage: 'setup', created: now(), authorized: [], config: {}, repo: '', owner: '', ownerConfirmed: false,
+    tasks: deliveryTasks(p, resources, client.name),
     issues: [], simulateFailure: { tests: false, deploy: false },
   };
 }

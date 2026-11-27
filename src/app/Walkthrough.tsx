@@ -9,6 +9,7 @@ export const cardText: Record<string, string> = {
   doc: 'intake_form_0412.pdf · 2 pages', fields: '9 / 10 fields · 1 needs review', done: 'Exported ✓', lead: 'Lead · 120 employees · Pricing enquiry', digest: 'Daily digest · 3 need action',
   draft: 'Draft reply ready for review', report: 'Weekly report.pdf · summary inside', approve: 'Approve · Decline', stock: 'East · 120 units · $412', status: 'Shipped · ETA Thursday',
   timeline: 'Picked up → Hub → Out for delivery', quote: 'Indicative quote · $4,850', config: 'Valid ✓ · $1,640 · 4 weeks', actions: 'Reassign · Notify customer', invoice: 'Invoice #1042 · Paid',
+  service: 'Immigration · Visas and residence permits · Approved service description', request: 'Service request · Immigration · 3 employees · March · Contact captured', route: 'Assigned: IP coordinator · Summary attached',
   widget: 'Interactive card · 3 items', confirm2: 'Confirm · Cancel', table: 'Table · 3 rows',
 };
 

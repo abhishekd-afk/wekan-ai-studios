@@ -10,7 +10,8 @@ import { pricingFor } from '../lib/model';
 import { usd } from '../lib/format';
 import { Badge, Button, Callout, Card, Modal, PageHeader, Select, feedback } from '../ui';
 import type { Category, Template } from '../lib/types';
-import { Walkthrough, scriptFor } from './Walkthrough';
+import { Walkthrough } from './Walkthrough';
+import { CategoryArt, TemplateArt } from './TemplateArt';
 import { AddClientModal } from './Clients';
 import { NotFound } from './NotFound';
 
@@ -27,41 +28,40 @@ export function TemplatesPage() {
   const list = templates.filter(t => available(t, s.templateOverrides) && (cat === 'all' || t.category === cat) && (!eco || ecosystemsOf(t).includes(eco)) && (!q || `${t.name} ${t.pitch} ${t.buyers} ${t.keywords.join(' ')}`.toLowerCase().includes(q.toLowerCase())));
   const groups = categories.filter(c => list.some(t => t.category === c.id));
   return <>
-    <PageHeader title="Templates" description="Proven AI solutions you can sell to the clients you already have — and deliver without starting from scratch." />
+    <PageHeader title="Templates" description="Explore AI solution patterns for your clients." />
     {forClient && <Callout tone="info" title={`Choosing a template for ${forClient.name}`} action={<button className="text-link" onClick={() => { sessionStorage.removeItem('template-for-client'); location.reload(); }}>Clear</button>}>Open a template and choose “Use for a client”.</Callout>}
-    <div className="toolbar" style={{ marginTop: forClient ? 16 : 0 }}>
-      <div className="search"><Search size={14} /><input className="input" placeholder="Search, e.g. bookings, invoices" value={q} onChange={e => setQ(e.target.value)} aria-label="Search templates" /></div>
-      <select className="input" style={{ width: 'auto' }} value={eco} onChange={e => setEco(e.target.value)} aria-label="Works with"><option value="">Works with any platform</option>{ecosystems.map(x => <option key={x} value={x}>Works with {x}</option>)}</select>
+    <div className="tfilters" style={{ marginTop: forClient ? 16 : undefined }}>
+      <div className="cat-nav" role="tablist" aria-label="Solution type">
+        <button role="tab" aria-selected={cat === 'all'} className={`chip ${cat === 'all' ? 'on' : ''}`} onClick={() => setCat('all')}>All</button>
+        {categories.map(c => <button key={c.id} role="tab" aria-selected={cat === c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>{c.short}</button>)}
+      </div>
+      <div className="toolbar">
+        <div className="search"><Search size={14} /><input className="input" placeholder="Search, e.g. bookings, invoices" value={q} onChange={e => setQ(e.target.value)} aria-label="Search templates" /></div>
+        <select className="input" style={{ width: 'auto' }} value={eco} onChange={e => setEco(e.target.value)} aria-label="Works with"><option value="">Works with any platform</option>{ecosystems.map(x => <option key={x} value={x}>Works with {x}</option>)}</select>
+      </div>
     </div>
-    <div className="cat-nav" role="tablist" aria-label="Solution type">
-      <button role="tab" aria-selected={cat === 'all'} className={`chip ${cat === 'all' ? 'on' : ''}`} onClick={() => setCat('all')}>All</button>
-      {categories.map(c => <button key={c.id} role="tab" aria-selected={cat === c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>{catIcon[c.id]}{c.short}</button>)}
-    </div>
-    <div style={{ marginTop: 20 }}>{groups.map(g => <section key={g.id} className="cat-section">
-      <header><h2 style={{ fontSize: 22, fontWeight: 800 }}>{g.name}</h2><p>{g.description}</p></header>
-      <div className="tpl-grid">{list.filter(t => t.category === g.id).map(t => <TemplateCard key={t.id} t={t} fits={fits(t).map(c => c.name)} />)}</div>
-    </section>)}
-    {!list.length && <p className="muted">No templates match. Try a different word, or start a custom solution from a client.</p>}</div>
-    <p className="subtle" style={{ fontSize: 12.5, marginTop: 12 }}>Templates are prototype solution patterns built on documented NitroStack capabilities (MCP SDK, Studio, NitroChat, MCP Apps, NitroCloud). They aren’t verified production implementations; readiness is shown per integration.</p>
+    {groups.map(g => { const items = list.filter(t => t.category === g.id); return <section key={g.id} className="tcat" aria-labelledby={`cat-${g.id}`}>
+      <header className="tcat-head"><CategoryArt category={g.id} /><div><h2 id={`cat-${g.id}`}>{g.name}</h2><p>{g.description}</p></div><span className="tcat-count">{items.length} {items.length === 1 ? 'template' : 'templates'}</span></header>
+      <div className="tgrid">{items.map(t => <TemplateCard key={t.id} t={t} fits={fits(t).map(c => c.name)} />)}</div>
+    </section>; })}
+    {!list.length && <p className="muted">No templates match. Try a different word, or start a custom solution from a client.</p>}
+    <p className="subtle" style={{ fontSize: 12.5, marginTop: 8 }}>Templates are prototype solution patterns built on documented NitroStack capabilities (MCP SDK, Studio, NitroChat, MCP Apps, NitroCloud). They aren’t verified production implementations; readiness is shown per integration.</p>
   </>;
 }
 
-/** A small, template-specific infographic of what the solution actually does. */
-export function TemplateArt({ t, client, context }: { t: Template; client?: string; context?: string }) {
-  const st = context !== undefined ? scriptFor(t, context).steps : t.walkthrough.steps; const f = (x: string) => x.replaceAll('{client}', client ?? 'the client');
-  const short = (x: string, n = 54) => (x.length > n ? x.slice(0, n - 1) + '…' : x);
-  if (t.category === 'assistant') return <div className="mini" aria-hidden><span className="bub">{short(f(st[0].user ?? ''), 48)}</span><span className="rep">{short(f(st[0].reply), 70)}</span>{st[1]?.user && <span className="bub">{short(f(st[1].user), 40)}</span>}</div>;
-  if (t.category === 'automation') return <div className="mini" aria-hidden><div className="flowrow">{t.architecture.slice(0, 3).map((a, i) => <span key={a}>{i ? '→ ' : ''}{short(a.replace(/\(.*\)/, ''), 18)}</span>)}</div><span className="rep">{short(f(st[0].reply), 64)}</span>{st[1] && <span className="rep">{short(f(st[1].reply), 64)}</span>}</div>;
-  if (t.category === 'app') return <div className="mini" aria-hidden><strong style={{ fontSize: 11 }}>{t.name}</strong><div className="gridrow"><span>{short(f(st[0].user ?? 'Request'), 30)}</span><span>›</span></div><span className="rep">{short(f(st[0].reply), 64)}</span></div>;
-  return <div className="mini" aria-hidden><span style={{ fontSize: 10, color: 'var(--text-3)' }}>ChatGPT / Claude</span><span className="bub">{short(f(st[0].user ?? ''), 44)}</span><span className="demo-tool" style={{ fontSize: 9.5 }}>→ tool call</span><span className="rep">{short(f(st[0].reply), 56)}</span></div>;
-}
+export { TemplateArt };
+
+/** Quiet readiness wording for the catalogue. */
+const readiness: Record<Template['delivery'], string> = { 'one-click': 'Ready-made', configurable: 'Configurable template', custom: 'Custom build' };
+const firstSentence = (x: string) => x.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? x;
 
 export function TemplateCard({ t, fits = [] }: { t: Template; fits?: string[] }) {
   return <a href={href(`templates/${t.id}`)} className="tpl">
-    <div className="tpl-art"><TemplateArt t={t} /></div>
-    <div className="tpl-body"><h3>{t.name}</h3><p>{t.pitch}</p>
-      <div className="tpl-foot"><Badge>{deliveryLabel[t.delivery]}</Badge>{ecosystemsOf(t).slice(0, 2).map(x => <Badge key={x} tone="gray">{x}</Badge>)}</div>
-      {fits.length > 0 && <span className="prepared">Could suit {fits.slice(0, 2).join(', ')}{fits.length > 2 ? ` +${fits.length - 2}` : ''}</span>}</div>
+    <div className="tpl-thumb"><TemplateArt t={t} /></div>
+    <h3 className="tpl-name">{t.name}</h3>
+    <p className="tpl-purpose">{firstSentence(t.pitch)}</p>
+    <span className="tpl-meta">{readiness[t.delivery]} · about {templateHours(t)} h</span>
+    {fits.length > 0 && <span className="tpl-fit">Could suit {fits.slice(0, 2).join(', ')}{fits.length > 2 ? ` +${fits.length - 2}` : ''}</span>}
   </a>;
 }
 

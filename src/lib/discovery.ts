@@ -13,9 +13,19 @@ export const websiteObservations: Record<string, string[]> = {
   'fernwoodoutdoor.example': ['Shopify store with about 650 products across boots, apparel and camping gear.', 'Product pages list many size and fit variants.', 'Help page answers shipping and returns; no chat or product finder.'],
   'peakphysio.example': ['Physiotherapy practice with three clinics.', 'Booking page says “call us to book”.', 'Opening hours 8–6 on weekdays.'],
   'ledgerline.example': ['Bookkeeping services for small businesses.', 'Clients upload receipts and invoices as PDFs.'],
+  'awl.com.do': ['AWL Consultores offers comprehensive legal solutions through a network of independent lawyers in the Dominican Republic and Colombia, with reach across Latin America.', 'It describes itself as a technology platform that delivers legal consulting at a fair price, efficiently and with quality.', 'The site lists 25 practice areas, including corporate, contracts, immigration, employment, intellectual property, data protection and privacy, real estate and tax.', 'Its five-step service process: tell us what you need, receive a service proposal with fees, a lawyer is selected once the proposal is approved, the deliverable is prepared, the final legal document is delivered.', 'The Request service button introduces an assistant called AWLi (“Hi, I’m AWLi — tell me your legal requirement”) that opens a service-request page.', 'The site is in Spanish and also links to SmartDocs, a separate legal-document product.'],
   'northwindsupply.example': ['Industrial supplies distributor with a dealer network.', 'Dealers request price lists by email.'],
 };
 
+/** Real public websites read for the demo (snapshot date shown). Text is translated from Spanish; nothing beyond the public site is assumed. */
+export const siteSnapshots: Record<string, { date: string; journey: string[]; capabilities: { name: string; detail: string }[]; facts: string[] }> = {
+  'awl.com.do': {
+    date: '27 Nov 2026',
+    journey: ['Tells AWL what they need', 'Receives a service proposal with fees', 'Approves; a lawyer is selected', 'AWL prepares the deliverable', 'Receives the final legal document'],
+    capabilities: [{ name: 'AWLi', detail: 'Service-request assistant behind “Request service”' }, { name: 'Service catalogue', detail: '25 practice areas published' }, { name: 'SmartDocs', detail: 'Separate legal-document product' }],
+    facts: ['Network of independent lawyers', 'Dominican Republic and Colombia, reach across Latin America', 'Website in Spanish', 'Contact: contratacion@awl.com.do · 9:00–17:00'],
+  },
+};
 export type Source = { label: string; text: string };
 export type Candidate = {
   template: Template; score: number; confidence: 'Strong' | 'Moderate' | 'Early';
@@ -36,7 +46,7 @@ export function gatherSources(client: Client, input: DiscoveryInput) {
   const site = domain(input.website || client.website);
   if (site) {
     const obs = websiteObservations[site];
-    if (obs) sources.push({ label: `Website (${site}) — demo observations`, text: obs.join(' ') });
+    if (obs) sources.push({ label: siteSnapshots[site] ? `Website (${site}) — public site, read ${siteSnapshots[site].date}` : `Website (${site}) — demo observations`, text: obs.join(' ') });
     else unread.push(`${site} could not be read in this prototype. Describe what the business sells and how customers reach it.`);
   }
   if (input.description.trim()) sources.push({ label: 'Business description', text: input.description.trim() });

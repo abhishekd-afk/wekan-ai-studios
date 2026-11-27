@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Sparkles, Bell, Briefcase, Building2, Check, ChevronsUpDown, FlaskConical, LayoutGrid, LogOut, Menu as MenuIcon, RotateCcw, Settings, Zap } from 'lucide-react';
+import { Sparkles, Bell, Briefcase, Building2, Check, ChevronsUpDown, FlaskConical, LayoutGrid, LogOut, Menu as MenuIcon, RotateCcw, Settings } from 'lucide-react';
 import { useStore, resetScenario } from '../lib/store';
 import { go, href, launcher, parse } from '../lib/router';
 import { currentOrg, me, signOut, switchOrg } from '../lib/actions';
@@ -8,7 +8,7 @@ import { inboxItems } from './journey/Inbox';
 import { openIssues } from '../lib/model';
 import { Avatar, Menu, toast } from '../ui';
 
-export const Brand = () => <span className="brand"><span className="brand-mark"><Zap size={14} /></span>NitroStack <span style={{ color: 'var(--text-3)', fontWeight: 500 }}>Agency Kit</span></span>;
+export const Brand = () => <span className="brand"><img className="brand-rocket" src="/brand/nitrostack.png" alt="" />NitroStack <span className="brand-sub">Agency Kit</span></span>;
 
 export function DemoMenu() {
   return <Menu trigger={open => <button className="demo-pill" onClick={open}><FlaskConical size={13} />Demo</button>} items={[
@@ -40,13 +40,14 @@ export function Shell({ section, children }: { section: string; children: ReactN
     <button className="skip-link" onClick={() => (document.querySelector('main .step, main') as HTMLElement | null)?.querySelector<HTMLElement>('button, input, textarea, a')?.focus()}>Skip to content</button>
     <aside className={`sidebar ${nav ? 'open' : ''}`} aria-label="Workspace navigation">
       <Menu align="left" trigger={open => <button className="org-switch" onClick={open} aria-label="Switch organization">
-        {org.logo?<img className="org-logo" src={org.logo} alt="" />:<span className="org-logo">{org.name[0]}</span>}<span style={{ minWidth: 0, flex: 1 }}><strong>{org.name}</strong><small>{role} · {myOrgs.length > 1 ? `${myOrgs.length} organizations` : 'Agency'}</small></span><ChevronsUpDown size={14} className="subtle" />
+        {org.logo ? <span className="org-plate" style={{ background: org.logoPlate ?? 'var(--surface)' }}><img src={org.logo} alt={`${org.name} logo`} /></span> : <span className="org-logo">{org.name[0]}</span>}<span style={{ minWidth: 0, flex: 1 }}><strong className={org.logo ? 'sr' : undefined}>{org.name}</strong><small>{role} · {myOrgs.length > 1 ? `${myOrgs.length} organizations` : 'Agency'}</small></span><ChevronsUpDown size={14} className="subtle" />
       </button>} items={[
         ...myOrgs.map(o => ({ label: o.name, icon: o.id === org.id ? <Check size={15} /> : <span style={{ width: 15 }} />, onSelect: () => { if (o.id !== org.id) { switchOrg(o.id); go('clients'); toast(`Switched to ${o.name}`); } } })),
       ]} />
       <nav className="nav">
         {items.map(i => <a key={i.id} href={href(i.id)} className={section === i.id ? 'active' : ''} aria-current={section === i.id ? 'page' : undefined}>{i.icon}{i.label}{i.alert ? <span className="alert" aria-label="needs attention" /> : i.count ? <span className="count">{i.count}</span> : null}</a>)}
       </nav>
+      <a className="powered" href="https://nitrostack.ai/" target="_blank" rel="noreferrer"><img src="/brand/nitrostack.png" alt="" />Powered by <b>NitroStack</b></a>
       <div className="sidebar-foot">
         <Menu align="left" trigger={open => <button className="account-btn" onClick={open}><Avatar name={user.name} /><span style={{ minWidth: 0 }}><strong>{user.name}</strong><small>{user.email}</small></span></button>} items={[
           { label: 'Your profile', icon: <Settings size={15} />, onSelect: () => go('settings/account') },

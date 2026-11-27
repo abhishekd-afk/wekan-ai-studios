@@ -5,12 +5,14 @@ export type Role = 'Owner' | 'Admin' | 'Member';
 export type Membership = { accountId: ID; orgId: ID; role: Role };
 export type Invitation = { code: string; orgId: ID; email: string; role: Role; invitedBy: ID; created: string; accepted?: string };
 export type RateCard = { hourlyCost: number; targetMargin: number; maintenanceHourly: number };
-export type Organization = { id: ID; name: string; slug: string; created: string; rates: RateCard; active: boolean; hasDevelopers: boolean; logo?: string };
+export type Organization = { id: ID; name: string; slug: string; created: string; rates: RateCard; active: boolean; hasDevelopers: boolean; logo?: string; logoPlate?: string; website?: string; about?: string };
 
 export type ClientStatus = 'active' | 'archived';
 export type Client = {
   id: ID; orgId: ID; name: string; website: string; industry: string; size: string;
   description: string; owner: ID; created: string; updated: string; status: ClientStatus;
+  /** Verified brand asset path and the plate colour it needs (light logos sit on a dark plate). */
+  logo?: string; logoPlate?: string; demo?: boolean;
 };
 export type Contact = { id: ID; clientId: ID; name: string; title: string; email: string; phone: string; primary: boolean };
 export type ActivityKind = 'note' | 'call' | 'email' | 'meeting' | 'system';
@@ -30,6 +32,8 @@ export type Template = {
   directCosts: number; monthlyRunning: number; valueModel: ValueModel; keywords: string[];
   walkthrough: { kind: Category; persona: string; steps: { user?: string; reply: string; card?: string }[] };
   architecture: string[]; active: boolean;
+  /** Context-specific commercial name, e.g. { legal: 'Customer Care & Legal Enquiry Assistant' }. */
+  alias?: Record<string, string>;
 };
 
 export type ProposalStatus = 'draft' | 'presented' | 'revising' | 'conditional' | 'approved' | 'agreement' | 'won' | 'declined';
@@ -41,6 +45,11 @@ export type Pricing = {
   hours: number; hourlyCost: number; directCosts: number; presalesHours: number; price: number;
   targetMargin: number; monthlyRunning: number; maintenanceFee: number; maintenanceHours: number;
   value: Record<string, number>; valueConfirmed: boolean; delegatedHours?: number; winRate?: number;
+  /** 'detailed' = labour + every expense line; 'direct' = one agreed delivery-cost estimate (breakdown ignored, never added twice). */
+  costMode?: 'detailed' | 'direct'; directEstimate?: number;
+  costs?: { development: number; external: number; integration: number; testing: number };
+  /** Recurring non-labour delivery expense the agency absorbs each month (tools, monitoring). */
+  maintenanceExpenses?: number;
 };
 export type Revision = { id: ID; date: string; reason: string; summary: string; price: number; cost: number };
 export type AgreementVersion = { version: number; created: string; fingerprint: string; text: string; accepted?: { by: string; title: string; date: string; method: string }; superseded?: boolean };
@@ -74,10 +83,11 @@ export type DiscoveryDraft = {
   profile: { does: ProfileField; customers: ProfileField; revenue: ProfileField; processes: ProfileField; systems: string[]; uncertainties: string[] };
   business: string; businessSources: string[]; systems: string[]; problems: Problem[];
   answers: Record<string, string>; openQuestions: string[];
-  candidates: string[]; chosen?: string; unread: string[];
+  candidates: string[]; chosen?: string; unread: string[]; demoAnswersUsed?: string[];
 };
 export type Slide = { id: string; kind: string; title: string; body: string; hidden?: boolean };
-export type Evidence = { id: string; claim: string; source: string; url: string; stance: 'supports' | 'mixed' | 'caution'; use: boolean; own?: boolean; client?: string; internal?: boolean };
+export type EvidenceKind = 'industry' | 'customer' | 'existing' | 'value';
+export type Evidence = { id: string; claim: string; source: string; url: string; stance: 'supports' | 'mixed' | 'caution'; use: boolean; own?: boolean; client?: string; internal?: boolean; kind?: EvidenceKind; scope?: string; reviewed?: boolean; attachment?: { name: string; data: string } };
 export type Journey = {
   discovery?: DiscoveryDraft;
   steps: Record<string, string>;
@@ -103,6 +113,7 @@ export type AssistanceRequest = {
   created: string; response?: { date: string; text: string; feasibility?: Feasibility; quote?: number; hours?: number };
 };
 
+export type Task = { id: string; name: string; done: boolean; detail?: string; owner?: 'Agency' | 'Client' | 'NitroStack'; criteria?: string; required?: boolean; help?: 'docs' | 'consultation' | 'implementation'; doc?: string };
 export type ProjectStage = 'setup' | 'build' | 'test' | 'deploy' | 'live';
 export type TestResult = { name: string; ok: boolean; detail: string; fix?: 'authorize' | 'config' | 'retry' };
 export type Issue = { id: ID; title: string; detail: string; severity: 'high' | 'medium'; opened: string; steps: string[]; done: string[]; resolved?: string; expected?: string };
@@ -112,7 +123,7 @@ export type Project = {
   id: ID; orgId: ID; clientId: ID; proposalId: ID; name: string; templateId: string | null; delivery: Delivery;
   stage: ProjectStage; created: string; resources?: 'reuse' | 'custom'; releaseCheck?: ReleaseCheck; releases?: ReleaseRecord[];
   authorized: string[]; config: Record<string, string>; repo: string; owner: string; ownerConfirmed: boolean;
-  tasks: { id: string; name: string; done: boolean }[];
+  tasks: Task[];
   tests?: { date: string; results: TestResult[] };
   deploy?: { status: 'running' | 'failed' | 'done'; step: number; started: string; error?: string; url?: string; attempts: number };
   live?: { since: string; url: string; usage: number; usageLabel: string; monthlyCost: number; budget: number; health: 'healthy' | 'degraded'; lastCheck: string; orderDemand?: number };
