@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Sparkles, Briefcase, Building2, Check, ChevronsUpDown, FlaskConical, LayoutGrid, LogOut, Menu as MenuIcon, RotateCcw, Settings, Zap } from 'lucide-react';
+import { Sparkles, Bell, Briefcase, Building2, Check, ChevronsUpDown, FlaskConical, LayoutGrid, LogOut, Menu as MenuIcon, RotateCcw, Settings, Zap } from 'lucide-react';
 import { useStore, resetScenario } from '../lib/store';
 import { go, href, launcher, parse } from '../lib/router';
 import { currentOrg, me, signOut, switchOrg } from '../lib/actions';
-import { JourneyMap } from './journey/Journey';
+import { ContextPanel } from './journey/Journey';
+import { inboxItems } from './journey/Inbox';
 import { openIssues } from '../lib/model';
 import { Avatar, Menu, toast } from '../ui';
 
@@ -31,8 +32,11 @@ export function Shell({ section, children }: { section: string; children: ReactN
     { id: 'clients', label: 'Clients', icon: <Building2 size={16} />, count: clients },
     { id: 'projects', label: 'Projects', icon: <Briefcase size={16} />, alert: attention },
     { id: 'templates', label: 'Templates', icon: <Sparkles size={16} /> },
+    { id: 'inbox', label: 'Inbox', icon: <Bell size={16} />, count: inboxItems(s).filter(i => !s.inbox?.[i.id]).length },
+    { id: 'settings', label: 'Settings', icon: <Settings size={16} /> },
   ];
-  return <div className="shell">
+  const journey = parse().parts[2] === 'o';
+  return <div className={`shell ${journey ? 'has-panel' : ''}`}>
     <button className="skip-link" onClick={() => (document.querySelector('main .step, main') as HTMLElement | null)?.querySelector<HTMLElement>('button, input, textarea, a')?.focus()}>Skip to content</button>
     <aside className={`sidebar ${nav ? 'open' : ''}`} aria-label="Workspace navigation">
       <Menu align="left" trigger={open => <button className="org-switch" onClick={open} aria-label="Switch organization">
@@ -43,7 +47,6 @@ export function Shell({ section, children }: { section: string; children: ReactN
       <nav className="nav">
         {items.map(i => <a key={i.id} href={href(i.id)} className={section === i.id ? 'active' : ''} aria-current={section === i.id ? 'page' : undefined}>{i.icon}{i.label}{i.alert ? <span className="alert" aria-label="needs attention" /> : i.count ? <span className="count">{i.count}</span> : null}</a>)}
       </nav>
-      <JourneyMap />
       <div className="sidebar-foot">
         <Menu align="left" trigger={open => <button className="account-btn" onClick={open}><Avatar name={user.name} /><span style={{ minWidth: 0 }}><strong>{user.name}</strong><small>{user.email}</small></span></button>} items={[
           { label: 'Your profile', icon: <Settings size={15} />, onSelect: () => go('settings/account') },
@@ -56,5 +59,6 @@ export function Shell({ section, children }: { section: string; children: ReactN
       <div className="topbar"><button className="icon-btn mobile-menu" aria-label="Open navigation" onClick={() => setNav(!nav)}><MenuIcon size={18} /></button><DemoMenu /></div>
       <main className="content">{children}</main>
     </div>
+    {journey && <ContextPanel />}
   </div>;
 }

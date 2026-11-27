@@ -65,19 +65,32 @@ export type Proposal = {
   journey?: Journey;
 };
 
-export type StageId = 'discovery' | 'solution' | 'scope' | 'agreement' | 'build' | 'launch' | 'maintain';
+export type StageId = 'discovery' | 'proposal' | 'agreement' | 'build' | 'launch' | 'maintain';
+export type Provenance = 'observed' | 'agency' | 'inferred';
+export type ProfileField = { text: string; source: Provenance };
 export type Problem = { id: string; text: string; source: string; on: boolean };
 export type DiscoveryDraft = {
+  context: { notes: string; useSite: boolean; useNotes: boolean; useDocs: boolean };
+  profile: { does: ProfileField; customers: ProfileField; revenue: ProfileField; processes: ProfileField; systems: string[]; uncertainties: string[] };
   business: string; businessSources: string[]; systems: string[]; problems: Problem[];
-  candidates: string[]; chosen?: string; answers: Record<string, 'yes' | 'no' | 'unsure'>; unread: string[];
+  answers: Record<string, string>; openQuestions: string[];
+  candidates: string[]; chosen?: string; unread: string[];
 };
 export type Slide = { id: string; kind: string; title: string; body: string; hidden?: boolean };
+export type Evidence = { id: string; claim: string; source: string; url: string; stance: 'supports' | 'mixed' | 'caution'; use: boolean; own?: boolean };
 export type Journey = {
   discovery?: DiscoveryDraft;
   steps: Record<string, string>;
   confirmed: Partial<Record<StageId, { date: string; fp: string }>>;
   slides?: Slide[];
+  brand?: { accent: string; clientLogo?: string; showAgencyLogo: boolean; title?: string };
+  evidence?: Evidence[];
+  presented?: { date: string; with: string; version: number }[];
+  followups?: { date: string; note: string; due?: string }[];
+  conditions?: { id: string; text: string; owner: 'Client' | 'Agency' | 'NitroStack'; met?: string }[];
+  contract?: { template?: string; templateName?: string; payment: string; start: string; term: string };
   agreementSent?: string; signoff?: { by: string; date: string; note: string };
+  verification?: { date: string; checks: { name: string; ok: boolean; detail: string }[] };
   notes?: { id: string; text: string; date: string }[];
 };
 

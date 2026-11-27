@@ -1,201 +1,185 @@
 import { commercialFingerprint, technicalFingerprint } from './agreement';
-import { discover, gatherSources } from './discovery';
 import { hash, now, uid } from './format';
-import { accepted, awaitingReacceptance, newProposal, openIssues, outcomeFor, pricingFor } from './model';
+import { accepted, awaitingReacceptance, newProposal, openIssues, pricingFor, valueDefaults } from './model';
+import { buildProfile, evidenceFor } from './insight';
 import { getStore, update } from './store';
 import { templateById } from './templates';
 import type { Client, DiscoveryDraft, Journey, Project, Proposal, Slide, StageId, Store } from './types';
 
-/** The client journey. Stages are milestones; steps are single-purpose screens. */
+/** Stages are milestones; steps are single-purpose activities. Optional steps appear only when relevant. */
 export const STAGES: { id: StageId; n: number; title: string; goal: string; steps: { id: string; title: string }[] }[] = [
-  { id: 'discovery', n: 1, title: 'Discovery', goal: 'Understand the business and find a real opportunity', steps: [
-    { id: 'business', title: 'Their business' }, { id: 'systems', title: 'Current systems' }, { id: 'problems', title: 'Business problems' },
-    { id: 'opportunities', title: 'Opportunities' }, { id: 'validate', title: 'Validate with client' }, { id: 'review', title: 'Review discovery' }] },
-  { id: 'solution', n: 2, title: 'Solution & presentation', goal: 'Decide what to sell, why, and for how much', steps: [
-    { id: 'recommendation', title: 'Recommended solution' }, { id: 'template', title: 'Template' }, { id: 'preview', title: 'Solution preview' },
-    { id: 'value', title: 'Business value' }, { id: 'presentation', title: 'Client presentation' }, { id: 'economics', title: 'Project economics' },
-    { id: 'pricing', title: 'Client pricing' }, { id: 'review', title: 'Final review' }] },
-  { id: 'scope', n: 3, title: 'Technical scope', goal: 'Agree exactly what will be delivered', steps: [
-    { id: 'functionality', title: 'Functionality' }, { id: 'integrations', title: 'Integrations' }, { id: 'architecture', title: 'Architecture' },
-    { id: 'data', title: 'Data & security' }, { id: 'delivery', title: 'Effort & deliverables' }, { id: 'review', title: 'Feasibility & sign-off' }] },
-  { id: 'agreement', n: 4, title: 'Agreement & approval', goal: 'Win a real commitment from the client', steps: [
-    { id: 'share', title: 'Share proposal' }, { id: 'feedback', title: 'Client feedback' }, { id: 'changes', title: 'Requested changes' },
-    { id: 'prepare', title: 'Prepare agreement' }, { id: 'approval', title: 'Client approval' }] },
-  { id: 'build', n: 5, title: 'Build', goal: 'Set up and build what was agreed', steps: [{ id: 'setup', title: 'Setup & access' }, { id: 'tasks', title: 'Build tasks' }] },
-  { id: 'launch', n: 6, title: 'Launch', goal: 'Test, get sign-off and go live', steps: [{ id: 'test', title: 'Test' }, { id: 'signoff', title: 'Client sign-off' }, { id: 'deploy', title: 'Deploy & go live' }] },
-  { id: 'maintain', n: 7, title: 'Maintain & grow', goal: 'Keep it healthy and grow the account', steps: [{ id: 'health', title: 'Health & usage' }, { id: 'issues', title: 'Issues' }, { id: 'grow', title: 'Feedback & growth' }] },
+  { id: 'discovery', n: 1, title: 'Discovery', goal: 'Find something worth selling', steps: [
+    { id: 'context', title: 'What we know' }, { id: 'profile', title: 'Business profile' }, { id: 'questions', title: 'Key questions' },
+    { id: 'options', title: 'Opportunities' }, { id: 'blueprint', title: 'Opportunity blueprint' }] },
+  { id: 'proposal', n: 2, title: 'Proposal preparation', goal: 'Prepare a credible, profitable offer', steps: [
+    { id: 'overview', title: 'Solution overview' }, { id: 'evidence', title: 'Commercial evidence' }, { id: 'economics', title: 'Economics & pricing' },
+    { id: 'scope', title: 'Technical scope' }, { id: 'demo', title: 'Demo resources' }, { id: 'presentation', title: 'Final presentation' }] },
+  { id: 'agreement', n: 3, title: 'Client decision', goal: 'Present, negotiate and agree', steps: [
+    { id: 'present', title: 'Present' }, { id: 'response', title: 'Client decision' }, { id: 'changes', title: 'Requested changes' },
+    { id: 'conditions', title: 'Conditions' }, { id: 'agreement', title: 'Agreement' }, { id: 'acceptance', title: 'Acceptance' }] },
+  { id: 'build', n: 4, title: 'Implementation', goal: 'Configure and build what was agreed', steps: [{ id: 'setup', title: 'Setup & access' }, { id: 'tasks', title: 'Build tasks' }] },
+  { id: 'launch', n: 5, title: 'Testing & go-live', goal: 'Prove it works, deploy and verify', steps: [{ id: 'test', title: 'Testing' }, { id: 'deploy', title: 'Deployment' }, { id: 'verify', title: 'Live verification' }] },
+  { id: 'maintain', n: 6, title: 'Maintenance', goal: 'Keep it healthy and grow', steps: [{ id: 'health', title: 'Health & usage' }, { id: 'issues', title: 'Issues' }, { id: 'grow', title: 'Growth' }] },
 ];
 export const stageDef = (id: StageId) => STAGES.find(s => s.id === id)!;
-
 export type StageState = 'done' | 'current' | 'attention' | 'waiting' | 'upcoming' | 'skipped' | 'closed';
-export const stateLabel: Record<StageState, string> = { done: 'Completed', current: 'In progress', attention: 'Needs attention', waiting: 'Waiting for client', upcoming: 'Upcoming', skipped: 'Skipped', closed: 'Closed' };
+export const stateLabel: Record<StageState, string> = { done: 'Complete', current: 'In progress', attention: 'Needs attention', waiting: 'Waiting', upcoming: 'Not started', skipped: 'Skipped', closed: 'Closed' };
 
 const J = (p: Proposal): Journey => p.journey ?? { steps: {}, confirmed: {} };
 export const projectOf = (s: Store, p: Proposal) => s.projects.find(j => j.proposalId === p.id);
+const reviewOk = (p: Proposal) => Boolean(p.review && p.review.fingerprint === technicalFingerprint(p) && ['feasible', 'conditions'].includes(p.review.outcome));
+const reviewNeeded = (p: Proposal) => { const t = templateById(p.templateId); return !(t?.delivery === 'one-click' && p.integrations.every(i => i.readiness === 'documented') && !p.customNotes.trim()) || p.review?.outcome === 'not-feasible'; };
+export const feasibilityOk = (p: Proposal) => !reviewNeeded(p) || reviewOk(p);
 
-/* ---------- Fingerprints: a confirmed stage becomes "needs attention" when what it confirmed changes ---------- */
 export const stageFingerprint = (p: Proposal, stage: StageId) => {
   const j = J(p);
-  if (stage === 'discovery') { const d = j.discovery; return hash(JSON.stringify(d ? [d.business, d.systems, d.problems.filter(x => x.on).map(x => x.text), d.chosen, d.answers] : [])); }
-  if (stage === 'solution') return hash(JSON.stringify([commercialFingerprint(p), p.templateId, p.pricing.value, j.slides?.map(s => [s.title, s.body, s.hidden])]));
-  if (stage === 'scope') return hash(JSON.stringify([technicalFingerprint(p), p.review?.outcome, p.review?.fingerprint]));
+  if (stage === 'discovery') { const d = j.discovery; return hash(JSON.stringify(d ? [d.profile, d.problems.filter(x => x.on).map(x => x.text), d.chosen, d.answers] : [])); }
+  if (stage === 'proposal') return hash(JSON.stringify([commercialFingerprint(p), p.templateId, p.pricing.value, j.slides?.map(s => [s.title, s.body, s.hidden]), j.brand, j.evidence?.map(e => [e.claim, e.use]), technicalFingerprint(p), feasibilityOk(p)]));
   return '';
 };
-const confirmedFresh = (p: Proposal, stage: StageId) => { const c = J(p).confirmed[stage]; return c ? c.fp === stageFingerprint(p, stage) : undefined; };
+const fresh = (p: Proposal, stage: StageId) => { const c = J(p).confirmed[stage]; return c ? c.fp === stageFingerprint(p, stage) : undefined; };
+const discoverySkipped = (p: Proposal) => { const j = J(p); return !j.discovery && (p.source !== 'discovery' || p.status !== 'draft' || Boolean(j.confirmed.proposal)); };
 
 export function stageState(s: Store, p: Proposal, stage: StageId): StageState {
   const project = projectOf(s, p); const j = J(p);
-  const fresh = (id: StageId) => confirmedFresh(p, id);
-  // Opportunities started without guided discovery (a known requirement, a template, or older records) skip it.
-  const skipped = !j.discovery && (p.source !== 'discovery' || p.status !== 'draft' || Boolean(j.confirmed.solution));
-  const discoveryOk = fresh('discovery') === true || skipped;
   switch (stage) {
-    case 'discovery':
-      if (skipped) return 'skipped';
-      return fresh('discovery') === true ? 'done' : fresh('discovery') === false ? 'attention' : 'current';
-    case 'solution':
-      if (fresh('solution') === true) return 'done';
-      if (fresh('solution') === false) return 'attention';
-      return discoveryOk ? 'current' : 'upcoming';
-    case 'scope':
-      if (fresh('scope') === true) return 'done';
-      if (fresh('scope') === false) return 'attention';
-      return fresh('solution') !== undefined ? 'current' : 'upcoming';
+    case 'discovery': return discoverySkipped(p) ? 'skipped' : fresh(p, 'discovery') === true ? 'done' : fresh(p, 'discovery') === false ? 'attention' : 'current';
+    case 'proposal':
+      if (fresh(p, 'proposal') === true) return 'done';
+      if (fresh(p, 'proposal') === false) return 'attention';
+      return discoverySkipped(p) || fresh(p, 'discovery') === true ? 'current' : 'upcoming';
     case 'agreement':
       if (p.status === 'declined') return 'closed';
       if (awaitingReacceptance(p)) return 'attention';
       if (p.status === 'won' && accepted(p)) return 'done';
-      if (fresh('solution') !== true || fresh('scope') !== true) return p.status === 'draft' ? 'upcoming' : 'attention';
+      if (fresh(p, 'proposal') !== true) return p.status === 'draft' ? 'upcoming' : 'attention';
       if (p.status === 'presented' || (p.status === 'agreement' && j.agreementSent)) return 'waiting';
-      if (p.status === 'revising' || p.status === 'conditional') return 'attention';
+      if (p.status === 'revising' || (p.status === 'conditional' && j.conditions?.some(c => !c.met))) return 'attention';
       return 'current';
-    case 'build':
-      if (!project) return 'upcoming';
-      return project.stage === 'setup' || project.stage === 'build' ? 'current' : 'done';
+    case 'build': return !project ? 'upcoming' : project.stage === 'setup' || project.stage === 'build' ? 'current' : 'done';
     case 'launch':
       if (!project || project.stage === 'setup' || project.stage === 'build') return 'upcoming';
       if (project.stage === 'live') return 'done';
-      return awaitingReacceptance(p) ? 'attention' : 'current';
-    case 'maintain':
-      if (project?.stage !== 'live') return 'upcoming';
-      return openIssues(project).length ? 'attention' : 'current';
+      return awaitingReacceptance(p) || project.deploy?.status === 'failed' || project.tests?.results.some(r => !r.ok) ? 'attention' : 'current';
+    case 'maintain': return project?.stage !== 'live' ? 'upcoming' : openIssues(project).length ? 'attention' : 'current';
   }
 }
 
-/** Steps to show for a stage (the "requested changes" step only matters when changes were requested). */
 export function stageSteps(p: Proposal, stage: StageId) {
   const steps = stageDef(stage).steps;
-  if (stage === 'agreement' && p.status !== 'revising' && !p.objection) return steps.filter(x => x.id !== 'changes');
-  if (stage === 'build') return steps;
-  return steps;
+  if (stage !== 'agreement') return steps;
+  return steps.filter(x => (x.id !== 'changes' || p.status === 'revising' || Boolean(p.objection)) && (x.id !== 'conditions' || p.status === 'conditional' || Boolean(J(p).conditions?.length)));
 }
 export const stepDone = (p: Proposal, stage: StageId, step: string) => Boolean(J(p).steps[`${stage}.${step}`]);
 
-/** Where the user should resume: first actionable stage, first unreviewed step. */
-export function resumePoint(s: Store, p: Proposal): { stage: StageId; step: string } {
-  const order: StageId[] = ['discovery', 'solution', 'scope', 'agreement', 'build', 'launch', 'maintain'];
-  const target = order.find(st => ['attention', 'current', 'waiting'].includes(stageState(s, p, st))) ?? (projectOf(s, p)?.stage === 'live' ? 'maintain' : 'agreement');
-  if (target === 'agreement') {
-    const step = p.status === 'draft' ? 'share' : p.status === 'presented' ? 'feedback' : p.status === 'revising' ? 'changes' : p.status === 'conditional' ? 'feedback' : p.status === 'approved' ? 'prepare' : 'approval';
-    return { stage: target, step };
-  }
-  if (target === 'build') return { stage: target, step: projectOf(s, p)?.stage === 'build' ? 'tasks' : 'setup' };
-  if (target === 'launch') { const pj = projectOf(s, p)!; return { stage: target, step: pj.stage === 'test' ? (pj.tests?.results.every(r => r.ok) && !J(p).signoff ? 'signoff' : 'test') : 'deploy' }; }
-  if (target === 'maintain') { const pj = projectOf(s, p); return { stage: target, step: pj && openIssues(pj).length ? 'issues' : 'health' }; }
-  const steps = stageSteps(p, target);
-  if (stageState(s, p, target) === 'attention') return { stage: target, step: 'review' };
-  return { stage: target, step: (steps.find(x => !stepDone(p, target, x.id)) ?? steps[steps.length - 1]).id };
+/** What the final presentation still needs before it can be called client-ready. */
+export function presentationMissing(p: Proposal) {
+  const m: string[] = [];
+  for (const [id, label] of [['overview', 'Solution overview'], ['evidence', 'Commercial evidence'], ['economics', 'Economics & pricing'], ['demo', 'Demo resources']] as const) if (!stepDone(p, 'proposal', id)) m.push(label);
+  if (!stepDone(p, 'proposal', 'scope') || !feasibilityOk(p)) m.push('Technical scope & feasibility');
+  return m;
 }
-export const journeyLink = (p: Proposal, stage?: StageId, step?: string) => `clients/${p.clientId}/o/${p.id}${stage ? `/${stage}${step ? `/${step}` : ''}` : ''}`;
+
+export function resumePoint(s: Store, p: Proposal): { stage: StageId; step: string } {
+  const order: StageId[] = ['discovery', 'proposal', 'agreement', 'build', 'launch', 'maintain'];
+  const pj = projectOf(s, p);
+  const target = order.find(st => ['attention', 'current', 'waiting'].includes(stageState(s, p, st))) ?? (pj?.stage === 'live' ? 'maintain' : 'agreement');
+  if (target === 'discovery') return { stage: target, step: (stageDef('discovery').steps.find(x => !stepDone(p, 'discovery', x.id)) ?? { id: 'blueprint' }).id };
+  if (target === 'proposal') return { stage: target, step: stageState(s, p, 'proposal') === 'attention' ? 'presentation' : (stageDef('proposal').steps.find(x => !stepDone(p, 'proposal', x.id)) ?? { id: 'presentation' }).id };
+  if (target === 'agreement') return { stage: target, step: p.status === 'draft' ? 'present' : p.status === 'presented' ? 'response' : p.status === 'revising' ? 'changes' : p.status === 'conditional' ? 'conditions' : p.status === 'approved' ? 'agreement' : J(p).agreementSent ? 'acceptance' : 'agreement' };
+  if (target === 'build') return { stage: target, step: pj?.stage === 'build' ? 'tasks' : 'setup' };
+  if (target === 'launch') return { stage: target, step: pj?.stage === 'test' ? 'test' : pj?.deploy?.status === 'done' ? 'verify' : 'deploy' };
+  return { stage: 'maintain', step: pj && openIssues(pj).length ? 'issues' : 'health' };
+}
+export const journeyLink = (p: Pick<Proposal, 'clientId' | 'id'>, stage?: StageId, step?: string) => `clients/${p.clientId}/o/${p.id}${stage ? `/${stage}${step ? `/${step}` : ''}` : ''}`;
 export const progressOf = (s: Store, p: Proposal) => STAGES.filter(st => ['done', 'skipped'].includes(stageState(s, p, st.id))).length;
+
+/* ---------- Dependencies: what is needed, who acts, and what it unlocks ---------- */
+export type Dep = { what: string; who: 'You' | 'Client' | 'NitroStack' | 'Technical'; status: 'waiting' | 'todo'; unlocks: string; since?: string; to?: string };
+export function dependencies(s: Store, p: Proposal): Dep[] {
+  const j = J(p); const pj = projectOf(s, p); const deps: Dep[] = [];
+  const req = (kind: string) => s.requests.find(r => r.kind === kind && r.status === 'requested' && (r.proposalId === p.id || (pj && r.projectId === pj.id)));
+  const consult = req('consultation'); const impl = req('implementation');
+  if (consult) deps.push({ what: 'Developer consultation reply', who: 'NitroStack', status: 'waiting', unlocks: 'Feasibility outcome', since: consult.created, to: journeyLink(p, 'proposal', 'scope') });
+  if (impl) deps.push({ what: 'Implementation assistance quote', who: 'NitroStack', status: 'waiting', unlocks: 'Revised delivery cost', since: impl.created });
+  if (p.status === 'draft' && p.templateId && !feasibilityOk(p) && !consult) deps.push({ what: 'Feasibility review', who: 'Technical', status: 'todo', unlocks: 'Final presentation', to: journeyLink(p, 'proposal', 'scope') });
+  if (p.status === 'presented') deps.push({ what: 'Client decision on the proposal', who: 'Client', status: 'waiting', unlocks: 'Agreement', since: p.presentedAt, to: journeyLink(p, 'agreement', 'response') });
+  for (const c of j.conditions ?? []) if (!c.met) deps.push({ what: c.text, who: c.owner === 'Agency' ? 'You' : c.owner, status: c.owner === 'Agency' ? 'todo' : 'waiting', unlocks: 'Agreement', to: journeyLink(p, 'agreement', 'conditions') });
+  if (p.status === 'agreement' && j.agreementSent) deps.push({ what: 'Signed agreement', who: 'Client', status: 'waiting', unlocks: 'Implementation', since: j.agreementSent, to: journeyLink(p, 'agreement', 'acceptance') });
+  if (awaitingReacceptance(p)) deps.push({ what: 'Acceptance of the updated agreement', who: 'Client', status: 'waiting', unlocks: 'Deployment', to: journeyLink(p, 'agreement', 'agreement') });
+  if (pj && pj.stage !== 'live') for (const i of p.integrations) if (!pj.authorized.includes(i.id)) deps.push({ what: `Access to ${i.name}`, who: 'Client', status: 'todo', unlocks: 'Testing', to: journeyLink(p, 'build', 'setup') });
+  if (pj?.stage === 'live') for (const i of openIssues(pj)) deps.push({ what: i.title, who: 'You', status: 'todo', unlocks: 'Healthy service', to: journeyLink(p, 'maintain', 'issues') });
+  return deps;
+}
 
 /* ---------- Actions ---------- */
 const patch = (pid: string, fn: (p: Proposal, j: Journey, s: Store) => void) => update(s => {
   const p = s.proposals.find(x => x.id === pid)!; p.journey ??= { steps: {}, confirmed: {} }; fn(p, p.journey, s); p.updated = now();
 });
-export const markStep = (pid: string, stage: StageId, step: string) => patch(pid, (_, j) => { j.steps[`${stage}.${step}`] ??= now(); });
+export const markStep = (pid: string, stage: StageId, step: string) => patch(pid, (_, j) => { j.steps[`${stage}.${step}`] = now(); });
 export function confirmStage(pid: string, stage: StageId) {
   patch(pid, (p, j, s) => {
     j.confirmed[stage] = { date: now(), fp: stageFingerprint(p, stage) };
-    s.activities.push({ id: uid('a'), clientId: p.clientId, kind: 'system', title: `${stageDef(stage).title} confirmed`, body: p.title, date: now(), by: s.accounts.find(a => a.id === s.session.accountId)?.name ?? 'You', proposalId: p.id });
+    s.activities.push({ id: uid('a'), clientId: p.clientId, kind: 'system', title: `${stageDef(stage).title} complete`, body: p.title, date: now(), by: s.accounts.find(a => a.id === s.session.accountId)?.name ?? 'You', proposalId: p.id });
   });
 }
 export const setDiscovery = (pid: string, fn: (d: DiscoveryDraft) => void) => patch(pid, (_, j) => { if (j.discovery) fn(j.discovery); });
 export const setJourney = (pid: string, fn: (j: Journey, p: Proposal) => void) => patch(pid, (p, j) => fn(j, p));
 
-const SYSTEMS: [RegExp, string][] = [[/shopify/i, 'Shopify'], [/hubspot/i, 'HubSpot'], [/salesforce/i, 'Salesforce'], [/zendesk|freshdesk/i, 'Helpdesk (Zendesk/Freshdesk)'], [/google (drive|workspace)|gmail/i, 'Google Workspace'],
-  [/netsuite|sap|odoo|\berp\b/i, 'ERP'], [/calendly|booking (tool|system)|calendar/i, 'Booking calendar'], [/quickbooks|xero/i, 'Accounting software'], [/wordpress/i, 'WordPress'], [/\bapi\b/i, 'Own system with an API'], [/pdf/i, 'PDF forms'], [/phone|calls?\b/i, 'Phone'], [/email/i, 'Email']];
-const PROBLEM = /(ask|asking|calls?|re-?typ|manual|by hand|overwhelm|abandon|errors?|slow|wait|lost|repeat|same questions|bounced|spend|hours|delay)/i;
-
-/** Prepares discovery from everything the agency already has. Nothing here is treated as confirmed. */
-export function prepareDiscovery(s: Store, client: Client): DiscoveryDraft {
-  const docs = s.documents.filter(d => d.clientId === client.id);
-  const notes = s.activities.filter(a => a.clientId === client.id && a.kind !== 'system' && a.body.trim()).map(a => a.body).join('\n');
-  const input = { website: client.website, description: client.description, notes, documents: docs };
-  const { sources, unread } = gatherSources(client, input);
-  const corpus = sources.map(x => x.text).join(' ') + ' ' + client.industry;
-  const result = discover(client, input, s.templateOverrides);
-  const problems = sources.flatMap(src => src.text.split(/(?<=[.!?])\s+|\n+/).filter(t => t.trim().length > 12 && PROBLEM.test(t)).map(t => ({ id: uid('pb'), text: t.trim(), source: src.label, on: true }))).slice(0, 5);
-  return {
-    business: [...new Set([client.description, sources.find(x => x.label.startsWith('Website'))?.text ?? ''].join(' ').split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(Boolean))].filter((x, i, a) => !a.slice(0, i).some(y => y.toLowerCase().includes(x.toLowerCase().replace(/\.$/, '')))).join(' '),
-    businessSources: sources.map(x => x.label),
-    systems: SYSTEMS.filter(([re]) => re.test(corpus)).map(([, n]) => n),
-    problems,
-    candidates: result.status === 'ok' ? [result.recommended.template.id, ...result.alternatives.map(a => a.template.id)] : [],
-    answers: {}, unread,
-  };
+export function freshDiscovery(s: Store, c: Client, ctx: DiscoveryDraft['context'] = { notes: '', useSite: true, useNotes: true, useDocs: true }): DiscoveryDraft {
+  const b = buildProfile(s, c, ctx);
+  return { context: ctx, profile: b.profile, business: b.business, businessSources: b.businessSources, systems: b.systems, problems: b.problems, answers: {}, openQuestions: [], candidates: b.seed, unread: b.unread };
 }
+export const prepareDiscovery = (s: Store, c: Client) => freshDiscovery(s, c);
 
-/** Starts a new opportunity for a client. The template is chosen later, explicitly. */
 export function startOpportunity(clientId: string, expandsProjectId?: string) {
   const s = getStore(); const client = s.clients.find(c => c.id === clientId)!; const org = s.orgs.find(o => o.id === s.session.orgId)!;
   const p = newProposal({ org, client, source: 'discovery', title: `New opportunity for ${client.name}`, expandsProjectId });
-  p.journey = { steps: {}, confirmed: {}, discovery: prepareDiscovery(s, client) };
+  p.features = []; p.journey = { steps: {}, confirmed: {}, discovery: freshDiscovery(s, client) };
   update(d => { d.proposals.push(p); d.activities.push({ id: uid('a'), clientId, kind: 'system', title: 'Discovery started', body: '', date: now(), by: d.accounts.find(a => a.id === d.session.accountId)?.name ?? 'You', proposalId: p.id }); });
   return p.id;
 }
 
-/** Applies (or changes) the template. Resets scope and pricing to the template's defaults — dependent stages will ask for reconfirmation. */
-export function applyTemplate(pid: string, templateId: string | null) {
+/** Associates the technical template with the opportunity (once). Scope and pricing start from its defaults. */
+export function applyTemplate(pid: string, templateId: string | null, volume?: number) {
   const s = getStore(); const before = s.proposals.find(p => p.id === pid)!;
   if (before.templateId === templateId && before.features.length) return;
-  const client = s.clients.find(c => c.id === before.clientId)!; const org = s.orgs.find(o => o.id === before.orgId)!;
-  const fresh = newProposal({ org, client, template: templateById(templateId) ?? undefined, source: before.source });
+  const client = s.clients.find(c => c.id === before.clientId)!; const org = s.orgs.find(o => o.id === before.orgId)!; const t = templateById(templateId) ?? undefined;
+  const fresh = newProposal({ org, client, template: t, source: before.source });
   update(d => {
     const p = d.proposals.find(x => x.id === pid)!;
-    Object.assign(p, { templateId, features: fresh.features, disabled: fresh.disabled, integrations: fresh.integrations, pricing: { ...pricingFor(templateById(templateId), fresh.pricing.hours, org), presalesHours: p.pricing.presalesHours },
-      title: fresh.title, outcome: fresh.outcome, problem: p.problem || fresh.problem, updated: now() });
-    if (p.journey) p.journey.slides = undefined;
+    const pricing = { ...pricingFor(t, fresh.pricing.hours, org), presalesHours: p.pricing.presalesHours };
+    if (volume && t) pricing.value = { ...valueDefaults[t.valueModel], volume };
+    else if (t?.valueModel === 'time') { const n = Number((client.size.match(/\d+/) ?? ['12'])[0]); pricing.value = { ...valueDefaults.time, volume: Math.max(2, Math.round(n / 4)) }; }
+    Object.assign(p, { templateId, features: fresh.features, disabled: fresh.disabled, integrations: fresh.integrations, pricing, title: fresh.title, outcome: fresh.outcome, problem: p.problem || fresh.problem, updated: now() });
+    if (p.journey) { p.journey.slides = undefined; p.journey.evidence = undefined; }
   });
 }
-export const outcomeText = (pid: string) => { const s = getStore(); const p = s.proposals.find(x => x.id === pid)!; const t = templateById(p.templateId); const c = s.clients.find(x => x.id === p.clientId)!; return t ? outcomeFor(t, c) : p.outcome; };
 
-/** Default, client-specific presentation narrative. Investment and demo are always rendered from live data. */
+/** Client-specific deck, structured as a consultative pitch. Investment and demo are rendered from live data. */
 export function defaultSlides(s: Store, p: Proposal): Slide[] {
   const c = s.clients.find(x => x.id === p.clientId)!; const t = templateById(p.templateId); const d = J(p).discovery;
   const problems = d?.problems.filter(x => x.on).map(x => x.text) ?? [p.problem].filter(Boolean);
   const S = (kind: string, title: string, body: string): Slide => ({ id: kind, kind, title, body });
   return [
     S('cover', p.outcome, `A proposal for ${c.name}`),
-    S('today', `Where ${c.name} is today`, d?.business || c.description || `${c.name} — ${c.industry}`),
-    S('problem', 'What we noticed', problems.join('\n') || 'To confirm together.'),
-    ...(d?.systems.length ? [S('gap', 'Why the current setup isn’t enough', `${c.name} already uses ${d.systems.join(', ')}. ${t?.whenToSell ?? ''} These tools don’t do this on their own today.`)] : []),
+    S('problem', 'What we heard', (problems.join('\n') || p.problem || 'To confirm together.')),
+    S('why', 'Why it matters now', d?.systems.length ? `${c.name} already uses ${d.systems.join(', ')}. ${t?.whenToSell ?? ''} Today these tools don’t do this on their own.` : (t?.whenToSell ?? '')),
     S('solution', 'What we propose', t?.pitch ?? p.outcome),
-    ...(t ? [S('demo', 'See it in action', 'An illustrative walkthrough of the experience.')] : []),
+    ...(t ? [S('demo', 'See it in action', 'An interactive demo of the experience (simulated).')] : []),
+    S('evidence', 'What the evidence says', 'Selected in Commercial evidence.'),
     S('value', 'What it could mean for you', 'Estimated from figures we’ll confirm together.'),
-    ...(p.integrations.length ? [S('fit', 'Works with what you have', p.integrations.map(i => i.name).join('\n'))] : []),
-    S('plan', 'How we’ll deliver it', 'Set up access and configuration\nBuild and test with your team\nLaunch, then support and improve'),
-    S('investment', 'Investment', 'Taken from the agreed pricing.'),
-    S('next', 'Next steps', 'Confirm the scope and assumptions\nWe send a short agreement\nKick-off within a week of signature'),
+    S('plan', 'How we’ll deliver it', `Set up access${p.integrations.length ? ` to ${p.integrations.map(i => i.name).join(', ')}` : ''}\nConfigure and build, then test with your team\nLaunch, support and improve`),
+    S('investment', 'Investment and next steps', 'Taken from the agreed pricing.'),
   ];
 }
+export const evidenceDefaults = (s: Store, p: Proposal) => evidenceFor(s, s.clients.find(c => c.id === p.clientId)!, p.templateId, J(p).discovery);
 
-/** Older records (created before the guided journey) keep their progress. */
 export function migrateJourney(store: Store) {
   for (const p of store.proposals) {
     if (p.journey) continue;
     p.journey = { steps: {}, confirmed: {} };
-    if (p.status !== 'draft') for (const st of ['solution', 'scope'] as StageId[]) p.journey.confirmed[st] = { date: p.created, fp: stageFingerprint(p, st) };
+    if (p.status !== 'draft') { for (const st of ['overview', 'evidence', 'economics', 'scope', 'demo', 'presentation']) p.journey.steps[`proposal.${st}`] = p.created; p.journey.confirmed.proposal = { date: p.created, fp: stageFingerprint(p, 'proposal') }; }
   }
   return store;
 }

@@ -22,11 +22,10 @@ const Qs: Q[] = [
   { id: 'next', q: 'What happens after this step?', match: /next|after|then what/i },
 ];
 const byStage: Record<StageId, string[]> = {
-  discovery: ['why-rec', 'unsure', 'alt', 'next'], solution: ['why-rec', 'why-price', 'margin', 'value', 'next'],
-  scope: ['arch', 'feasible', 'unsure', 'next'], agreement: ['cheaper', 'value', 'next'], build: ['feasible', 'next'], launch: ['next', 'feasible'], maintain: ['value', 'next'],
+  discovery: ['why-rec', 'unsure', 'alt', 'next'], proposal: ['why-rec', 'why-price', 'margin', 'value', 'arch', 'feasible'], agreement: ['cheaper', 'value', 'next'], build: ['feasible', 'next'], launch: ['next', 'feasible'], maintain: ['value', 'next'],
 };
 export const suggestions = (stage: StageId, step: string) => {
-  const ids = step === 'pricing' || step === 'economics' ? ['why-price', 'margin', 'cheaper'] : step === 'template' ? ['why-rec', 'alt', 'feasible'] : byStage[stage];
+  const ids = step === 'economics' ? ['why-price', 'margin', 'cheaper'] : step === 'scope' ? ['arch', 'feasible', 'unsure'] : step === 'options' ? ['why-rec', 'alt', 'unsure'] : byStage[stage];
   return Qs.filter(q => ids.includes(q.id));
 };
 

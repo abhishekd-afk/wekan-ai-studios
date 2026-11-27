@@ -10,6 +10,7 @@ export const websiteObservations: Record<string, string[]> = {
   'lumendental.example': ['Two-location dental practice.', 'Booking is by phone only during office hours.', 'Services page lists cleanings, whitening and implants.'],
   'cedarandfinch.example': ['Accounting and advisory firm for small businesses.', 'Client intake uses a downloadable PDF form.'],
   'oakandember.example': ['Shopify store selling rugs, lighting and home décor — about 900 products.', 'Product pages show many size and material variants.', 'Contact page lists an email for product questions; no chat.', 'Shipping FAQ covers delivery times and returns.'],
+  'fernwoodoutdoor.example': ['Shopify store with about 650 products across boots, apparel and camping gear.', 'Product pages list many size and fit variants.', 'Help page answers shipping and returns; no chat or product finder.'],
   'peakphysio.example': ['Physiotherapy practice with three clinics.', 'Booking page says “call us to book”.', 'Opening hours 8–6 on weekdays.'],
   'ledgerline.example': ['Bookkeeping services for small businesses.', 'Clients upload receipts and invoices as PDFs.'],
   'northwindsupply.example': ['Industrial supplies distributor with a dealer network.', 'Dealers request price lists by email.'],

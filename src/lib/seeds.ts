@@ -33,18 +33,21 @@ function northstar(s: Store, withIssue = false) {
   const harbor = client(o.id, 'c_harbor', 'Harbor Home', 'https://harborhome.example', 'Retail · Shopify', '50–100', 'Home goods store on Shopify. Live support assistant since spring.', 200);
   const green = client(o.id, 'c_green', 'Greenleaf Accounting', 'https://greenleaf.example', 'Professional services', '10–20', 'Accounting firm. Website retainer client.', 150);
   const cedar = client(meridian.id, 'c_cedar', 'Cedar & Finch', 'https://cedarandfinch.example', 'Professional services', '20–50', 'Accounting and advisory firm. Staff re-type data from client intake PDF forms into their practice system — roughly 300 forms a month.', 30);
-  s.clients.push(bloom, lumen, harbor, green, cedar);
+  const fern = client(o.id, 'c_fern', 'Fernwood Outdoor', 'https://fernwoodoutdoor.example', 'Retail · Shopify', '20–50', 'Shopify store for hiking boots, apparel and camping gear. Northstar runs their paid social and email campaigns.', 70);
+  s.clients.push(bloom, lumen, harbor, green, cedar, fern);
   s.contacts.push(
     contact(bloom.id, 'Elena Park', 'Head of E-commerce', 'elena@bloomandco.example', true), contact(bloom.id, 'Marcus Hale', 'Founder', 'marcus@bloomandco.example'),
     contact(lumen.id, 'Dr. Priya Shah', 'Practice owner', 'priya@lumendental.example', true),
     contact(harbor.id, 'Tom Reyes', 'Operations manager', 'tom@harborhome.example', true),
     contact(green.id, 'Nina Ford', 'Managing partner', 'nina@greenleaf.example', true),
     contact(cedar.id, 'Alex Morgan', 'Operations director', 'alex@cedarandfinch.example', true),
+    contact(fern.id, 'Maya Lindqvist', 'E-commerce manager', 'maya@fernwoodoutdoor.example', true),
   );
   s.activities.push(
     act(bloom.id, 'meeting', 'Quarterly website review', 'Elena mentioned shoppers ask about sofa dimensions and fabric care before ordering. About 22 order-status emails a week. No chat on the site today.', 12),
     act(lumen.id, 'call', 'SEO check-in', 'Front desk is overwhelmed by booking calls on Mondays. Priya asked whether online booking could help.', 6),
     act(green.id, 'note', 'Proposal declined', 'Nina said their practice software already qualifies new enquiries. Keep for website retainer.', 20),
+    act(fern.id, 'call', 'Campaign review', 'Maya said return rates on boots are high because shoppers guess their size, and the team answers fit questions by email every day.', 5),
     act(cedar.id, 'meeting', 'Intake process review', 'Two staff spend most mornings re-typing intake PDFs. Alex wants fewer errors before tax season.', 4, 'Jordan Lee'),
   );
 

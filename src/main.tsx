@@ -20,11 +20,14 @@ import { AdminPortal } from './app/Admin';
 import { NotFound } from './app/NotFound';
 import { JourneyPage } from './app/journey/Journey';
 import { Overview } from './app/journey/Overview';
+import { Inbox } from './app/journey/Inbox';
+import { DemoPage } from './app/journey/Demo';
+import { AddClientWizard, ImportClients } from './app/ClientIntake';
 import { resumePoint, journeyLink, startOpportunity } from './lib/journey';
 
 const PUBLIC = ['signin', 'signup', 'verify', 'invite'];
 
-function StartDiscovery({ clientId }: { clientId: string }) { useEffect(() => { const s = getStore(); const open = s.proposals.find(p => p.clientId === clientId && p.source === 'discovery' && !p.journey?.confirmed.discovery); go(`clients/${clientId}/o/${open?.id ?? startOpportunity(clientId)}/discovery/business`); }, [clientId]); return null; }
+function StartDiscovery({ clientId }: { clientId: string }) { useEffect(() => { const s = getStore(); const open = s.proposals.find(p => p.clientId === clientId && p.source === 'discovery' && !p.journey?.confirmed.discovery); go(`clients/${clientId}/o/${open?.id ?? startOpportunity(clientId)}/discovery/context`); }, [clientId]); return null; }
 
 function Redirect({ to }: { to: string }) { useEffect(() => { go(to); }, [to]); return null; }
 
@@ -46,11 +49,13 @@ function Router() {
   if (!orgOk || pending) return head === 'onboarding' ? <Onboarding /> : <Redirect to="onboarding" />;
   if (!head || PUBLIC.includes(head) || head === 'onboarding') return <Redirect to="overview" />;
   if (head === 'present' && id) return <Presentation id={id} />;
+  if (head === 'demo' && id) return <DemoPage id={id} />;
 
   let page;
   switch (head) {
-    case 'overview': case 'inbox': page = <Overview />; break;
-    case 'clients': page = !id ? <ClientsPage /> : sub === 'o' && route.parts[3] ? <JourneyPage clientId={id} pid={route.parts[3]} stage={route.parts[4]} step={route.parts[5]} /> : sub === 'discover' ? <StartDiscovery clientId={id} /> : sub === 'requirement' ? <RequirementPage clientId={id} /> : <ClientDetail id={id} tab={sub ?? ''} />; break;
+    case 'overview': page = <Overview />; break;
+    case 'inbox': page = <Inbox />; break;
+    case 'clients': page = !id ? <ClientsPage /> : sub === 'o' && route.parts[3] ? <JourneyPage clientId={id} pid={route.parts[3]} stage={route.parts[4]} step={route.parts[5]} sub={route.parts[6]} /> : sub === 'new' || id === 'new' ? <AddClientWizard /> : id === 'import' ? <ImportClients /> : sub === 'discover' ? <StartDiscovery clientId={id} /> : sub === 'requirement' ? <RequirementPage clientId={id} /> : <ClientDetail id={id} tab={sub ?? ''} />; break;
     case 'proposals': { const p = id && s.proposals.find(x => x.id === id); if (p) { const r = resumePoint(s, p); return <Redirect to={journeyLink(p, r.stage, r.step)} />; } page = <ProposalsPage />; break; }
     case 'projects': { const j = id && s.projects.find(x => x.id === id); const p = j && s.proposals.find(x => x.id === j.proposalId); if (p) { const r = resumePoint(s, p); return <Redirect to={journeyLink(p, r.stage, r.step)} />; } page = id ? <NotFound what="project" back="projects" /> : <ProjectsPage />; break; }
     case 'templates': page = id ? <TemplateDetail id={id} /> : <TemplatesPage />; break;

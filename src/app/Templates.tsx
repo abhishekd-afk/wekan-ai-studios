@@ -46,10 +46,19 @@ export function TemplatesPage() {
   </>;
 }
 
+/** A small, template-specific infographic of what the solution actually does. */
+export function TemplateArt({ t }: { t: Template }) {
+  const st = t.walkthrough.steps; const f = (x: string) => x.replaceAll('{client}', 'the client');
+  const short = (x: string, n = 54) => (x.length > n ? x.slice(0, n - 1) + '…' : x);
+  if (t.category === 'assistant') return <div className="mini" aria-hidden><span className="bub">{short(f(st[0].user ?? ''), 48)}</span><span className="rep">{short(f(st[0].reply), 70)}</span>{st[1]?.user && <span className="bub">{short(f(st[1].user), 40)}</span>}</div>;
+  if (t.category === 'automation') return <div className="mini" aria-hidden><div className="flowrow">{t.architecture.slice(0, 3).map((a, i) => <span key={a}>{i ? '→ ' : ''}{short(a.replace(/\(.*\)/, ''), 18)}</span>)}</div><span className="rep">{short(f(st[0].reply), 64)}</span>{st[1] && <span className="rep">{short(f(st[1].reply), 64)}</span>}</div>;
+  if (t.category === 'app') return <div className="mini" aria-hidden><strong style={{ fontSize: 11 }}>{t.name}</strong><div className="gridrow"><span>{short(f(st[0].user ?? 'Request'), 30)}</span><span>›</span></div><span className="rep">{short(f(st[0].reply), 64)}</span></div>;
+  return <div className="mini" aria-hidden><span style={{ fontSize: 10, color: 'var(--text-3)' }}>ChatGPT / Claude</span><span className="bub">{short(f(st[0].user ?? ''), 44)}</span><span className="demo-tool" style={{ fontSize: 9.5 }}>→ tool call</span><span className="rep">{short(f(st[0].reply), 56)}</span></div>;
+}
+
 export function TemplateCard({ t, fits = [] }: { t: Template; fits?: string[] }) {
-  const first = t.walkthrough.steps[0];
   return <a href={href(`templates/${t.id}`)} className="tpl">
-    <div className={`tpl-art cat-${t.category}`} aria-hidden><div className="tpl-art-inner"><b>{first.user ? `“${first.user.replace('{client}', 'Client')}”` : t.walkthrough.persona}</b><span>{first.reply.replace('{client}', 'the client').slice(0, 70)}…</span></div></div>
+    <div className="tpl-art"><TemplateArt t={t} /></div>
     <div className="tpl-body"><h3>{t.name}</h3><p>{t.pitch}</p>
       <div className="tpl-foot"><Badge>{deliveryLabel[t.delivery]}</Badge>{ecosystemsOf(t).slice(0, 2).map(x => <Badge key={x} tone="gray">{x}</Badge>)}</div>
       {fits.length > 0 && <span className="prepared">Could suit {fits.slice(0, 2).join(', ')}{fits.length > 2 ? ` +${fits.length - 2}` : ''}</span>}</div>

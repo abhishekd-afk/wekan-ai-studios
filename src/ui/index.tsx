@@ -173,7 +173,7 @@ export function PageHeader({ title, description, actions, crumbs, meta }: { titl
   </header>;
 }
 export function FillDemo({ onFill }: { onFill: () => void }) {
-  return <button type="button" className="fill-demo" onClick={() => { onFill(); toast('Demo data filled — review and continue', 'info'); }}>Fill demo data</button>;
+  return <button type="button" className="fill-demo" onClick={() => onFill()} title="Fills example data for this demo. Nothing is submitted.">Fill demo data</button>;
 }
 export function Disclosure({ summary, children, defaultOpen = false }: { summary: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);

@@ -17,7 +17,7 @@ const kindLabel: Record<ActivityKind, string> = { note: 'Note', call: 'Call', em
 
 export function NewProposalMenu({ clientId, label = 'New opportunity', variant = 'secondary' }: { clientId: string; label?: string; variant?: 'primary' | 'secondary' }) {
   return <Menu trigger={open => <Button variant={variant} icon={<Plus size={15} />} onClick={open}>{label}</Button>} items={[
-    { label: 'Start discovery', hint: 'We prepare findings from their website, notes and documents', icon: <Compass size={15} />, onSelect: () => { const pid = startOpportunity(clientId); go(`clients/${clientId}/o/${pid}/discovery/business`); } },
+    { label: 'Start discovery', hint: 'We prepare findings from their website, notes and documents', icon: <Compass size={15} />, onSelect: () => { const pid = startOpportunity(clientId); go(`clients/${clientId}/o/${pid}/discovery/context`); } },
     { label: 'I know what they need', hint: 'Skip discovery and start from their requirement', icon: <ClipboardList size={15} />, onSelect: () => go(`clients/${clientId}/requirement`) },
     { label: 'Start from a template', icon: <Sparkles size={15} />, onSelect: () => { sessionStorage.setItem('template-for-client', clientId); go('templates'); } },
   ]} />;

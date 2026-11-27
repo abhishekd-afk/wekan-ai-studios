@@ -3,7 +3,7 @@ import { ChevronRight, RotateCcw } from 'lucide-react';
 import type { Template } from '../lib/types';
 import { Button } from '../ui';
 
-const cardText: Record<string, string> = {
+export const cardText: Record<string, string> = {
   variant: 'Grey linen · In stock · Ships in 5–7 days', booking: 'Tue 10:00 · Thu 14:30 — Book', crm: 'HubSpot · New qualified lead · Owner: Sales', source: 'Source: Help center › Returns policy',
   handoff: 'Ticket created · Priority: normal · Assigned: Support', slots: 'Tue 9:30 · Thu 2:00', confirm: 'Booked ✓ · Confirmation email sent', compare: 'P-200 vs P-250 · flow, noise, price',
   doc: 'intake_form_0412.pdf · 2 pages', fields: '9 / 10 fields · 1 needs review', done: 'Exported ✓', lead: 'Lead · 120 employees · Pricing enquiry', digest: 'Daily digest · 3 need action',
@@ -18,6 +18,13 @@ const profiles = [
   { re: /apparel|clothing|fashion|shoes|boots/i, ask: 'Looking for waterproof hiking boots, size 9, under $180.', reply: 'Three waterproof styles from {client} are in stock in size 9.', cards: ['Trail Mid GTX · $169', 'Ridge Low WP · $145', 'Summit Leather · $179'], follow: 'Do the Trail Mids run small?', followReply: 'Reviews say true to size; half a size up if you wear thick socks.' },
   { re: /lighting|lamps?\b/i, ask: 'I want a warm floor lamp for a reading corner.', reply: 'These three floor lamps from {client} have warm, dimmable light.', cards: ['Arc brass · $289', 'Linen tripod · $179', 'Matte black task · $149'], follow: 'Does the tripod take a smart bulb?', followReply: 'Yes — standard E26 fitting, compatible with smart bulbs.' },
 ];
+
+/** Client-specific script for a template (also used by the interactive demo). */
+export function scriptFor(template: Template, context: string) {
+  const prof = template.id === 'shopify-shopping' ? profiles.find(x => x.re.test(context)) : undefined;
+  const steps = prof ? [{ user: prof.ask, reply: prof.reply, card: 'products' }, { user: prof.follow, reply: prof.followReply, card: 'variant2' }, template.walkthrough.steps[2]] : template.walkthrough.steps;
+  return { steps, productCards: prof?.cards ?? ['Compact sofa · $980', 'Linen 2-seater · $1,140', 'Modular 3-piece · $1,190'] };
+}
 
 export function Walkthrough({ template, client, context = '', compact }: { template: Template; client: string; context?: string; compact?: boolean }) {
   const prof = template.id === 'shopify-shopping' ? profiles.find(x => x.re.test(context)) : undefined;

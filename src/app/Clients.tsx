@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Building2, Plus, Search } from 'lucide-react';
 import { useStore } from '../lib/store';
+import { exportClients } from './ClientIntake';
 import { go, href } from '../lib/router';
 import { addClient, currentOrg, findDuplicate } from '../lib/actions';
 import { clientSummary } from '../lib/model';
@@ -48,8 +49,8 @@ export function ClientsPage() {
     .sort((a,b)=>(b.latest?.date??b.c.updated).localeCompare(a.latest?.date??a.c.updated));
 
   return <>
-    <PageHeader title="Clients" description="The businesses you already work with." actions={rows.length > 0 && <Button variant="primary" icon={<Plus size={15} />} onClick={() => setAdding(true)}>Add client</Button>} />
-    {rows.length === 0 ? <div className="card"><Empty icon={<Building2 size={20} />} title="Add your first client" action={<><Button variant="primary" icon={<Plus size={15} />} onClick={() => setAdding(true)}>Add client</Button><ButtonLink to="templates" variant="ghost">Browse solution templates</ButtonLink></>}>
+    <PageHeader title="Clients" description="The businesses you already work with." actions={<>{rows.length > 0 && <><Button variant="ghost" onClick={exportClients}>Export</Button><Button variant="secondary" onClick={() => go('clients/import')}>Import</Button></>}<Button variant="primary" icon={<Plus size={15} />} onClick={() => go('clients/new')}>Add client</Button></>} />
+    {rows.length === 0 ? <div className="card"><Empty icon={<Building2 size={20} />} title="Add your first client" action={<><Button variant="primary" icon={<Plus size={15} />} onClick={() => go('clients/new')}>Add client</Button><Button variant="secondary" onClick={() => go('clients/import')}>Import a spreadsheet</Button></>}>
       Start with a business you already serve. Keep their contacts and notes here — finding something to sell them is a separate, optional step.
     </Empty></div> : <>
       <div className="toolbar">

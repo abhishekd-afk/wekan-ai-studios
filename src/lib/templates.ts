@@ -1,10 +1,10 @@
 import type { Category, Delivery, Feature, Integration, Template, ValueModel } from './types';
 
 export const categories: { id: Category; name: string; short: string; description: string }[] = [
-  { id: 'assistant', name: 'AI Assistants', short: 'AI Assistants', description: 'Answers questions and guides people — on the client’s website or inside their team’s tools.' },
-  { id: 'automation', name: 'Automation', short: 'Automation', description: 'Quietly does repetitive work in the background: reads, checks, routes and reports.' },
-  { id: 'app', name: 'MCP Apps', short: 'MCP Apps', description: 'Interactive apps — portals, builders and dashboards — that customers or staff use directly.' },
-  { id: 'integration', name: 'MCP Integrations', short: 'MCP Integrations', description: 'Makes a client’s software usable from ChatGPT, Claude and other AI assistants.' },
+  { id: 'assistant', name: 'Conversational AI Assistants', short: 'Assistants', description: 'Answers questions and guides people — on the client’s website or inside their team’s tools.' },
+  { id: 'automation', name: 'Workflow Automation', short: 'Automation', description: 'Quietly does repetitive work in the background: reads, checks, routes and reports.' },
+  { id: 'app', name: 'Interactive AI Applications', short: 'Applications', description: 'Interactive apps — portals, builders and dashboards — that customers or staff use directly.' },
+  { id: 'integration', name: 'AI Enablement & MCP Integrations', short: 'MCP Integrations', description: 'Makes a client’s software usable from ChatGPT, Claude and other AI assistants.' },
 ];
 
 const I = (id: string, name: string, authorization: string, readiness: Integration['readiness'] = 'documented'): Integration => ({ id, name, readiness, authorization });

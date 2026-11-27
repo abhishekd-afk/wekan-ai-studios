@@ -17,7 +17,7 @@ export function RequirementPage({ clientId }: { clientId: string }) {
   const create = () => {
     if (d.text.trim().length < 15) return feedback({ ok: false, error: 'Describe the requirement in a sentence or two first.' });
     const id = feedback(createProposal({ clientId, templateId: best?.id ?? null, source: 'requirement', problem: d.text.trim().split(/\n/)[0].slice(0, 240), customNotes: d.text.trim() }));
-    if (id) { clear(); go(`clients/${clientId}/o/${id}/solution/recommendation`); }
+    if (id) { clear(); go(`clients/${clientId}/o/${id}/proposal/overview`); }
   };
   return <>
     <div className="step">

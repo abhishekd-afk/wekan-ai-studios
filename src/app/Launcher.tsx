@@ -5,15 +5,15 @@ import { resetScenario, scenarioTouched } from '../lib/store';
 import { Brand } from './Shell';
 import { toast } from '../ui';
 
-const list: { id: Scenario; title: string; description: string; start: string }[] = [
-  { id: 'signup', title: 'First-time credential onboarding', description: 'Sign in with provisioned credentials and confirm your Northstar Digital profile.', start: 'signin' },
-  { id: 'empty', title: 'New, empty agency', description: 'Brightlane Studio has just signed up and has no clients yet.', start: 'clients' },
-  { id: 'agency', title: 'Agency with clients', description: 'Northstar Digital has clients, an open proposal and a live solution. Switch to Meridian Advisory for a consultancy without developers.', start: 'clients' },
-  { id: 'requirement', title: 'Existing client requirement', description: 'Atlas Systems has a logistics client with a written requirement and no proposal yet.', start: 'clients/c_swift' },
-  { id: 'feedback', title: 'Proposal awaiting feedback', description: 'Resume the Bloom & Co. proposal and record a client decision.', start: 'proposals/p_bloom' },
-  { id: 'approved', title: 'Approved project', description: 'Bloom & Co. accepted the agreement. The project is ready to set up, test and deploy.', start: 'projects' },
-  { id: 'live', title: 'Live client needs attention', description: 'Harbor Home’s support assistant is degraded and over its usage budget.', start: 'clients/c_harbor' },
-  { id: 'admin-demo', title: 'NitroStack administrator', description: 'Manage agencies, members, template availability and agreement terms.', start: 'admin' },
+const list: { id: Scenario; group: string; title: string; description: string; start: string }[] = [
+  { id: 'signup', group: 'Access', title: 'First-time agency access', description: 'Sign in with credentials provided by NitroStack, then set up your profile and agency.', start: 'signin' },
+  { id: 'empty', group: 'Clients', title: 'Add or import clients', description: 'Brightlane Studio has no clients yet. Add one step by step, or import a spreadsheet.', start: 'clients' },
+  { id: 'agency', group: 'Selling', title: 'Find a Shopify opportunity', description: 'Northstar Digital and Fernwood Outdoor, a Shopify merchant with no AI requirement yet.', start: 'clients/c_fern' },
+  { id: 'requirement', group: 'Selling', title: 'Existing client requirement', description: 'Atlas Systems’ logistics client already knows what it wants. Discovery is skipped.', start: 'clients/c_swift' },
+  { id: 'feedback', group: 'Selling', title: 'Presentation, negotiation and agreement', description: 'Bloom & Co. has seen the proposal. Review the pitch, handle an objection and reach agreement.', start: 'clients/c_bloom/o/p_bloom/agreement/response' },
+  { id: 'approved', group: 'Delivery', title: 'Implementation, testing and go-live', description: 'Bloom & Co. signed. Set up, build, test, deploy and verify the live solution.', start: 'projects' },
+  { id: 'live', group: 'Ongoing', title: 'Maintenance', description: 'Harbor Home’s live assistant is degraded and over budget. Restore it, then look for growth.', start: 'clients/c_harbor' },
+  { id: 'admin-demo', group: 'NitroStack', title: 'NitroStack administrator', description: 'Agencies, members, template availability and agreement defaults.', start: 'admin' },
 ];
 
 export function Launcher() {
@@ -31,7 +31,7 @@ export function Launcher() {
     </div>
     <div className="scenarios">
       {list.map(s => <article key={s.id} className="scenario">
-        <h3><a className="row-between" href={href(s.start, s.id)}>{s.title}<ArrowRight size={14} aria-hidden="true" /></a></h3>
+        <span className="cp-label">{s.group}</span><h3><a className="row-between" href={href(s.start, s.id)}>{s.title}<ArrowRight size={14} aria-hidden="true" /></a></h3>
         <p>{s.description}</p>
         {scenarioTouched(s.id) && <div><button className="btn btn-ghost btn-sm" aria-label={`Reset ${s.title}`} onClick={() => reset(s.id, s.title)}><RotateCcw size={13} />Reset</button></div>}
       </article>)}

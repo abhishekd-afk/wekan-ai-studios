@@ -1,121 +1,160 @@
-import { useEffect, useState } from 'react';
-import { AlertTriangle, Check, CircleHelp, Globe, Plus, Target, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, FileText, Globe, MessageSquare, Pencil, Upload } from 'lucide-react';
 import { getStore, useStore } from '../../lib/store';
 import { go } from '../../lib/router';
-import { confirmStage, journeyLink, markStep, prepareDiscovery, setDiscovery, setJourney, stageState } from '../../lib/journey';
-import { validationQuestions } from '../../lib/discovery';
-import { editProposal } from '../../lib/actions';
-import { uid } from '../../lib/format';
+import { applyTemplate, confirmStage, freshDiscovery, journeyLink, markStep, setDiscovery, setJourney, stageState } from '../../lib/journey';
+import { blueprint, kindFor, questionsFor, recommend, volumeFromAnswers } from '../../lib/insight';
+import { addDocuments, editProposal } from '../../lib/actions';
+import { domain } from '../../lib/format';
 import { categoryName, templateById } from '../../lib/templates';
-import { outcomeFor } from '../../lib/model';
-import { Button, toast } from '../../ui';
-import type { Proposal } from '../../lib/types';
-import { Celebrate, Prepared, StepFrame, goNext } from './Frame';
+import { Button, FillDemo, toast } from '../../ui';
+import type { ProfileField, Proposal } from '../../lib/types';
+import { Celebrate, StepFrame, goNext } from './Frame';
+import { TemplateArt } from '../Templates';
 
-const COMMON = ['Shopify', 'HubSpot', 'Salesforce', 'Google Workspace', 'Microsoft 365', 'Zendesk', 'QuickBooks', 'Booking calendar', 'Spreadsheets', 'Own system with an API'];
-type A = 'yes' | 'no' | 'unsure';
+const provLabel: Record<ProfileField['source'], [string, string]> = { observed: ['fact', 'Seen on website'], agency: ['prepared', 'From your notes'], inferred: ['assume', 'Our inference'] };
+const demoNotes: Record<string, string> = {
+  retail: 'Call with the owner: shoppers email every day asking which size or material fits their room. About 2,000 orders a month on Shopify. No chat on the site today.',
+  health: 'Practice manager says the front desk is overwhelmed by booking calls on Mondays and patients can only book by phone during office hours. They use Google Calendar.',
+  docs: 'Two staff spend most mornings re-typing client intake PDFs into the practice system — around 300 forms a month. Errors cause rework before deadlines.',
+  logistics: 'Customers and retailers call dispatch about 900 times a month asking where their shipment is. The dispatch system has a REST API.',
+  distribution: 'Dealers phone and email every day for stock levels and price lists. Stock lives in the ERP; the sales team copies figures by hand.',
+  general: 'The team answers the same customer questions every day and wants staff time back. Answers already exist in their FAQ.',
+};
+const demoAnswers: Record<string, Record<string, string>> = {
+  retail: { help: 'Choosing products', orders: '1,000 – 5,000', tools: 'No', catalogue: 'Over 500' },
+  health: { booking: 'Phone only', calls: 'Prices and treatments', calendar: 'Google Calendar or Calendly' },
+  docs: { paper: 'Client intake forms', volume: 'Over 300', dest: 'A practice-management system' },
+  logistics: { contact: 'Delivery status', api: 'Yes' },
+  distribution: { who: 'Dealers and resellers', topic: 'Stock and prices', data: 'An ERP system' },
+  general: { time: 'Answering customer questions', often: 'Every day', existing: 'No' },
+};
 
-export function DiscoveryStep({ p, step }: { p: Proposal; step: string }) {
-  const s = useStore(); const c = s.clients.find(x => x.id === p.clientId)!;
+export function DiscoveryStep({ p, step, sub }: { p: Proposal; step: string; sub?: string }) {
+  const s = useStore(); const c = s.clients.find(x => x.id === p.clientId)!; const org = s.orgs.find(o => o.id === p.orgId);
   const d = p.journey?.discovery;
-  useEffect(() => { if (!d) setJourney(p.id, j => { j.discovery = prepareDiscovery(getStore(), c); }); }, [d, p.id, c]);
-  const [text, setText] = useState(d?.business ?? '');
-  const [newSys, setNewSys] = useState(''); const [newProb, setNewProb] = useState('');
-  useEffect(() => { if (d && !text) setText(d.business); }, [d, text]);
+  useEffect(() => { if (!d) setJourney(p.id, j => { j.discovery = freshDiscovery(getStore(), c); }); }, [d, p.id, c]);
+  const [notes, setNotes] = useState(d?.context.notes ?? ''); const [edit, setEdit] = useState(''); const [draft, setDraft] = useState('');
+  const file = useRef<HTMLInputElement>(null);
   if (!d) return null;
   const F = { p, stage: 'discovery' as const, step };
-  const next = () => { markStep(p.id, 'discovery', step); goNext(p, 'discovery', step); };
   const help = { prompt: 'Not sure this is the right opportunity?', kinds: ['consultation' as const] };
+  const kind = kindFor(s, c, d);
 
-  if (step === 'business') return <StepFrame {...F} title={`Here’s what we know about ${c.name}`} lede="We pulled this together from their website, your notes and documents. Correct anything that’s off." help={help}
-    primary={<Button variant="primary" size="lg" disabled={!text.trim()} onClick={() => { setDiscovery(p.id, x => { x.business = text.trim(); }); next(); }}>Looks right</Button>}>
-    <div className="hero-card"><Prepared />
-      <textarea className="input textarea" rows={6} value={text} onChange={e => setText(e.target.value)} aria-label="Business summary" style={{ fontSize: 16 }} />
-      <div className="row wrap">{d.businessSources.map(src => <span key={src} className="fact"><Check size={12} />{src}</span>)}</div>
-    </div>
-    {d.unread.map(u => <div key={u} className="item"><span className="item-icon" style={{ background: 'var(--amber-soft)', color: 'var(--amber)' }}><Globe size={18} /></span><div className="item-text"><strong>We couldn’t read this</strong><small>{u}</small></div></div>)}
-  </StepFrame>;
-
-  if (step === 'systems') return <StepFrame {...F} title={`What does ${c.name} use today?`} lede="Knowing their tools tells us what to connect to — and what they might already have." help={help}
-    primary={<Button variant="primary" size="lg" onClick={next}>That’s everything</Button>}>
-    {d.systems.length > 0 && <Prepared>Spotted in your notes</Prepared>}
-    <div className="sysgrid">{d.systems.map(x => <span key={x} className="sys">{x}<button aria-label={`Remove ${x}`} onClick={() => setDiscovery(p.id, dd => { dd.systems = dd.systems.filter(y => y !== x); })}><X size={14} /></button></span>)}
-      {!d.systems.length && <p className="muted">Nothing spotted yet — add what you know.</p>}</div>
-    <div className="stack-sm"><span className="eyebrow">Add more</span><div className="qchips">{COMMON.filter(x => !d.systems.includes(x)).map(x => <button key={x} onClick={() => setDiscovery(p.id, dd => { dd.systems.push(x); })}>+ {x}</button>)}</div>
-      <form className="row" onSubmit={e => { e.preventDefault(); if (newSys.trim()) { setDiscovery(p.id, dd => { dd.systems.push(newSys.trim()); }); setNewSys(''); } }}><input className="input" value={newSys} onChange={e => setNewSys(e.target.value)} placeholder="Something else…" aria-label="Add a system" /><Button type="submit" icon={<Plus size={15} />}>Add</Button></form></div>
-  </StepFrame>;
-
-  if (step === 'problems') {
-    const on = d.problems.filter(x => x.on).length;
-    return <StepFrame {...F} title="What’s getting in their way?" lede="Keep the problems that are real. Each one should cost them time, money or customers." help={help}
-      primary={<Button variant="primary" size="lg" disabled={!on} onClick={next}>{on ? `Keep ${on} problem${on > 1 ? 's' : ''}` : 'Add at least one problem'}</Button>}>
-      <div className="item-list">{d.problems.map(x => <div key={x.id} className={`item ${x.on ? '' : 'off'}`}>
-        <span className="item-icon"><Target size={18} /></span>
-        <div className="item-text"><strong>{x.text}</strong><small>From {x.source}</small></div>
-        <Button size="sm" variant={x.on ? 'ghost' : 'secondary'} onClick={() => setDiscovery(p.id, dd => { const y = dd.problems.find(z => z.id === x.id)!; y.on = !y.on; })}>{x.on ? 'Not relevant' : 'Keep'}</Button>
-      </div>)}
-        {!d.problems.length && <p className="muted">We didn’t find clear problems in what you have. Add what you heard from the client.</p>}</div>
-      <form className="row" onSubmit={e => { e.preventDefault(); if (newProb.trim()) { setDiscovery(p.id, dd => { dd.problems.push({ id: uid('pb'), text: newProb.trim(), source: 'you', on: true }); }); setNewProb(''); } }}>
-        <input className="input" value={newProb} onChange={e => setNewProb(e.target.value)} placeholder="e.g. Staff answer the same sizing questions every day" aria-label="Add a problem" /><Button type="submit" icon={<Plus size={15} />}>Add</Button></form>
-    </StepFrame>;
-  }
-
-  if (step === 'opportunities') {
-    const ids = d.candidates.filter(id => templateById(id) && s.templateOverrides[id] !== false);
-    const chosen = d.chosen ?? ids[0];
-    return <StepFrame {...F} title={ids.length ? `Here’s what you could sell ${c.name}` : 'No clear opportunity yet'} wide
-      lede={ids.length ? 'One recommendation and up to two alternatives, based on the problems you kept.' : 'Nothing you have points to a repeated, costly task we can solve. Guessing would hurt your credibility.'} help={help}
-      primary={<Button variant="primary" size="lg" disabled={!chosen} onClick={() => { setDiscovery(p.id, dd => { dd.chosen = chosen; }); next(); }}>{chosen === 'custom' ? 'Explore a custom solution' : 'Explore this opportunity'}</Button>}>
-      <div className="grid-3" style={{ gridTemplateColumns: `repeat(${Math.min(3, ids.length + 1)}, minmax(0,1fr))` }}>
-        {ids.map((id, i) => { const t = templateById(id)!; return <button key={id} className={`optcard ${chosen === id ? 'selected' : ''}`} aria-pressed={chosen === id} onClick={() => setDiscovery(p.id, dd => { dd.chosen = id; })}>
-          {i === 0 && <span className="tag prepared">Best match</span>}
-          <span className="eyebrow">{categoryName(t.category)}</span><h3>{t.name}</h3>
-          <p><strong>Problem:</strong> {t.whenToSell}</p><p><strong>Outcome:</strong> {outcomeFor(t, c)}</p>
-          <span className="assume"><CircleHelp size={12} />Unconfirmed: volume and access</span>
-        </button>; })}
-        <button className={`optcard ${chosen === 'custom' ? 'selected' : ''}`} aria-pressed={chosen === 'custom'} onClick={() => setDiscovery(p.id, dd => { dd.chosen = 'custom'; })}>
-          <span className="eyebrow">Something else</span><h3>A custom solution</h3><p>You already know what they need and none of these fit.</p></button>
+  if (step === 'context') {
+    const site = domain(c.website); const readable = d.businessSources.some(x => x.startsWith('Website'));
+    const convos = s.activities.filter(a => a.clientId === c.id && a.kind !== 'system' && a.body.trim()).length;
+    const docs = s.documents.filter(x => x.clientId === c.id);
+    const toggle = (k: 'useSite' | 'useNotes' | 'useDocs') => setDiscovery(p.id, x => { x.context[k] = !x.context[k]; });
+    const src = (on: boolean, k: 'useSite' | 'useNotes' | 'useDocs', icon: JSX.Element, title: string, detail: string, warn?: boolean) =>
+      <label className="item" style={{ cursor: 'pointer' }}><input type="checkbox" checked={on} onChange={() => toggle(k)} style={{ width: 18, height: 18, marginTop: 6, accentColor: 'var(--accent)' }} />
+        <span className="item-icon">{icon}</span><span className="item-text"><strong>{title}</strong><small className={warn ? 'assume' : undefined}>{detail}</small></span></label>;
+    return <StepFrame {...F} back={`clients/${c.id}`} title={`What do we already know about ${c.name}?`} lede="We’ll read these first, so you only answer what we can’t find."
+      info={{ why: 'Using what you already have avoids asking the client for things you know, and keeps recommendations grounded.', example: 'Meeting notes such as “customers email us about sizing every day”.' }}
+      badge={<FillDemo onFill={() => setNotes(demoNotes[kind])} />} help={help}
+      primary={<Button variant="primary" size="lg" onClick={() => {
+        const next = freshDiscovery(getStore(), c, { ...d.context, notes });
+        setJourney(p.id, j => { j.discovery = { ...next, answers: d.answers, chosen: d.chosen }; }); markStep(p.id, 'discovery', 'context'); goNext(p, 'discovery', 'context');
+      }}>Build the business profile</Button>}>
+      <div className="item-list">
+        {site && src(d.context.useSite, 'useSite', <Globe size={16} />, `Website · ${site}`, readable ? 'Readable (demo observations — no live crawl)' : 'Couldn’t read this site in the prototype — describe the business below', !readable)}
+        {src(d.context.useNotes, 'useNotes', <MessageSquare size={16} />, 'Client record and conversations', `${convos} logged conversation${convos === 1 ? '' : 's'} plus the client notes`)}
+        {src(d.context.useDocs, 'useDocs', <FileText size={16} />, 'Documents', docs.length ? docs.map(x => x.name + (x.readable ? '' : ' (unreadable)')).join(', ') : 'None yet')}
       </div>
-      {!ids.length && <div className="row wrap"><Button onClick={() => go(journeyLink(p, 'discovery', 'problems'))}>Add more problems</Button><Button variant="ghost" onClick={() => go(`clients/${c.id}/activity`)}>Log a discovery call</Button></div>}
+      <div className="row"><Button variant="secondary" size="sm" icon={<Upload size={14} />} onClick={() => file.current?.click()}>Add a document or transcript</Button>
+        <input ref={file} type="file" hidden accept=".txt,.md,.csv,.vtt,.srt,.pdf,.docx" onChange={async e => { if (e.target.files?.length) { const r = await addDocuments(c.id, e.target.files, 'transcript'); toast(r.every(x => x.readable) ? 'Document added' : 'Added — only text files can be read; paste the key part below', r.every(x => x.readable) ? 'success' : 'info'); } e.target.value = ''; }} /></div>
+      <label className="field"><span>Meeting notes or anything else <span className="optional">Optional</span></span>
+        <textarea className="input textarea" rows={4} value={notes} onChange={e => setNotes(e.target.value)} placeholder="e.g. Customers email every day asking which size fits their room." /></label>
     </StepFrame>;
   }
 
-  if (step === 'validate') {
-    const t = templateById(d.chosen);
-    const qs = t ? validationQuestions(t, c) : [{ id: 'demand', q: `Has ${c.name} confirmed they want this?` }];
-    const set = (id: string, a: A) => setDiscovery(p.id, dd => { dd.answers[id] = a; });
-    return <StepFrame {...F} title="Check three things with the client" lede="Quick yes / no answers. Unsure is fine — it’s flagged, not hidden." help={help}
-      primary={<Button variant="primary" size="lg" onClick={next}>Save answers</Button>}>
-      {qs.map(q => <div key={q.id} className="answer-row"><p>{q.q}</p><div className="ans">{(['yes', 'no', 'unsure'] as A[]).map(a => <button key={a} aria-pressed={d.answers[q.id] === a} onClick={() => set(q.id, a)}>{a === 'unsure' ? 'Not sure yet' : a === 'yes' ? 'Yes' : 'No'}</button>)}</div>
-        {q.id === 'demand' && d.answers.demand === 'no' && <span className="assume"><AlertTriangle size={12} />If the problem isn’t real, pick an alternative.</span>}
-        {q.id === 'existing' && d.answers.existing === 'yes' && <span className="assume"><AlertTriangle size={12} />Their tools may cover this. Only continue if you can show what it adds.</span>}
-        {q.id === 'access' && d.answers.access === 'no' && <span className="assume"><AlertTriangle size={12} />Access is a delivery risk — the technical scope will flag it.</span>}
-      </div>)}
+  if (step === 'profile') {
+    const rows: [keyof typeof d.profile, string][] = [['does', 'What they do'], ['customers', 'Their customers'], ['revenue', 'How they make money'], ['processes', 'Where time goes']];
+    const save = (k: string) => { setDiscovery(p.id, x => { (x.profile as unknown as Record<string, ProfileField>)[k] = { text: draft.trim() || '—', source: 'agency' }; }); setEdit(''); toast('Profile updated'); };
+    return <StepFrame {...F} title={`Here’s how we understand ${c.name}`} lede="Correct anything that’s off. Each line shows where it came from." help={help}
+      badge={<span className="tag-plain">Simulated analysis</span>}
+      primary={<Button variant="primary" size="lg" onClick={() => { markStep(p.id, 'discovery', 'profile'); go(journeyLink(p, 'discovery', 'questions') + '/1'); }}>This looks right</Button>}>
+      <dl className="summary">
+        {rows.map(([k, label]) => { const f = d.profile[k] as ProfileField; const [cls, txt] = provLabel[f.source]; return <div className="summary-row" key={k}><dt>{label}</dt>
+          <dd>{edit === k ? <form className="row" onSubmit={e => { e.preventDefault(); save(k); }}><input className="input" autoFocus value={draft} onChange={e => setDraft(e.target.value)} aria-label={label} /><Button size="sm" type="submit">Save</Button></form>
+            : <>{f.text} <span className={cls} style={{ marginLeft: 6 }}>{txt}</span></>}</dd>
+          {edit !== k ? <button className="text-link" onClick={() => { setEdit(k); setDraft(f.text); }}><Pencil size={13} /> Edit<span className="sr"> {label}</span></button> : <span />}</div>; })}
+        <div className="summary-row"><dt>Systems they use</dt><dd><div className="sysgrid">{d.profile.systems.length ? d.profile.systems.map(x => <span className="sys" key={x}>{x}</span>) : <span className="muted">None recorded</span>}</div></dd><span /></div>
+        <div className="summary-row"><dt>Still uncertain</dt><dd>{d.profile.uncertainties.map(x => <div key={x} className="muted">• {x}</div>)}</dd><span /></div>
+      </dl>
     </StepFrame>;
   }
 
-  if (step === 'review') {
-    const t = templateById(d.chosen); const ans = (k: string) => ({ yes: 'Yes', no: 'No', unsure: 'Not sure yet' }[d.answers[k] ?? ''] ?? 'Not asked');
-    const rows: [string, string, string][] = [
-      ['Their business', d.business, 'business'], ['Current systems', d.systems.join(', ') || 'None listed', 'systems'],
-      ['Problems', d.problems.filter(x => x.on).map(x => `• ${x.text}`).join('\n'), 'problems'], ['Opportunity', t?.name ?? (d.chosen === 'custom' ? 'Custom solution' : 'Not chosen'), 'opportunities'],
-      ['Validated', `Problem is real: ${ans('demand')}\nCurrent tools cover it: ${ans('existing')}\nAccess available: ${ans('access')}`, 'validate'],
-    ];
-    const ready = d.chosen && d.problems.some(x => x.on);
-    return <StepFrame {...F} title="Review your findings" lede="This is what you’ll build the proposal on. Change anything before you confirm." help={help}
-      primary={<Button variant="primary" size="lg" disabled={!ready} onClick={() => {
-        editProposal(p.id, x => { x.problem = d.problems.filter(y => y.on).map(y => y.text)[0] ?? x.problem; x.discovery = { recommended: d.candidates[0] ?? '', alternatives: d.candidates.slice(1), facts: d.problems.filter(y => y.on).map(y => y.text), assumptions: [], answers: d.answers }; }, 'Discovery confirmed');
-        markStep(p.id, 'discovery', 'review'); confirmStage(p.id, 'discovery'); go(journeyLink(p, 'discovery', 'done'));
-      }}>Confirm discovery</Button>}>
-      <dl className="summary">{rows.map(([k, v, to]) => <div className="summary-row" key={k}><dt>{k}</dt><dd>{v}</dd><button className="text-link" onClick={() => go(journeyLink(p, 'discovery', to))}>Change<span className="sr"> {k}</span></button></div>)}</dl>
-      {stageState(s, p, 'discovery') === 'attention' && <p className="assume">You changed something after confirming — confirm again to keep going.</p>}
+  if (step === 'questions') {
+    const qs = questionsFor(s, c, d); const i = Math.max(0, Math.min(qs.length - 1, Number(sub ?? 1) - 1)); const q = qs[i];
+    const answer = d.answers[q.id];
+    const nextQ = () => { if (i + 1 < qs.length) go(journeyLink(p, 'discovery', 'questions') + `/${i + 2}`); else { markStep(p.id, 'discovery', 'questions'); go(journeyLink(p, 'discovery', 'options')); } };
+    return <StepFrame {...F} back={i === 0 ? journeyLink(p, 'discovery', 'profile') : journeyLink(p, 'discovery', 'questions') + `/${i}`}
+      title={q.text} lede={`Question ${i + 1} of ${qs.length} · Only questions that change the recommendation.`} info={{ why: q.why, example: q.example }} help={help}
+      badge={<FillDemo onFill={() => { const a = demoAnswers[kind]?.[q.id]; if (a) setDiscovery(p.id, x => { x.answers[q.id] = a; }); }} />}
+      primary={<Button variant="primary" size="lg" disabled={!answer} onClick={nextQ}>{i + 1 < qs.length ? 'Next question' : 'See opportunities'}</Button>}>
+      <div className="choice-big" role="radiogroup" aria-label={q.text}>
+        {q.options.map(o => <button key={o.label} role="radio" aria-checked={answer === o.label} onClick={() => setDiscovery(p.id, x => {
+          x.answers[q.id] = o.label; x.openQuestions = o.unsure ? [...new Set([...x.openQuestions, q.text])] : x.openQuestions.filter(t => t !== q.text);
+        })}><span className="radio" />{o.label}</button>)}
+      </div>
+      {answer === 'Not sure yet' && <p className="assume" style={{ justifySelf: 'start' }}>Recorded as a question to ask the client. You can continue.</p>}
     </StepFrame>;
   }
 
-  if (step === 'done') {
-    const t = templateById(d.chosen);
-    return <Celebrate p={p} stage="discovery" title="Discovery complete!" body={<>You’ve found an opportunity worth exploring{t ? <>: <strong>{t.name}</strong></> : ''}.</>} cta="Prepare the solution" to={journeyLink(p, 'solution', 'recommendation')} />;
+  if (step === 'options') {
+    const { recs, noFit } = recommend(s, c, d, org);
+    const chosen = recs.find(r => r.t.id === d.chosen) ?? recs[0];
+    if (noFit) return <StepFrame {...F} back={journeyLink(p, 'discovery', 'questions') + '/1'} title="No opportunity worth selling yet" lede={noFit} help={help}
+      secondary={<Button variant="ghost" onClick={() => go(`clients/${c.id}/activity`)}>Log a discovery call</Button>}
+      primary={<Button variant="primary" size="lg" onClick={() => go(`clients/${c.id}`)}>Back to {c.name}</Button>}>
+      <div className="item"><span className="item-icon"><Check size={16} /></span><div className="item-text"><strong>That’s a useful result</strong><small>The client record stays as it is. Ask the open questions in your next conversation, add notes, then run discovery again.</small></div></div>
+      {d.openQuestions.length > 0 && <dl className="summary">{d.openQuestions.map(qx => <div className="summary-row" key={qx}><dt>Ask the client</dt><dd>{qx}</dd><span /></div>)}</dl>}
+    </StepFrame>;
+    const [top, ...alts] = recs;
+    const card = (r: typeof top, big: boolean) => <button key={r.t.id} className={`optcard ${chosen?.t.id === r.t.id ? 'selected' : ''}`} aria-pressed={chosen?.t.id === r.t.id} onClick={() => setDiscovery(p.id, x => { x.chosen = r.t.id; })}
+      style={big ? { gridTemplateColumns: 'minmax(0,1fr) 240px', alignItems: 'start' } : undefined}>
+      <div className="stack-sm">
+        <span className={r.label === 'Recommended' ? 'prepared tag' : 'tag-plain tag'}>{r.label}</span>
+        <h3 style={big ? { fontSize: 20 } : undefined}>{r.t.name}</h3>
+        <p>{r.t.pitch}</p>
+        {big && <p><strong style={{ color: 'var(--text)' }}>Who benefits:</strong> {r.t.walkthrough.persona}s at {c.name}</p>}
+        {r.reasons.length > 0 && <div className="stack-sm">{r.reasons.map(x => <span key={x} className="fact" style={{ justifySelf: 'start', whiteSpace: 'normal' }}><Check size={12} />{x}</span>)}</div>}
+        {r.uncertain.slice(0, big ? 2 : 1).map(x => <span key={x} className="assume" style={{ justifySelf: 'start', whiteSpace: 'normal' }}>{x}</span>)}
+        <small className="muted">{r.delivery}</small>
+        {r.capability && <small className="assume" style={{ justifySelf: 'start' }}>{r.capability}</small>}
+      </div>
+      {big && <div style={{ height: 150 }}><TemplateArt t={r.t} /></div>}
+    </button>;
+    return <StepFrame {...F} back={journeyLink(p, 'discovery', 'questions') + '/1'} title={`What you could sell ${c.name}`} lede="Our recommendation and the honest alternatives. Explore them, then choose one." wide help={help}
+      primary={<Button variant="primary" size="lg" onClick={() => { setDiscovery(p.id, x => { x.chosen = chosen.t.id; }); markStep(p.id, 'discovery', 'options'); goNext(p, 'discovery', 'options'); }}>Choose {chosen.t.name}</Button>}>
+      {card(top, true)}
+      {alts.length > 0 && <><span className="cp-label">Alternatives</span><div className="grid-3">{alts.map(r => card(r, false))}</div></>}
+    </StepFrame>;
   }
-  toast('Unknown step', 'error'); return null;
+
+  if (step === 'blueprint') {
+    const t = templateById(d.chosen); const bp = blueprint(s, c, d);
+    if (!t) return <StepFrame {...F} title="Choose an opportunity first" primary={<Button variant="primary" size="lg" onClick={() => go(journeyLink(p, 'discovery', 'options'))}>See opportunities</Button>} />;
+    return <StepFrame {...F} title="Your opportunity blueprint" lede="Everything that follows — economics, scope and the pitch — is built from this." wide help={help}
+      primary={<Button variant="primary" size="lg" onClick={() => {
+        applyTemplate(p.id, t.id, volumeFromAnswers(getStore(), c, d));
+        editProposal(p.id, x => { x.problem = bp[1]?.v ?? x.problem; x.discovery = { recommended: d.candidates[0] ?? t.id, alternatives: [], facts: d.problems.filter(y => y.on).map(y => y.text), assumptions: d.openQuestions, answers: {} }; }, 'Opportunity confirmed');
+        markStep(p.id, 'discovery', 'blueprint'); confirmStage(p.id, 'discovery'); go(journeyLink(p, 'discovery', 'done'));
+      }}>Confirm this opportunity</Button>}>
+      <div className="chain">{bp.map((b, i) => <div key={b.k}><b>{i + 1}. {b.k}</b><span>{b.v}</span></div>)}</div>
+      <div className="grid-2">
+        <div className="hero-card"><span className="cp-label">Matched automatically</span>
+          <div className="row"><span className="tag-plain">{categoryName(t.category)}</span><strong>{t.name}</strong></div>
+          <small className="muted">The reusable implementation template is linked now — you won’t choose it again. The technical scope will verify it.</small></div>
+        <div className="hero-card"><span className="cp-label">To confirm with the client</span>
+          {(d.openQuestions.length ? d.openQuestions : ['Monthly volumes', `Access to ${t.integrations[0]?.name ?? 'their systems'}`]).map(x => <span key={x} className="assume" style={{ justifySelf: 'start', whiteSpace: 'normal' }}>{x}</span>)}</div>
+      </div>
+      {stageState(s, p, 'discovery') === 'attention' && <p className="assume">You changed discovery after confirming — confirm again to keep going.</p>}
+    </StepFrame>;
+  }
+
+  if (step === 'done') { const t = templateById(d.chosen); return <Celebrate p={p} stage="discovery" title="Opportunity confirmed" body={<>{t ? <><strong>{t.name}</strong> for {c.name}. </> : null}Next, prepare a credible, profitable proposal.</>} cta="Prepare the proposal" to={journeyLink(p, 'proposal', 'overview')} />; }
+  return null;
 }
-
+export { ArrowRight };

@@ -5,7 +5,7 @@ import { agreementText, commercialFingerprint, legacyCommercialFingerprint, lega
 import type { Store } from './types';
 import { migrateJourney } from './journey';
 
-const key = (s: Scenario) => `agency-kit-v4:${s}`;
+const key = (s: Scenario) => `agency-kit-v5:${s}`;
 let current: Store | null = null;
 let currentScenario: Scenario | null = null;
 const listeners = new Set<() => void>();
