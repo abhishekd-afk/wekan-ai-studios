@@ -16,13 +16,13 @@ export function RequirementPage({ clientId }: { clientId: string }) {
   if (!c) return <NotFound what="client" back="clients" />;
   const create = () => {
     if (d.text.trim().length < 15) return feedback({ ok: false, error: 'Describe the requirement in a sentence or two first.' });
-    const id = feedback(createProposal({ clientId, templateId: best?.id ?? null, source: 'requirement', problem: d.text.trim().split(/\n/)[0].slice(0, 240), customNotes: d.text.trim() }));
+    const id = feedback(createProposal({ clientId, templateId: best?.id ?? null, source: 'requirement', problem: (d.text.trim().match(/^[^.!?\n]+[.!?]?/)?.[0] ?? d.text.trim()).slice(0, 240), customNotes: d.text.trim() }));
     if (id) { clear(); go(`clients/${clientId}/o/${id}/proposal/overview`); }
   };
   return <>
     <div className="step">
       <div className="step-kicker"><span className="pill">New opportunity · {c.name}</span></div>
-      <header><h1>What does {c.name} need?</h1><p className="lede">Describe it in their words. We’ll suggest a template next — you choose.</p></header>
+      <header><h1>What does {c.name} need?</h1><p className="lede">Describe it in their words. We’ll match a reusable template. You can check or change it in the technical scope.</p></header>
       <div className="hero-card">
         <div className="row-between">{reqDocs.length ? <span className="prepared"><Sparkles size={13} />From {reqDocs.map(x => x.name).join(', ')}</span> : <span />}
           <FillDemo onFill={() => setD({ text: `${c.name} wants customers to stop phoning for updates. They’d like a page where customers enter a reference and see status, using data from their existing system’s API.` })} /></div>

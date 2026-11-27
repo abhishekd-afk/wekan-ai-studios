@@ -88,7 +88,7 @@ function liveProject(s: Store, o: Organization, c: Client, withIssue: boolean): 
   if (withIssue) j.issues.push({
     id: 'iss_1', title: 'Order-status questions are failing', severity: 'high', opened: daysAgo(1),
     detail: '64 conversations this month asked “where is my order?”. The assistant can only answer from help pages, so it hands them off — and the hand-off email bounced after Harbor moved support to support@harborhome.example. Usage is also $37 over the $40 monthly budget.',
-    steps: ['Update the escalation email to the new support address', 'Run the health check', 'Confirm with the client and resolve'], done: [],
+    steps: ['Update the escalation email to the new support address', 'Run the health check', 'Confirm with the client and resolve'], done: [], expected: 'support@harborhome.example',
   });
   s.activities.push(act(c.id, 'system', 'Solution went live', 'Customer Support Assistant deployed to NitroCloud.', 170));
   return j;

@@ -7,13 +7,16 @@ import type { Client, DiscoveryDraft, Evidence, Organization, ProfileField, Stor
    No live LLM or crawler is called; screens label this as "Prepared from your data (simulated analysis)". */
 
 export type Kind = 'retail' | 'health' | 'docs' | 'logistics' | 'distribution' | 'general';
-export function kindOf(text: string): Kind {
-  if (/shopify|retail|e-?commerce|store|shoppers|catalogue/i.test(text)) return 'retail';
-  if (/dental|clinic|physio|patients|health/i.test(text)) return 'health';
-  if (/logistic|freight|carrier|shipment|dispatch/i.test(text)) return 'logistics';
-  if (/dealer|distribut|wholesale|manufactur|industrial/i.test(text)) return 'distribution';
-  if (/accounting|bookkeep|intake|invoice|paperwork|professional|legal/i.test(text)) return 'docs';
-  return 'general';
+const KINDS: [Kind, RegExp][] = [
+  ['retail', /shopify|e-?commerce|online store|shoppers|catalogue|products/gi], ['health', /dental|clinic|physio|patients|health|appointment/gi],
+  ['logistics', /logistic|freight|carrier|shipments?|dispatch|deliver/gi], ['distribution', /dealer|distribut|wholesale|manufactur|industrial/gi],
+  ['docs', /accounting|bookkeep|intake|invoice|paperwork|professional services|legal|forms?\b/gi],
+];
+/** Business type: the industry field decides first; otherwise the most frequent signal wins (so "serving retailers" doesn't make a carrier a shop). */
+export function kindOf(text: string, industry = ''): Kind {
+  for (const [k, re] of KINDS) if (new RegExp(re.source, 'i').test(industry)) return k;
+  const scored = KINDS.map(([k, re]) => [k, (text.match(re) ?? []).length] as const).sort((a, b) => b[1] - a[1]);
+  return scored[0][1] > 0 ? scored[0][0] : 'general';
 }
 const customers: Record<Kind, string> = { retail: 'Online shoppers', health: 'Patients booking treatments', docs: 'Small-business clients', logistics: 'Retailers and their customers awaiting deliveries', distribution: 'Dealers and trade buyers', general: 'Customers and staff' };
 const revenue: Record<Kind, string> = { retail: 'Product sales through the online store', health: 'Appointments and treatments', docs: 'Fees per client engagement', logistics: 'Delivery fees per shipment', distribution: 'Wholesale orders through dealers', general: 'Services or product sales' };
@@ -21,6 +24,7 @@ const revenue: Record<Kind, string> = { retail: 'Product sales through the onlin
 type Opt = { label: string; boost?: Record<string, number>; reason?: string; unsure?: boolean; volume?: number };
 export type Question = { id: string; text: string; why: string; example?: string; options: Opt[]; when?: (a: Record<string, string>) => boolean };
 const unsure: Opt = { label: 'Not sure yet', unsure: true };
+export const OTHER = 'Something else';
 const bank: Record<Kind, Question[]> = {
   retail: [
     { id: 'help', text: 'Where do customers usually need the most help?', why: 'This decides whether the best first project helps shoppers buy, or takes repeat support questions off the team.', example: 'A furniture store might say “choosing the right size”.', options: [
@@ -90,10 +94,13 @@ const corpusOf = (s: Store, c: Client, d?: DiscoveryDraft) => {
   const docs = s.documents.filter(x => x.clientId === c.id && x.readable).map(x => x.text).join(' ');
   return `${c.industry} ${c.description} ${notes} ${docs} ${d?.context.notes ?? ''}`;
 };
-export const kindFor = (s: Store, c: Client, d?: DiscoveryDraft) => kindOf(corpusOf(s, c, d) + ' ' + (d?.profile.does.text ?? ''));
+export const kindFor = (s: Store, c: Client, d?: DiscoveryDraft) => kindOf(corpusOf(s, c, d) + ' ' + (d?.profile.does.text ?? '') + ' ' + (d?.business ?? ''), c.industry);
 
 /** The adaptive questions for this client: 2–4, filtered by earlier answers. */
-export const questionsFor = (s: Store, c: Client, d: DiscoveryDraft) => bank[kindFor(s, c, d)].filter(q => !q.when || q.when(d.answers)).slice(0, 4);
+const known = (q: Question, corpus: string) => q.id === 'catalogue' && /\b\d{2,}[,\d]*\s+products\b/i.test(corpus);
+export const questionsFor = (s: Store, c: Client, d: DiscoveryDraft) => { const corpus = corpusOf(s, c, d) + ' ' + d.business; return bank[kindFor(s, c, d)].filter(q => !known(q, corpus) && (!q.when || q.when(d.answers))).slice(0, 4); };
+/** Stable total for progress (conditional questions counted if they could still apply). */
+export const questionTotal = (s: Store, c: Client, d: DiscoveryDraft) => { const corpus = corpusOf(s, c, d) + ' ' + d.business; return bank[kindFor(s, c, d)].filter(q => !known(q, corpus) && (!q.when || !Object.keys(d.answers).length || q.when(d.answers) || !d.answers[q.id.replace('catalogue', 'help')])).slice(0, 4).length; };
 
 const SYSTEMS: [RegExp, string][] = [[/shopify/i, 'Shopify'], [/hubspot/i, 'HubSpot'], [/salesforce/i, 'Salesforce'], [/zendesk|freshdesk|gorgias/i, 'Helpdesk'], [/google (drive|workspace|calendar)|gmail|calendly/i, 'Google Workspace'],
   [/netsuite|sap|odoo|\berp\b/i, 'ERP'], [/quickbooks|xero/i, 'Accounting software'], [/practice system|practice software|practice-management/i, 'Practice system'], [/\bapi\b/i, 'Own system with an API'], [/pdf/i, 'PDF forms'], [/phone|calls?\b/i, 'Phone'], [/email/i, 'Email']];
@@ -107,10 +114,13 @@ export function buildProfile(s: Store, c: Client, ctx: DiscoveryDraft['context']
   const { sources, unread } = gatherSources(c, input);
   const site = sources.find(x => x.label.startsWith('Website'));
   const corpus = sources.map(x => x.text).join(' ') + ' ' + c.industry;
-  const kind = kindOf(corpus);
+  const kind = kindOf(corpus, c.industry);
   const first = (t: string) => t.split(/(?<=[.!?])\s+/)[0] ?? t;
   const F = (text: string, source: ProfileField['source']): ProfileField => ({ text, source });
-  const problems = sources.flatMap(src => src.text.split(/(?<=[.!?])\s+|\n+/).filter(t => t.trim().length > 12 && PROBLEM.test(t)).map(t => ({ id: Math.random().toString(36).slice(2, 8), text: t.trim(), source: src.label, on: true }))).slice(0, 4);
+  let problems = sources.flatMap(src => src.text.split(/(?<=[.!?])\s+|\n+/).filter(t => t.trim().length > 12 && PROBLEM.test(t)).map(t => ({ id: Math.random().toString(36).slice(2, 8), text: t.trim(), source: src.label, on: true }))).slice(0, 4);
+  // The agency's own words always count, even without tell-tale problem words.
+  const own = (ctx.notes || '').split(/(?<=[.!?])\s+|\n+/).map(t => t.trim()).filter(t => t.length > 12);
+  if (!problems.length && own.length) problems = own.slice(0, 2).map(t => ({ id: Math.random().toString(36).slice(2, 8), text: t, source: 'Meeting notes', on: true }));
   const systems = SYSTEMS.filter(([re]) => re.test(corpus)).map(([, n]) => n);
   const result = discover(c, input, s.templateOverrides);
   return {
@@ -130,7 +140,7 @@ export function buildProfile(s: Store, c: Client, ctx: DiscoveryDraft['context']
 /* ---------- Recommendations ---------- */
 export type Rec = { t: Template; score: number; label: string; reasons: string[]; uncertain: string[]; delivery: string; capability?: string };
 export function recommend(s: Store, c: Client, d: DiscoveryDraft, org?: Organization): { recs: Rec[]; noFit?: string } {
-  const qs = questionsFor(s, c, d); const corpus = corpusOf(s, c, d) + ' ' + d.profile.does.text + ' ' + d.problems.filter(p => p.on).map(p => p.text).join(' ');
+  const qs = questionsFor(s, c, d); const corpus = corpusOf(s, c, d) + ' ' + d.profile.does.text + ' ' + d.problems.filter(p => p.on).map(p => p.text).join(' ') + ' ' + Object.entries(d.answers).filter(([k]) => k.endsWith('_other')).map(([, v]) => v).join(' ');
   const avail = templates.filter(t => s.templateOverrides[t.id] !== false);
   const score: Record<string, number> = {}; const why: Record<string, string[]> = {};
   for (const t of avail) {
@@ -151,7 +161,8 @@ export function recommend(s: Store, c: Client, d: DiscoveryDraft, org?: Organiza
     let label = i === 0 ? 'Recommended' : hours(t) < hours(top) * 0.8 ? 'Smaller first step' : t.integrations.some(x => x.readiness === 'custom') || hours(t) > hours(top) * 1.25 ? 'More value, more integration' : t.delivery === 'one-click' && top.delivery !== 'one-click' ? 'Least technical' : 'Solves a different problem';
     if (used.has(label)) label = 'Solves a different problem'; used.add(label);
     const evidence = d.problems.filter(p => p.on && t.keywords.some(k => p.text.toLowerCase().includes(k))).map(p => p.text);
-    return { t, score: score[t.id], label, reasons: [...why[t.id].filter(x => !x.startsWith('⚠')), ...evidence].slice(0, 2), uncertain: [...why[t.id].filter(x => x.startsWith('⚠')).map(x => x.slice(2)), ...(open.length ? ['Some answers still to confirm with the client'] : []), 'Volumes and access not yet confirmed'].slice(0, 2),
+    const reasons = [...why[t.id].filter(x => !x.startsWith('⚠')), ...evidence].slice(0, 2);
+    return { t, score: score[t.id], label, reasons: reasons.length ? reasons : [`Typical fit: ${t.whenToSell.charAt(0).toLowerCase()}${t.whenToSell.slice(1)}`], uncertain: [...why[t.id].filter(x => x.startsWith('⚠')).map(x => x.slice(2)), ...(open.length ? ['Some answers still to confirm with the client'] : []), 'Volumes and access not yet confirmed'].slice(0, 2),
       delivery: `${t.delivery === 'one-click' ? 'Ready-made' : t.delivery === 'configurable' ? 'Configurable template' : 'Custom build'} · ~${hours(t)} h${t.integrations.length ? ` · ${t.integrations.map(x => x.name.replace(/ \(.*\)/, '')).join(', ')}` : ''}`,
       capability: org && !org.hasDevelopers && t.delivery !== 'one-click' ? 'Needs developer help or implementation assistance' : undefined };
   });
@@ -171,18 +182,18 @@ export function blueprint(s: Store, c: Client, d: DiscoveryDraft) {
 export const volumeFromAnswers = (s: Store, c: Client, d: DiscoveryDraft) => questionsFor(s, c, d).map(q => q.options.find(o => o.label === d.answers[q.id])?.volume).find(v => v !== undefined);
 
 /* ---------- Commercial evidence: verified sources only, with honest qualifiers ---------- */
-const GARTNER: Omit<Evidence, 'id' | 'use'> = { claim: 'Only 14% of customer service issues are fully resolved in self-service, and 45% of customers who started in self-service said the company didn’t understand what they were trying to do (Gartner survey of 5,728 customers, 2024). Generic self-service often fails; a tightly scoped assistant connected to real data addresses that gap.', source: 'Gartner, Aug 2024', url: 'https://www.gartner.com/en/newsroom/press-releases/2024-08-19-gartner-survey-finds-only-14-percent-of-customer-service-issues-are-fully-resolved-in-self-service', stance: 'supports' };
-const BAYMARD: Omit<Evidence, 'id' | 'use'> = { claim: 'Baymard Institute’s large-scale usability testing finds search is a primary way shoppers find products, and that many e-commerce sites fail to support common product-finding queries.', source: 'Baymard Institute — E-commerce search research', url: 'https://baymard.com/research/ecommerce-search', stance: 'supports' };
-const BOOKING: Omit<Evidence, 'id' | 'use'> = { claim: 'Surveys disagree on online booking: Kyruus reports most consumers want online self-scheduling, while a Phreesia survey found most patients still prefer the phone. Offer online booking alongside the phone, not instead of it.', source: 'Patient Engagement HIT / Becker’s', url: 'https://www.beckershospitalreview.com/innovation/why-patients-dont-use-online-scheduling', stance: 'mixed' };
-const WISMO: Omit<Evidence, 'id' | 'use'> = { claim: 'Widely quoted “where is my order” statistics can’t be traced to documented studies. Use the client’s own ticket counts to size the problem.', source: 'Ship24 analysis', url: 'https://www.ship24.com/blog/why-common-wismo-statistics-are-hard-to-verify', stance: 'caution' };
+const GARTNER: Omit<Evidence, 'id' | 'use'> = { claim: 'Only 14% of customer service issues are fully resolved in self-service, and 45% of customers who started in self-service said the company didn’t understand what they were trying to do (Gartner survey of 5,728 customers, 2024). Generic self-service often fails; a tightly scoped assistant connected to real data addresses that gap.', source: 'Gartner, Aug 2024', url: 'https://www.gartner.com/en/newsroom/press-releases/2024-08-19-gartner-survey-finds-only-14-percent-of-customer-service-issues-are-fully-resolved-in-self-service', stance: 'supports', client: 'Generic self-service often fails: only 14% of customer service issues are fully resolved in self-service (Gartner, 2024). This solution is scoped to your own information and hands everything else to a person.' };
+const BAYMARD: Omit<Evidence, 'id' | 'use'> = { claim: 'Baymard Institute’s large-scale usability testing finds search is a primary way shoppers find products, and that many e-commerce sites fail to support common product-finding queries.', source: 'Baymard Institute — E-commerce search research', url: 'https://baymard.com/research/ecommerce-search', stance: 'supports', client: 'Shoppers rely on search and guidance to find the right product, and research by the Baymard Institute finds many online stores don’t support common product-finding questions.' };
+const BOOKING: Omit<Evidence, 'id' | 'use'> = { claim: 'Surveys disagree on online booking: Kyruus reports most consumers want online self-scheduling, while a Phreesia survey found most patients still prefer the phone. Offer online booking alongside the phone, not instead of it.', source: 'Patient Engagement HIT / Becker’s', url: 'https://www.beckershospitalreview.com/innovation/why-patients-dont-use-online-scheduling', stance: 'mixed', client: 'Patients differ: many want to book online, many still prefer the phone. Online booking works alongside your phone line, not instead of it.' };
+const WISMO: Omit<Evidence, 'id' | 'use'> = { claim: 'Widely quoted “where is my order” statistics can’t be traced to documented studies. Use the client’s own ticket counts to size the problem.', source: 'Ship24 analysis', url: 'https://www.ship24.com/blog/why-common-wismo-statistics-are-hard-to-verify', stance: 'caution', internal: true };
 const library: Record<string, Omit<Evidence, 'id' | 'use'>[]> = {
   'shopify-shopping': [BAYMARD], 'product-advisory': [BAYMARD], configurator: [BAYMARD],
   'customer-support': [GARTNER], 'support-tickets': [GARTNER], 'account-portal': [GARTNER],
   'appointment-booking': [BOOKING, GARTNER], 'status-portal': [WISMO, GARTNER], 'shopify-order-ops': [WISMO],
 };
 export function evidenceFor(s: Store, c: Client, templateId: string | null, d?: DiscoveryDraft): Evidence[] {
-  const client: Evidence[] = (d?.problems.filter(p => p.on) ?? []).slice(0, 2).map((p, i) => ({ id: `client-${i}`, claim: p.text, source: p.source.startsWith('Website') ? `${c.name} website (demo observation)` : `${c.name} — your notes`, url: '', stance: 'supports', use: true }));
-  const answers = d ? Object.entries(d.answers).filter(([, a]) => a !== 'Not sure yet').slice(0, 1).map(([qid, a], i) => ({ id: `answer-${i}`, claim: `${questionsFor(s, c, d).find(q => q.id === qid)?.text} — “${a}”`, source: 'Your discovery answers', url: '', stance: 'supports' as const, use: true })) : [];
+  const client: Evidence[] = (d?.problems.filter(p => p.on) ?? []).slice(0, 2).map((p, i) => ({ id: `client-${i}`, claim: p.text, source: p.source.startsWith('Website') ? `${c.name} website (demo observation)` : `${c.name} — your notes`, url: '', stance: 'supports', use: true, client: `${p.text} (from our conversations)` }));
+  const answers = d ? Object.entries(d.answers).filter(([k, a]) => !/Not sure|Something else/.test(a) && !k.endsWith('_other')).slice(0, 1).map(([qid, a], i) => ({ id: `answer-${i}`, claim: `${questionsFor(s, c, d).find(q => q.id === qid)?.text} — “${a}”`, source: 'Your discovery answers', url: '', stance: 'supports' as const, use: true, internal: true })) : [];
   const market = (library[templateId ?? ''] ?? []).map((e, i) => ({ ...e, id: `market-${i}`, use: true }));
   return [...client, ...answers, ...market];
 }

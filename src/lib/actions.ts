@@ -376,12 +376,14 @@ export const retryRequest = (id: string) => update(d => { const x = d.requests.f
 /** Applies an implementation-help quote: partner fee becomes a direct cost, agency hours drop to oversight. */
 export function applyQuote(reqId: string): Result {
   const r = getStore().requests.find(x => x.id === reqId)!;
-  if (!r.response?.quote || !r.proposalId) return fail('No quote to apply.');
-  const prop = getStore().proposals.find(p => p.id === r.proposalId)!;
-  if (r.scopeFingerprint !== technicalFingerprint(prop)) return fail('The scope changed. Request an updated implementation quote.');
+  const pid = r.proposalId ?? getStore().projects.find(j => j.id === r.projectId)?.proposalId;
+  if (!r.response?.quote || !pid) return fail('No quote to apply.');
+  const prop = getStore().proposals.find(p => p.id === pid)!;
+  if (r.scopeFingerprint && r.scopeFingerprint !== technicalFingerprint(prop)) return fail('The scope changed. Request an updated implementation quote.');
   if (prop.pricing.delegatedHours) return fail('A partner quote is already applied to this proposal.');
-  const res = editProposal(r.proposalId, p => { p.pricing.directCosts += r.response!.quote!; p.pricing.delegatedHours = Math.min(r.response!.hours ?? 0, Math.max(0, scopedHours(p) - 4)); }, 'Implementation help quote applied');
-  return res.ok ? ok(reqId, 'Pricing updated with the partner quote') : res;
+  const res = editProposal(pid, p => { p.pricing.directCosts += r.response!.quote!; p.pricing.delegatedHours = Math.min(r.response!.hours ?? 0, Math.max(0, scopedHours(p) - 4)); }, 'Implementation help quote applied');
+  if (!res.ok) return res; const after = economics(getStore().proposals.find(p => p.id === pid)!.pricing);
+  return ok(reqId, `Partner quote added to your costs — you now keep ${Math.round(after.profit).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })} (${after.margin === null ? '—' : Math.round(after.margin) + '%'}). The client price is unchanged.`);
 }
 
 /* ---------- Projects ---------- */
@@ -427,7 +429,7 @@ export function runTests(id: string): Result<boolean> {
   results.push(p.simulateFailure.tests ? { name: 'Functional scenarios', ok: false, detail: '2 of 12 sample scenarios returned an incomplete result — usually a configuration value. Check configuration and run again.', fix: 'config' } : { name: 'Functional scenarios', ok: true, detail: '12 of 12 sample scenarios passed.' });
   results.push({ name: 'Escalation path', ok: Boolean(p.config.contact?.includes('@')), detail: p.config.contact?.includes('@') ? `Hand-off reaches ${p.config.contact}.` : 'No valid escalation email.', fix: p.config.contact?.includes('@') ? undefined : 'config' });
   const passed = results.every(r => r.ok);
-  update(d => { const j = proj(d, id); j.tests = { date: now(), results }; if (passed && j.stage === 'test') j.stage = 'deploy'; if (p.simulateFailure.tests) j.simulateFailure.tests = false; });
+  update(d => { const j = proj(d, id); j.tests = { date: now(), results }; if (passed && j.stage === 'test') j.stage = 'deploy'; if (!passed && j.stage === 'deploy' && j.deploy?.status !== 'done') j.stage = 'test'; if (p.simulateFailure.tests) j.simulateFailure.tests = false; });
   return ok(passed, passed ? 'All tests passed' : 'Some tests failed — see how to fix below');
 }
 export function deployBlocker(p: Project) {
@@ -485,9 +487,10 @@ export function goLive(id: string): Result {
 }
 export function healthCheck(id: string, issueId?: string): Result<boolean> {
   const p = proj(getStore(), id); const issue = p.issues.find(i => !i.resolved && (!issueId || i.id === issueId));
-  const healthy = !issue || issue.done.includes(issue.steps[0]);
+  const wrongAddress = Boolean(issue?.expected && p.config.contact?.trim().toLowerCase() !== issue.expected);
+  const healthy = !issue || (issue.done.includes(issue.steps[0]) && !wrongAddress);
   update(s => { const j = proj(s, id); j.live!.lastCheck = now(); j.live!.health = j.issues.some(i => !i.resolved) ? 'degraded' : 'healthy'; const i = j.issues.find(x => x.id === issue?.id); if (i && healthy && !i.done.includes(i.steps[1])) i.done.push(i.steps[1]); });
-  return ok(healthy, healthy ? 'Health check passed' : 'Health check failed — complete the earlier steps first');
+  return ok(healthy, healthy ? 'Health check passed' : wrongAddress && issue?.done.includes(issue.steps[0]) ? `Health check failed — hand-offs to ${p.config.contact} still bounce. Check the address.` : 'Health check failed — complete the earlier steps first');
 }
 export function resolveIssue(projectId: string, issueId: string): Result {
   const i = proj(getStore(), projectId).issues.find(x => x.id === issueId)!;

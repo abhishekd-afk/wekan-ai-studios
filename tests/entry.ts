@@ -7,5 +7,5 @@ export { getStore, resetScenario } from '../src/lib/store';
 export { templates } from '../src/lib/templates';
 export { seed } from '../src/lib/seeds';
 export * from '../src/lib/journey';
-export { buildProfile, questionsFor, recommend, blueprint, evidenceFor } from '../src/lib/insight';
+export { buildProfile, questionsFor, recommend, blueprint, evidenceFor, kindOf } from '../src/lib/insight';
 export { classify, csvParse } from '../src/app/ClientIntake';

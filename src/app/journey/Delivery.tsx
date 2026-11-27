@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Activity, BookOpen, Check, CircleAlert, ExternalLink, KeyRound, RotateCcw, TrendingUp, Users } from 'lucide-react';
 import { getStore, useStore } from '../../lib/store';
 import { go, href } from '../../lib/router';
-import { journeyLink, markStep, projectOf, setDiscovery, setJourney, startOpportunity } from '../../lib/journey';
-import { completeBuild, completeSetup, confirmResources, deployBlocker, deployDuration, finishDeploy, goLive, healthCheck, patchProject, reportIssue, resolveIssue, runTests, setupMissing, startDeploy, verifyRelease } from '../../lib/actions';
+import { freshDiscovery, journeyLink, markStep, projectOf, setJourney, startOpportunity } from '../../lib/journey';
+import { completeBuild, completeSetup, confirmResources, logActivity, deployBlocker, deployDuration, finishDeploy, goLive, healthCheck, patchProject, reportIssue, resolveIssue, runTests, setupMissing, startDeploy, verifyRelease } from '../../lib/actions';
 import { activeFeatures } from '../../lib/agreement';
 import { configFields, openIssues } from '../../lib/model';
 import { ago, day, uid, usd } from '../../lib/format';
@@ -94,10 +94,14 @@ export function DeliveryStep({ p, stage, step }: { p: Proposal; stage: 'build' |
     ] : [];
     return <StepFrame {...F} back={null} title={passed ? 'All tests passed' : res ? 'Some tests failed' : 'Test it with real scenarios'} lede={passed ? `Let ${c.name} try the test version, then deploy.` : 'Runs the MCP tools, conversations, access and the client’s acceptance criteria — as you would with Studio test cases.'} wide help={{ prompt: 'Something failing? Get help', kinds: ['consultation'] }}
       badge={passed ? <FillDemo onFill={() => setOk({ by: contacts.find(k => k.primary)?.name ?? 'Client owner', checked: true })} /> : undefined}
-      secondary={res ? <Button variant="ghost" icon={<RotateCcw size={14} />} onClick={() => feedback(runTests(j.id))}>Run again</Button> : undefined}
+      secondary={passed ? <Button variant="ghost" icon={<RotateCcw size={14} />} onClick={() => feedback(runTests(j.id))}>Run again</Button> : undefined}
       primary={passed ? <Button variant="primary" size="lg" disabled={!ok.checked} onClick={() => { setJourney(p.id, x => { x.signoff = { by: ok.by || 'Client', date: new Date().toISOString(), note: '' }; }); markStep(p.id, 'launch', 'test'); go(journeyLink(p, 'launch', 'deploy')); }}>Continue to deployment</Button> : <Button variant="primary" size="lg" onClick={() => feedback(runTests(j.id))}>{res ? 'Retest' : 'Run tests'}</Button>}>
       {res && <div className="results">{rows.map((r, n) => <div key={n} className="result"><span className={r.ok ? 'ok' : 'bad'}>{r.ok ? <Check size={16} /> : <CircleAlert size={16} />}</span><strong>{r.n}</strong><span><code>in: {r.i}</code><br /><code>out: {r.o}</code></span>
-        {!r.ok && (r.n === 'Authentication' || r.n === 'Escalation' || r.n === 'MCP tool') ? <Button size="sm" onClick={() => { patchProject(j.id, x => { x.stage = 'setup'; }); go(journeyLink(p, 'build', 'setup')); toast('Fix it in setup, then finish setup and retest', 'info'); }}>Fix</Button> : <span />}</div>)}</div>}
+        <span /></div>)}</div>}
+      {res && !passed && <div className="hero-card" id="fix"><strong>Fix and retest</strong>
+        {p.integrations.filter(x => !j.authorized.includes(x.id)).map(x => <div key={x.id} className="row-between"><span>{x.name}: access not recorded</span><Button size="sm" icon={<KeyRound size={14} />} onClick={() => { if (confirm(`Has ${c.name} granted access to ${x.name}?`)) patchProject(j.id, y => { y.authorized.push(x.id); }); }}>Record access</Button></div>)}
+        {configFields(j).map(f => <label key={f.key + (j.config[f.key] ?? '')} className="field"><span>{f.label}</span><input className="input" defaultValue={j.config[f.key] ?? ''} onBlur={ev => patchProject(j.id, y => { y.config[f.key] = ev.target.value; })} /></label>)}
+        <small className="muted">{fn && !fn.ok ? 'Functional failures are usually a configuration value — check the fields above, then retest.' : 'Fix the items above, then retest.'}</small></div>}
       {passed && <label className="item" style={{ cursor: 'pointer', border: '1px solid var(--border)', borderRadius: 12 }}><input type="checkbox" checked={ok.checked} onChange={e => setOk({ ...ok, checked: e.target.checked })} style={{ width: 18, height: 18 }} /><span className="item-text"><strong>{c.name} tried the test version and accepts it</strong><small>Client acceptance protects you both before go-live.</small></span>
         <input className="input" style={{ maxWidth: 200 }} placeholder="Accepted by" list="okby" value={ok.by} onChange={e => setOk({ ...ok, by: e.target.value })} aria-label="Accepted by" /><datalist id="okby">{contacts.map(k => <option key={k.id} value={k.name} />)}</datalist></label>}
       <Toggle checked={j.simulateFailure.tests} onChange={v => patchProject(j.id, x => { x.simulateFailure.tests = v; })} label="Demo: make the next test run fail" />
@@ -142,7 +146,7 @@ export function DeliveryStep({ p, stage, step }: { p: Proposal; stage: 'build' |
   if (j.stage !== 'live') return <StepFrame {...F} back={null} title="Maintenance starts after go-live" primary={<Button variant="primary" size="lg" onClick={() => go(journeyLink(p, 'launch', 'test'))}>Go to testing</Button>} />;
   const l = j.live!; const issues = openIssues(j); const over = l.monthlyCost > l.budget;
 
-  if (step === 'health') return <StepFrame {...F} back={null} title={issues.length ? 'Needs attention: restore service first' : 'Running smoothly'} lede={`Live since ${day(l.since)} · last checked ${ago(l.lastCheck)}.`} wide help={{ prompt: 'Get help resolving an issue', kinds: ['consultation'] }}
+  if (step === 'health') return <StepFrame {...F} back={null} title={issues.length ? 'Needs attention: restore service first' : over ? 'Running, but over the cost estimate' : 'Running smoothly'} lede={`Live since ${day(l.since)} · last checked ${ago(l.lastCheck)}.`} wide help={{ prompt: 'Get help resolving an issue', kinds: ['consultation'] }}
     secondary={issues.length ? <Button variant="ghost" icon={<Activity size={15} />} onClick={() => feedback(healthCheck(j.id))}>Run health check</Button> : undefined}
     primary={issues.length ? <Button variant="primary" size="lg" onClick={() => go(journeyLink(p, 'maintain', 'issues'))}>Resolve the issue</Button> : <Button variant="primary" size="lg" icon={<Activity size={16} />} onClick={() => feedback(healthCheck(j.id))}>Run a health check</Button>}>
     <div className="figures" style={{ gridTemplateColumns: 'repeat(4, minmax(0,1fr))' }}>
@@ -151,6 +155,9 @@ export function DeliveryStep({ p, stage, step }: { p: Proposal; stage: 'build' |
       <div><span>Operating cost</span><strong style={{ color: over ? 'var(--red)' : undefined }}>{usd(l.monthlyCost)}</strong><small>{over ? `${usd(l.monthlyCost - l.budget)} over ${usd(l.budget)} estimate` : `of ${usd(l.budget)} estimate`}</small></div>
       <div><span>Support revenue</span><strong>{usd(p.pricing.maintenanceFee)}</strong><small>per month</small></div>
     </div>
+    {over && !issues.length && <div className="item" style={{ border: '1px solid #fde68a', background: 'var(--amber-soft)', borderRadius: 12 }}><div className="item-text"><strong>{usd(l.monthlyCost - l.budget)} over the agreed {usd(l.budget)} monthly estimate</strong><small>This month’s spend already happened. Explain it to {c.name}; if usage has grown for good, propose a revised estimate (they’ll need to accept it).</small>
+      <div className="row wrap" style={{ marginTop: 8 }}><Button size="sm" onClick={() => { logActivity({ clientId: c.id, kind: 'email', title: 'Usage overage explained', body: `Hosting and AI usage was ${usd(l.monthlyCost)} against the ${usd(l.budget)} estimate, caused by repeated hand-offs while the escalation email was failing. That is fixed; next month should return to the estimate.` }); toast('Explanation logged in the client timeline'); }}>Log an explanation to the client</Button>
+        <Button size="sm" variant="ghost" onClick={() => go(journeyLink(p, 'proposal', 'economics'))}>Propose a revised estimate</Button></div></div></div>}
     <div className="grid-2" style={{ alignItems: 'start' }}>
       <dl className="summary"><div className="summary-row"><dt>Latest tests</dt><dd>{j.tests ? `${j.tests.results.filter(r => r.ok).length}/${j.tests.results.length} passed · ${day(j.tests.date)}` : '—'}</dd><span /></div>
         <div className="summary-row"><dt>Versions</dt><dd>{(j.releases ?? []).slice(-3).map(r => `v${r.version} · ${r.status} · ${day(r.date)}`).join('\n') || `v1 · deployed · ${day(l.since)}`}</dd><span /></div>
@@ -171,19 +178,20 @@ export function DeliveryStep({ p, stage, step }: { p: Proposal; stage: 'build' |
     const act = k === 0 ? (isEmail ? <Button variant="primary" size="lg" onClick={() => { const v = (document.getElementById('fix-email') as HTMLInputElement).value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || v === j.config.contact) return toast('Enter the new support address.', 'error'); patchProject(j.id, x => { x.config.contact = v; x.issues.find(y => y.id === i.id)!.done.push(i.steps[0]); }); toast('Escalation email updated'); }}>Save the new address</Button>
       : <Button variant="primary" size="lg" onClick={() => patchProject(j.id, x => { x.issues.find(y => y.id === i.id)!.done.push(i.steps[0]); })}>Mark the fix done</Button>)
       : k === 1 ? <Button variant="primary" size="lg" onClick={() => feedback(healthCheck(j.id, i.id))}>Run the health check</Button>
-      : <Button variant="primary" size="lg" onClick={() => feedback(resolveIssue(j.id, i.id))}>Mark resolved</Button>;
+      : <Button variant="primary" size="lg" disabled={!ok.by.trim()} onClick={() => { if (feedback(resolveIssue(j.id, i.id))) logActivity({ clientId: c.id, kind: 'email', title: `${ok.by.trim()} confirmed the fix`, body: i.title }); }}>Mark resolved</Button>;
     return <StepFrame {...F} title={i.title} lede={i.detail} help={{ prompt: 'Get help resolving this issue', kinds: ['consultation'] }}
-      badge={isEmail ? <FillDemo onFill={() => { (document.getElementById('fix-email') as HTMLInputElement).value = 'support@harborhome.example'; }} /> : undefined} primary={act}>
+      badge={isEmail ? <FillDemo onFill={() => { (document.getElementById('fix-email') as HTMLInputElement).value = i.expected ?? 'support@client.example'; }} /> : k === 2 ? <FillDemo onFill={() => setOk({ ...ok, by: j.owner || contacts[0]?.name || 'Client owner' })} /> : undefined} primary={act}>
       <div className="item-list">{i.steps.map((st, n) => <div key={st} className="item" style={{ opacity: n > k ? .55 : 1 }}><span className={`jdot ${i.done.includes(st) ? 'done' : n === k ? 'current' : ''}`}>{i.done.includes(st) ? <Check size={11} /> : n + 1}</span><div className="item-text"><strong>{st}</strong></div></div>)}</div>
       {isEmail && <label className="field"><span>New escalation email</span><input id="fix-email" className="input" defaultValue={j.config.contact} /></label>}
+      {k === 2 && <label className="field"><span>Who at {c.name} confirmed it’s working?</span><input className="input" list="confirmers" value={ok.by} onChange={ev => setOk({ ...ok, by: ev.target.value })} placeholder="Name" /><datalist id="confirmers">{contacts.map(x => <option key={x.id} value={x.name} />)}</datalist></label>}
     </StepFrame>;
   }
 
   if (step === 'grow') {
     const notes = p.journey?.notes ?? []; const demand = l.orderDemand ?? 0; const expansions = s.proposals.filter(x => x.expandsProjectId === j.id);
     const expand = () => {
-      const pid = startOpportunity(c.id, j.id);
-      setDiscovery(pid, dd => { dd.problems.unshift({ id: uid('pb'), text: `${demand} conversations asked “where is my order?” and had to go to staff.`, source: `${j.name} usage (simulated)`, on: true }); dd.context.notes = `${demand} order-status conversations last month were handed to staff.`; });
+      const pid = startOpportunity(c.id, j.id); const notes = `${demand} conversations asked “where is my order?” and had to go to staff. The store runs on Shopify.`;
+      setJourney(pid, jj => { jj.discovery = freshDiscovery(getStore(), c, { notes, useSite: true, useNotes: true, useDocs: true }); jj.discovery.problems.unshift({ id: uid('pb'), text: notes.split('. ')[0] + '.', source: `${j.name} usage (simulated)`, on: true }); jj.discovery.profile.uncertainties = jj.discovery.profile.uncertainties.filter(u => !/No specific problem/.test(u)); });
       toast('New opportunity started — the live solution is unchanged'); go(`clients/${c.id}/o/${pid}/discovery/context`);
     };
     const justified = demand > 0 && !issues.length && !expansions.length;

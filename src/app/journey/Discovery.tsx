@@ -3,7 +3,7 @@ import { ArrowRight, Check, FileText, Globe, MessageSquare, Pencil, Upload } fro
 import { getStore, useStore } from '../../lib/store';
 import { go } from '../../lib/router';
 import { applyTemplate, confirmStage, freshDiscovery, journeyLink, markStep, setDiscovery, setJourney, stageState } from '../../lib/journey';
-import { blueprint, kindFor, questionsFor, recommend, volumeFromAnswers } from '../../lib/insight';
+import { blueprint, kindFor, questionTotal, questionsFor, recommend, volumeFromAnswers } from '../../lib/insight';
 import { addDocuments, editProposal } from '../../lib/actions';
 import { domain } from '../../lib/format';
 import { categoryName, templateById } from '../../lib/templates';
@@ -71,7 +71,7 @@ export function DiscoveryStep({ p, step, sub }: { p: Proposal; step: string; sub
 
   if (step === 'profile') {
     const rows: [keyof typeof d.profile, string][] = [['does', 'What they do'], ['customers', 'Their customers'], ['revenue', 'How they make money'], ['processes', 'Where time goes']];
-    const save = (k: string) => { setDiscovery(p.id, x => { (x.profile as unknown as Record<string, ProfileField>)[k] = { text: draft.trim() || '—', source: 'agency' }; }); setEdit(''); toast('Profile updated'); };
+    const save = (k: string) => { setDiscovery(p.id, x => { (x.profile as unknown as Record<string, ProfileField>)[k] = { text: draft.trim() || '—', source: 'agency' }; if (k === 'processes' && draft.trim()) { x.profile.uncertainties = x.profile.uncertainties.filter(u => !/No specific problem/.test(u)); if (!x.problems.some(pb => pb.text === draft.trim())) x.problems.unshift({ id: 'profile-processes', text: draft.trim(), source: 'Your notes', on: true }); } }); setEdit(''); toast('Profile updated'); };
     return <StepFrame {...F} title={`Here’s how we understand ${c.name}`} lede="Correct anything that’s off. Each line shows where it came from." help={help}
       badge={<span className="tag-plain">Simulated analysis</span>}
       primary={<Button variant="primary" size="lg" onClick={() => { markStep(p.id, 'discovery', 'profile'); go(journeyLink(p, 'discovery', 'questions') + '/1'); }}>This looks right</Button>}>
@@ -87,11 +87,11 @@ export function DiscoveryStep({ p, step, sub }: { p: Proposal; step: string; sub
   }
 
   if (step === 'questions') {
-    const qs = questionsFor(s, c, d); const i = Math.max(0, Math.min(qs.length - 1, Number(sub ?? 1) - 1)); const q = qs[i];
+    const qs = questionsFor(s, c, d); const i = Math.max(0, Math.min(qs.length - 1, Number(sub ?? 1) - 1)); const q = qs[i]; const total = Math.max(qs.length, questionTotal(s, c, d));
     const answer = d.answers[q.id];
     const nextQ = () => { if (i + 1 < qs.length) go(journeyLink(p, 'discovery', 'questions') + `/${i + 2}`); else { markStep(p.id, 'discovery', 'questions'); go(journeyLink(p, 'discovery', 'options')); } };
     return <StepFrame {...F} back={i === 0 ? journeyLink(p, 'discovery', 'profile') : journeyLink(p, 'discovery', 'questions') + `/${i}`}
-      title={q.text} lede={`Question ${i + 1} of ${qs.length} · Only questions that change the recommendation.`} info={{ why: q.why, example: q.example }} help={help}
+      title={q.text} lede={`Question ${i + 1} of ${total} · Only questions that change the recommendation.`} info={{ why: q.why, example: q.example }} help={help}
       badge={<FillDemo onFill={() => { const a = demoAnswers[kind]?.[q.id]; if (a) setDiscovery(p.id, x => { x.answers[q.id] = a; }); }} />}
       primary={<Button variant="primary" size="lg" disabled={!answer} onClick={nextQ}>{i + 1 < qs.length ? 'Next question' : 'See opportunities'}</Button>}>
       <div className="choice-big" role="radiogroup" aria-label={q.text}>
@@ -100,6 +100,7 @@ export function DiscoveryStep({ p, step, sub }: { p: Proposal; step: string; sub
         })}><span className="radio" />{o.label}</button>)}
       </div>
       {answer === 'Not sure yet' && <p className="assume" style={{ justifySelf: 'start' }}>Recorded as a question to ask the client. You can continue.</p>}
+      {answer === 'Something else' && <input className="input" autoFocus placeholder="Briefly, what is it?" defaultValue={d.answers[q.id + '_other'] ?? ''} onBlur={ev => setDiscovery(p.id, x => { const v = ev.target.value.trim(); x.answers[q.id + '_other'] = v; x.problems = x.problems.filter(pb => pb.source !== 'Your answer'); if (v) x.problems.unshift({ id: q.id + '-other', text: v, source: 'Your answer', on: true }); })} aria-label="Describe it" />}
     </StepFrame>;
   }
 

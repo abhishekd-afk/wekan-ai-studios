@@ -37,7 +37,6 @@ export function agreementText(p: Proposal, client: Client, org: Organization, te
     '2. Scope of work',
     ...activeFeatures(p).map(f => `  • ${f.name}`),
     ...(p.disabled.length ? ['', 'Not included in this phase:', ...p.features.filter(f => p.disabled.includes(f.id)).map(f => `  • ${f.name}`)] : []),
-    ...(p.customNotes.trim() ? ['', 'Additional requirements:', p.customNotes.trim()] : []),
     '',
     '3. Systems and access the client provides',
     ...(p.integrations.length ? p.integrations.map(i => `  • ${i.name}: ${i.authorization}`) : ['  • None beyond hosting accounts.']),

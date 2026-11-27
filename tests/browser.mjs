@@ -76,7 +76,7 @@ await journey('Persona A path: Shopify discovery → proposal → presentation (
   await next('proposal/economics'); await shot('14-economics');
   await page.getByLabel('Client price').fill('1000'); await page.getByLabel('Client price').press('Enter'); await page.getByText(/This price loses/).waitFor(); await shot('15-negative-margin');
   await click('Price at 50% margin'); await page.getByText(/This price loses/).waitFor({ state: 'detached' });
-  await next('proposal/scope'); await shot('16-technical-scope'); await fill(); await click('Save outcome'); await next('proposal/demo');
+  await next('proposal/scope'); await shot('16-technical-scope'); await fill(); await next(); await next('proposal/demo');
   await page.locator('.demo-input button').first().click(); await page.locator('.demo-msg.a').first().waitFor(); await shot('17-demo');
   await next('proposal/presentation'); await shot('18-presentation');
   await click('Edit'); await page.getByLabel(/^Title/).fill('Help every shopper find the right fit'); await click('Done editing');
@@ -111,11 +111,12 @@ await journey('Persona D path: price objection → phase 2 → re-finalize → c
   await go('feedback/clients/c_bloom/o/p_bloom/agreement/response'); await page.getByText('Decision on the proposal', { exact: true }).waitFor(); await shot('29-waiting-for-client');
   await page.getByRole('radio', { name: 'Asked for changes' }).click(); await click('Price is too high'); await next('agreement/changes'); await shot('30-objection');
   await next('proposal/scope'); await page.locator('.item', { hasText: 'Store theme widget' }).getByRole('button', { name: 'Leave out' }).click();
-  await page.getByText('Outdated').waitFor(); await fill(); await click('Save outcome'); await next('proposal/demo');
-  await page.goto(BASE + '#/feedback/clients/c_bloom/o/p_bloom/proposal/economics'); await click('Fill demo data');
+  await page.getByText('Outdated').waitFor(); await fill(); await next(); await next('proposal/economics');
+  await fill(); await next('proposal/scope'); await next('proposal/demo');
   await page.goto(BASE + '#/feedback/clients/c_bloom/o/p_bloom/proposal/presentation'); await next('proposal/done');
   await page.goto(BASE + '#/feedback/clients/c_bloom/o/p_bloom/agreement/changes'); await shot('31-revised');
-  await next('agreement/response'); await page.getByRole('radio', { name: 'Approved with a condition' }).click(); await fill(); await next('agreement/conditions'); await shot('32-conditions');
+  await next('agreement/present'); await next('agreement/response');
+  await page.getByRole('radio', { name: 'Approved with a condition' }).click(); await fill(); await next('agreement/conditions'); await shot('32-conditions');
   assert.ok(await primary().isDisabled(), 'agreement waits for open condition');
   await page.locator('.item input[type=checkbox]').first().check(); await next('agreement/agreement');
   const s = await page.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY('feedback'));
@@ -125,7 +126,7 @@ await journey('Persona D path: price objection → phase 2 → re-finalize → c
 await journey('Persona E path: restore live service, then a justified expansion that keeps the live solution', async () => {
   await go('live/clients/c_harbor'); await page.locator('.nextup .btn-primary').click(); await page.waitForFunction(() => location.hash.includes('maintain/'));
   if ((await where()).endsWith('health')) { await shot('32-health'); await next('maintain/issues'); }
-  await shot('33-issue'); await fill(); await next(); await next(); await next(); await page.getByText('No open issues').waitFor();
+  await shot('33-issue'); await fill(); await next(); await next(); await fill(); await next(); await page.getByText('No open issues').waitFor();
   await page.locator('.jsteps a', { hasText: 'Growth' }).click(); await page.getByText('Grow the account').waitFor(); await shot('34-grow');
   await next('discovery/context');
   const s = await page.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY('live'));

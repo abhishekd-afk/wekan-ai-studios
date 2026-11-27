@@ -44,24 +44,25 @@ export function newProposal(opts: { org: Organization; client: Client; template?
 }
 
 const specific: Record<string, (n: string) => string> = {
-  'appointment-booking': n => `${n}'s customers book any time, without waiting on the phone.`,
-  'employee-knowledge': n => `${n}'s staff get answers from approved documents in seconds.`,
-  reporting: n => `${n}'s weekly report builds itself, with a plain-language summary.`,
-  approvals: n => `${n}'s approvals move in hours, with a record of every decision.`,
-  'customer-onboarding': n => `${n}'s new customers finish onboarding without chasing.`,
-  'dealer-portal': n => `${n}'s dealers check stock and orders themselves, any time.`,
-  'status-portal': n => `${n}'s customers check status themselves instead of calling.`,
-  'shopify-mcp': n => `${n}'s team gets store answers from ChatGPT or Claude in seconds.`,
-  'crm-integration': n => `${n}'s sales team keeps the CRM up to date by just asking.`,
-  'erp-integration': n => `${n}'s staff get ERP answers without waiting on a specialist.`,
+  'appointment-booking': n => `${poss(n)} customers book any time, without waiting on the phone.`,
+  'employee-knowledge': n => `${poss(n)} staff get answers from approved documents in seconds.`,
+  reporting: n => `${poss(n)} weekly report builds itself, with a plain-language summary.`,
+  approvals: n => `${poss(n)} approvals move in hours, with a record of every decision.`,
+  'customer-onboarding': n => `${poss(n)} new customers finish onboarding without chasing.`,
+  'dealer-portal': n => `${poss(n)} dealers check stock and orders themselves, any time.`,
+  'status-portal': n => `${poss(n)} customers check status themselves instead of calling.`,
+  'shopify-mcp': n => `${poss(n)} team gets store answers from ChatGPT or Claude in seconds.`,
+  'crm-integration': n => `${poss(n)} sales team keeps the CRM up to date by just asking.`,
+  'erp-integration': n => `${poss(n)} staff get ERP answers without waiting on a specialist.`,
 };
+export const poss = (n: string) => /s$/i.test(n) ? `${n}’` : `${n}'s`;
 export const outcomeFor = (t: Template, c: Client) => specific[t.id]?.(c.name) ?? ({
-  conversion: `${c.name}'s shoppers find the right product faster and buy with more confidence.`,
+  conversion: `${poss(c.name)} shoppers find the right product faster and buy with more confidence.`,
   leads: `${c.name} responds to every enquiry immediately and spends sales time only on good-fit leads.`,
-  support: `${c.name}'s customers get instant answers to common questions while staff focus on real problems.`,
+  support: `${poss(c.name)} customers get instant answers to common questions while staff focus on real problems.`,
   processing: `${c.name} stops re-typing information and processes work faster with fewer errors.`,
-  time: `${c.name}'s team finds information and completes routine work in a fraction of the time.`,
-  access: `${c.name}'s customers can use the product directly from ChatGPT and Claude.`,
+  time: `${poss(c.name)} team finds information and completes routine work in a fraction of the time.`,
+  access: `${poss(c.name)} customers can use the product directly from ChatGPT and Claude.`,
 })[t.valueModel];
 
 export function proposalDelivery(p: Proposal): Project['delivery'] {
@@ -78,7 +79,7 @@ export function newProject(p: Proposal, client: Client): Project {
   return {
     id: uid('j_'), orgId: p.orgId, clientId: p.clientId, proposalId: p.id, name: p.title.replace(/ for .*$/, ''),
     templateId: p.templateId, delivery, stage: 'setup', created: now(), authorized: [], config: {}, repo: '', owner: '', ownerConfirmed: false,
-    tasks: delivery === 'one-click' ? [] : activeFeatures(p).map(f => ({ id: f.id, name: f.name, done: false })),
+    tasks: delivery === 'one-click' ? [] : [...activeFeatures(p).map(f => ({ id: f.id, name: f.name, done: false })), ...p.integrations.filter(i => i.readiness === 'custom').map(i => ({ id: `conn-${i.id}`, name: `Build and test the ${i.name} connector`, done: false }))],
     issues: [], simulateFailure: { tests: false, deploy: false },
   };
 }

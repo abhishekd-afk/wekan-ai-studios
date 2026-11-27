@@ -312,3 +312,24 @@ test('import: CSV rows are classified; existing clients are never overwritten', 
   assert.deepEqual(r.rows.map(x => x.status), ['duplicate', 'valid', 'invalid', 'invalid', 'duplicate']);
   assert.deepEqual(L.classify(L.csvParse('Foo,Bar\n1,2')).missing, ['Company name']);
 });
+
+test('reviewer regressions: carrier is not a shop; typo fails the health check; client deck excludes internal evidence; delivery quote applies', () => {
+  const s = use('agency');
+  assert.equal(L.kindOf('Regional freight carrier serving retailers in 6 states', 'Logistics'), 'logistics');
+  assert.equal(L.kindOf('Regional freight carrier serving retailers; dispatch handles shipments', ''), 'logistics');
+  use('live');
+  const j = L.getStore().projects.find(x => x.stage === 'live');
+  L.patchProject(j.id, x => { x.config.contact = 'support@harbourhome.example'; x.issues[0].done.push(x.issues[0].steps[0]); });
+  assert.equal(L.healthCheck(j.id).value, false, 'wrong address must not pass');
+  L.patchProject(j.id, x => { x.config.contact = 'support@harborhome.example'; });
+  assert.equal(L.healthCheck(j.id).value, true);
+  const s2 = use('agency'); const p = s2.proposals.find(x => x.id === 'p_bloom');
+  const ev = L.evidenceFor(s2, s2.clients.find(c => c.id === 'c_bloom'), 'status-portal', undefined);
+  assert.ok(ev.find(e => /ship24/.test(e.url))?.internal, 'agency-only guidance is marked internal');
+  use('approved');
+  const pj = L.getStore().projects.find(x => x.stage === 'setup'); const before = L.economics(L.getStore().proposals.find(x => x.id === pj.proposalId).pricing);
+  const r = L.requestAssistance('implementation', { clientId: pj.clientId, projectId: pj.id, topic: 'Build', question: 'Quote please', context: '' });
+  L.simulateResponse(r.value); assert.ok(L.applyQuote(r.value).ok, 'quote can be accepted during delivery');
+  const after = L.economics(L.getStore().proposals.find(x => x.id === pj.proposalId).pricing);
+  assert.equal(after.cost !== before.cost, true); void p; void s;
+});

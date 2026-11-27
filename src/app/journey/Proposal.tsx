@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, EyeOff, Lock, Maximize2, Plus, Printer, Trash2, X } from 'lucide-react';
 import { getStore, useStore } from '../../lib/store';
 import { go, href } from '../../lib/router';
-import { confirmStage, defaultSlides, evidenceDefaults, feasibilityOk, journeyLink, markStep, presentationMissing, setJourney, stageState, stepDone } from '../../lib/journey';
+import { applyTemplate, confirmStage, defaultSlides, ecoFingerprint, economicsFresh, evidenceDefaults, feasibilityOk, journeyLink, markStep, presentationMissing, setJourney, stageState, stepDone } from '../../lib/journey';
 import { editProposal, feasibilityLabel, recordReview, simulateResponse, simulateUnavailable } from '../../lib/actions';
-import { activeFeatures } from '../../lib/agreement';
+import { activeFeatures, commercialFingerprint } from '../../lib/agreement';
 import { clientValue, economics, pricingErrors, valueModels } from '../../lib/economics';
 import { pct, uid, usd } from '../../lib/format';
 import { categoryName, deliveryLabel, templateById, templates } from '../../lib/templates';
@@ -12,6 +12,7 @@ import { Button, FillDemo, Simulated, Toggle, feedback, toast } from '../../ui';
 import type { Evidence, Feasibility, Proposal, Slide } from '../../lib/types';
 import { Celebrate, HelpSheet, StepFrame, goNext } from './Frame';
 import { DemoApp, Storyboard } from './Demo';
+import { scriptFor } from '../Walkthrough';
 
 export function NumField({ label, value, onCommit, prefix, suffix, hint, tag }: { label: string; value: number; onCommit: (v: number) => void; prefix?: string; suffix?: string; hint?: string; tag?: 'estimate' | 'confirmed' }) {
   const [v, setV] = useState(String(value)); useEffect(() => { setV(String(value)); }, [value]);
@@ -35,15 +36,20 @@ export function ProposalStep({ p, step }: { p: Proposal; step: string }) {
 
   if (step === 'overview') {
     const off = p.features.filter(f => p.disabled.includes(f.id));
+    const words = (x: string) => x.toLowerCase().split(/\W+/).filter(w => w.length > 4);
+    const covered = new Set(p.features.flatMap(f => words(f.name)));
+    const gaps = p.customNotes.split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(x => /\b(should|must|want|need)\b/i.test(x) && words(x).filter(w => covered.has(w)).length < 2 && !p.features.some(f => x.toLowerCase().includes(f.name.toLowerCase()))).slice(0, 3);
     return <StepFrame {...F} back={null} title={`What you’ll propose to ${c.name}`} lede="From the confirmed opportunity. Check it says what you mean." help={{ prompt: 'Not sure about the scope?', kinds: ['consultation'] }}
       primary={<Button variant="primary" size="lg" onClick={() => done()}>Confirm the overview</Button>}>
       <dl className="summary">
         <div className="summary-row"><dt>Business problem</dt><dd>{p.problem || t?.whenToSell}</dd><span /></div>
         <div className="summary-row"><dt>Outcome</dt><dd>{p.outcome}</dd><span /></div>
         <div className="summary-row"><dt>What it does</dt><dd>{activeFeatures(p).map(f => `• ${f.name}`).join('\n') || 'To be scoped'}</dd><button className="text-link" onClick={() => go(journeyLink(p, 'proposal', 'scope'))}>Change</button></div>
-        <div className="summary-row"><dt>End-user experience</dt><dd>{t ? (t.walkthrough.steps[0].user ?? t.walkthrough.steps[0].reply).replace('{client}', c.name) : 'Described in the technical scope'}</dd><button className="text-link" onClick={() => go(journeyLink(p, 'proposal', 'demo'))}>Try it</button></div>
-        <div className="summary-row"><dt>Not included</dt><dd>{off.length ? off.map(f => `• ${f.name} (later phase)`).join('\n') : t ? `Anything beyond the listed features. ${t.whenNotTo}` : '—'}</dd><span /></div>
+        <div className="summary-row"><dt>End-user experience</dt><dd>{t ? (() => { const st = scriptFor(t, ctx).steps[0]; return `A ${t.walkthrough.persona.toLowerCase()} asks: “${(st.user ?? st.reply).replace('{client}', c.name)}”`; })() : 'Described in the technical scope'}</dd><a className="text-link" href={href(`demo/${p.id}`)} target="_blank" rel="noreferrer">Try it</a></div>
+        <div className="summary-row"><dt>Not included</dt><dd>{[...off.map(f => `• ${f.name} (later phase)`), '• Anything not listed above'].join('\n')}</dd><span /></div>
       </dl>
+      {gaps.length > 0 && <div className="hero-card"><strong>From the client’s requirement — not yet in scope</strong><small className="muted">Add them so the price and agreement cover them, or leave them out deliberately.</small>
+        {gaps.map(g => <div key={g} className="row-between" style={{ alignItems: 'flex-start' }}><span style={{ fontSize: 14 }}>{g}</span><Button size="sm" onClick={() => { edit(x => { x.features.push({ id: uid('f'), name: g.replace(/^(we want|they want|we need|should|must)\s+/i, '').replace(/\.$/, '').slice(0, 70), hours: 8 }); }, 'Requirement added to scope'); toast('Added to scope — estimate 8 h, adjust in economics'); }}>Add to scope</Button></div>)}</div>}
       {t && <div className="row wrap"><span className="kind-commercial tag-plain">Commercial solution: {t.name}</span><span className="tag-plain">Reusable template: {t.name} · {deliveryLabel[t.delivery]}</span></div>}
     </StepFrame>;
   }
@@ -57,7 +63,7 @@ export function ProposalStep({ p, step }: { p: Proposal; step: string }) {
     return <StepFrame {...F} title="Is it worth it — for you and for them?" lede={e.targetPrice ? <>We suggest <strong>{usd(e.targetPrice)}</strong>: your delivery cost at a {p.pricing.targetMargin}% target margin. You decide the price.</> : 'Set a valid price.'} wide
       help={{ prompt: 'Want an expert to review these estimates?', kinds: ['consultation', 'implementation'] }}
       badge={<FillDemo onFill={() => { if (e.targetPrice) edit(x => { x.pricing.price = Math.ceil(e.targetPrice! / 50) * 50; }, 'Price set to target margin'); }} />}
-      primary={<Button variant="primary" size="lg" disabled={errs.length > 0} onClick={() => { if (loss && !confirm(`This price loses ${usd(-e.profit)}. Confirm anyway?`)) return; done(); }}>Confirm economics</Button>}>
+      primary={<Button variant="primary" size="lg" disabled={errs.length > 0} onClick={() => { if (loss && !confirm(`This price loses ${usd(-e.profit)}. Confirm anyway?`)) return; setJourney(p.id, (jj, x) => { jj.ecoFp = ecoFingerprint(x); }); done(); }}>Confirm economics</Button>}>
       <div className="figures">
         <div><span>Delivery cost</span><strong>{usd(e.cost)}</strong><small>{p.pricing.hours} h × {usd(p.pricing.hourlyCost, 2)}{p.pricing.directCosts ? ` + ${usd(p.pricing.directCosts)}` : ''}</small></div>
         <div><span>Client price</span><strong>{usd(p.pricing.price)}</strong><small>one-time</small></div>
@@ -103,7 +109,7 @@ export function ProposalStep({ p, step }: { p: Proposal; step: string }) {
     </StepFrame>;
   }
 
-  if (step === 'scope') return <ScopeStep p={p} onDone={() => done()} />;
+  if (step === 'scope') return <ScopeStep p={p} onDone={() => { if (stepDone(p, 'proposal', 'economics') && !economicsFresh(getStore().proposals.find(x => x.id === p.id)!)) { markStep(p.id, 'proposal', 'scope'); toast('Scope changed — check the price before you continue', 'info'); go(journeyLink(p, 'proposal', 'economics')); } else done(); }} />;
 
   if (step === 'demo') return <StepFrame {...F} title={`Show ${c.name} how it works`} lede="One interactive demo, reused in the pitch, the walkthrough and a shareable link." wide help={{ prompt: 'Need a demo of something custom?', kinds: ['consultation'] }}
     primary={<Button variant="primary" size="lg" disabled={!t} onClick={() => done()}>The demo is ready</Button>}>
@@ -136,7 +142,7 @@ function EvidenceStep({ p, onDone }: { p: Proposal; onDone: () => void }) {
   const row = (x: Evidence) => <div key={x.id} className={`item ${x.use ? '' : 'off'}`}>
     <input type="checkbox" checked={x.use} onChange={() => save(all => { const y = all.find(z => z.id === x.id)!; y.use = !y.use; })} aria-label={`Use: ${x.claim}`} style={{ width: 18, height: 18, marginTop: 4, accentColor: 'var(--accent)' }} />
     <div className="item-text"><strong style={{ fontWeight: 400 }}>{x.claim}</strong>
-      <small>{x.url ? <a className="text-link" href={x.url} target="_blank" rel="noreferrer">{x.source} <ExternalLink size={11} /></a> : x.source}</small> <span className={stance[x.stance][0]}>{stance[x.stance][1]}</span></div>
+      <small>{x.url ? <a className="text-link" href={x.url} target="_blank" rel="noreferrer">{x.source} <ExternalLink size={11} /></a> : x.source}</small> <span className={stance[x.stance][0]}>{stance[x.stance][1]}</span>{x.internal && <span className="tag-plain">For you only — not shown to the client</span>}</div>
     {x.own && <button className="icon-btn" aria-label="Remove" onClick={() => save(all => { all.splice(all.findIndex(z => z.id === x.id), 1); })}><Trash2 size={14} /></button>}
   </div>;
   const client = list.filter(x => !x.url && !x.id.startsWith('market')); const market = list.filter(x => x.url || x.id.startsWith('market'));
@@ -183,11 +189,13 @@ function ScopeStep({ p, onDone }: { p: Proposal; onDone: () => void }) {
   return <StepFrame p={p} stage="proposal" step="scope" title="What will it take to deliver?" lede="The plain version first. Expand the details when you need them." wide
     help={{ prompt: 'Discuss this with a developer', kinds: ['consultation', 'implementation'] }}
     badge={<FillDemo onFill={() => { setMode('self'); setChecks(items); setOutcome(p.integrations.some(i => i.readiness === 'custom') ? 'conditions' : 'feasible'); setCond(p.integrations.some(i => i.readiness === 'custom') ? 'Client provides API documentation and a test account before build' : ''); }} />}
-    primary={feasibilityOk(p) ? <Button variant="primary" size="lg" onClick={onDone}>Confirm technical scope</Button> : <Button variant="primary" size="lg" onClick={() => { if (!pending) setMode('self'); document.getElementById('feasibility')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>{pending ? 'Waiting for the developer' : 'Review feasibility'}</Button>}>
-    {priceStale && stepDone(p, 'proposal', 'economics') && <div className="item" style={{ border: '1px solid #fde68a', background: 'var(--amber-soft)', borderRadius: 12 }}><AlertTriangle size={16} color="var(--amber)" /><div className="item-text"><strong>Scope changes affect your price</strong><small>Effort is now {p.pricing.hours} h ({usd(economics(p.pricing).cost)} cost). Review economics and the presentation before finalizing.</small></div><Button size="sm" onClick={() => go(journeyLink(p, 'proposal', 'economics'))}>Review economics</Button></div>}
+    primary={feasibilityOk(p) ? <Button variant="primary" size="lg" onClick={onDone}>Confirm technical scope</Button> : <Button variant="primary" size="lg" disabled={Boolean(pending)} onClick={() => { if (mode === 'self') return save(); setMode('self'); setTimeout(() => document.getElementById('feasibility')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); }}>{pending ? 'Waiting for the developer' : mode === 'self' ? 'Save feasibility outcome' : 'Review feasibility'}</Button>}>
+    {stepDone(p, 'proposal', 'economics') && !economicsFresh(p) && <div className="item" style={{ border: '1px solid #fde68a', background: 'var(--amber-soft)', borderRadius: 12 }}><AlertTriangle size={16} color="var(--amber)" /><div className="item-text"><strong>Scope changes affect your price</strong><small>Effort is now {p.pricing.hours} h ({usd(economics(p.pricing).cost)} cost). Review economics and the presentation before finalizing.</small></div><Button size="sm" onClick={() => go(journeyLink(p, 'proposal', 'economics'))}>Review economics</Button></div>}
     <div className="arch" aria-label="What it’s made of">
       <div className="arch-node kind-commercial"><small>Commercial solution</small>{t?.name ?? 'Custom solution'}</div><ArrowRight className="arch-arrow" size={16} />
-      <div className="arch-node kind-template"><small>Reusable template</small>{t ? `${t.name} · ${fromTemplate.length} features reused` : 'None — custom build'}</div><ArrowRight className="arch-arrow" size={16} />
+      <div className="arch-node kind-template"><small>Reusable template</small>{t ? `${t.name} · ${fromTemplate.length} features reused` : 'None — custom build'}
+        {p.source !== 'discovery' && p.status === 'draft' && <select className="input" style={{ height: 30, fontSize: 12.5 }} aria-label="Use a different template" value={p.templateId ?? ''} onChange={ev => { if (confirm('Switch template? Scope and pricing reset to the new template’s defaults.')) { applyTemplate(p.id, ev.target.value || null); toast('Template changed — review scope and price'); } }}>
+          {templates.filter(x => x.category === (t?.category ?? 'app') || x.id === p.templateId).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}<option value="">Custom build (no template)</option></select>}</div><ArrowRight className="arch-arrow" size={16} />
       <div className="arch-node kind-connector"><small>Connectors</small>{p.integrations.length ? p.integrations.map(i => i.name).join(', ') : 'None'}</div><ArrowRight className="arch-arrow" size={16} />
       <div className="arch-node kind-custom"><small>Custom development</small>{custom.length ? custom.join(', ') : 'None needed'}</div>
     </div>
@@ -207,7 +215,7 @@ function ScopeStep({ p, onDone }: { p: Proposal; onDone: () => void }) {
         {(t?.architecture ?? ['Client-facing interface', 'NitroStack MCP server (custom tools)', 'Client systems via API', 'NitroCloud hosting']).map(a => <li key={a}>{a}</li>)}
         <li>Built with the NitroStack SDK as an MCP server; tested with Studio test cases; deployed to NitroCloud with secrets in environment variables.</li>
         <li>Least access: read-only wherever possible; write actions ask a person to confirm. Customer data stays in {c.name}’s systems.</li>
-        <li>Risks: {t ? t.whenNotTo : 'scope not yet defined'}{custom.length ? `; custom work: ${custom.join(', ')}` : ''}.</li>
+        <li>Check before committing: {t ? `this template isn’t a fit if ${t.whenNotTo.charAt(0).toLowerCase() + t.whenNotTo.slice(1)}` : 'scope not yet defined'}{custom.length ? ` Custom work: ${custom.join(', ')}.` : ''}</li>
       </ul></details>
     <div className="hero-card" id="feasibility"><div className="row-between wrap"><strong>Feasibility</strong>{p.review && <span className={feasibilityOk(p) ? 'fact' : 'assume'}>{stale ? 'Outdated — scope changed' : feasibilityLabel[p.review.outcome]}</span>}</div>
       {p.review && <p className="muted" style={{ fontSize: 13.5 }}>{p.review.notes || ''} {p.review.conditions && <><strong>Conditions:</strong> {p.review.conditions}</>} <span className="subtle">— {p.review.reviewer}</span></p>}
@@ -220,7 +228,7 @@ function ScopeStep({ p, onDone }: { p: Proposal; onDone: () => void }) {
         {outcome === 'conditions' && <textarea className="input textarea" rows={2} placeholder="e.g. Client provides API docs and a test account before build" value={cond} onChange={e => setCond(e.target.value)} aria-label="Conditions" />}
         {outcome === 'assessment' && <p className="muted">Saved as “assessment required”. Ask a developer to finish it.</p>}
         {outcome === 'not-feasible' && <p className="muted">Leave out the blocking feature or integration above, or close the opportunity — the client record stays.</p>}
-        <div className="row"><Button variant="secondary" onClick={save}>Save outcome</Button><Button variant="ghost" onClick={() => setMode('')}>Cancel</Button></div></div>}
+        <div className="row"><Button variant="ghost" onClick={() => setMode('')}>Cancel</Button></div></div>}
     </div>
     {consult && <HelpSheet p={p} stage="proposal" step="scope" kinds={['consultation', 'implementation']} initial="consultation" onClose={() => setConsult(false)} />}
   </StepFrame>;
@@ -288,7 +296,7 @@ export function SlideView({ p, slide }: { p: Proposal; slide: Slide }) {
   const wrap = (eyebrow: string, body: React.ReactNode, cls = '') => <div className={`slide ${cls}`}>{logos}<span className="slide-eyebrow">{eyebrow}</span><h2>{slide.title}</h2>{body}{cls !== 'cover' && foot}</div>;
   if (slide.kind === 'cover') return wrap(brand?.title ?? `${org.name} × ${c.name}`, <p>{slide.body}</p>, 'cover');
   if (slide.kind === 'demo' && t) return <div className="slide" style={{ alignContent: 'start' }}>{logos}<span className="slide-eyebrow">Interactive demo · simulated</span><h2 style={{ fontSize: 'clamp(16px,2vw,26px)' }}>{slide.title}</h2><div style={{ transform: 'scale(.8)', transformOrigin: 'top left', width: '125%' }}><DemoApp t={t} client={c.name} context={c.description} compact /></div></div>;
-  if (slide.kind === 'evidence') { const ev = (p.journey?.evidence ?? []).filter(x => x.use).slice(0, 3); return wrap('Evidence', ev.length ? <ul>{ev.map(x => <li key={x.id}>{x.claim} <em style={{ color: '#94a3b8' }}>— {x.source}</em></li>)}</ul> : <p>Evidence will be added after review.</p>); }
+  if (slide.kind === 'evidence') { const ev = (p.journey?.evidence ?? []).filter(x => x.use && !x.internal).slice(0, 3); return wrap('Evidence', ev.length ? <ul>{ev.map(x => <li key={x.id}>{x.client ?? x.claim}{x.url && <em style={{ color: '#94a3b8' }}> — {x.source.split(' —')[0]}</em>}</li>)}</ul> : <p>Evidence will be added after review.</p>); }
   if (slide.kind === 'value') { const v = t ? clientValue(t.valueModel, p.pricing.value) : null; return wrap('Expected benefit', v ? <><div className="bigfig">{usd(v.monthly)}<span style={{ fontSize: '40%' }}>/month</span></div><p>{v.sentence}. {p.pricing.valueConfirmed ? 'Based on figures we agreed together.' : 'An estimate from assumptions we’ll confirm with you — not a guarantee.'}</p></> : <p>{slide.body}</p>); }
   if (slide.kind === 'plan') return wrap('Delivery', <div className="flowline">{lines.map((l, n) => <div key={l}><b>Step {n + 1}</b>{l}</div>)}</div>);
   if (slide.kind === 'investment') return wrap('Investment', <><div className="bigfig">{usd(p.pricing.price)}</div><p>One-time implementation{e.clientMonthly > 0 ? `, then ${usd(e.clientMonthly)}/month for support, hosting and AI usage (usage billed at cost).` : '.'}</p><p><strong style={{ color: '#0f172a' }}>Next:</strong> confirm scope · short agreement · kick-off within a week of signature.</p></>);

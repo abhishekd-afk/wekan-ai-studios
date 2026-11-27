@@ -49,7 +49,7 @@ export function ClientsPage() {
     .sort((a,b)=>(b.latest?.date??b.c.updated).localeCompare(a.latest?.date??a.c.updated));
 
   return <>
-    <PageHeader title="Clients" description="The businesses you already work with." actions={<>{rows.length > 0 && <><Button variant="ghost" onClick={exportClients}>Export</Button><Button variant="secondary" onClick={() => go('clients/import')}>Import</Button></>}<Button variant="primary" icon={<Plus size={15} />} onClick={() => go('clients/new')}>Add client</Button></>} />
+    <PageHeader title="Clients" description="The businesses you already work with." actions={rows.length > 0 && <><Button variant="ghost" onClick={exportClients}>Export</Button><Button variant="secondary" onClick={() => go('clients/import')}>Import</Button><Button variant="primary" icon={<Plus size={15} />} onClick={() => go('clients/new')}>Add client</Button></>} />
     {rows.length === 0 ? <div className="card"><Empty icon={<Building2 size={20} />} title="Add your first client" action={<><Button variant="primary" icon={<Plus size={15} />} onClick={() => go('clients/new')}>Add client</Button><Button variant="secondary" onClick={() => go('clients/import')}>Import a spreadsheet</Button></>}>
       Start with a business you already serve. Keep their contacts and notes here — finding something to sell them is a separate, optional step.
     </Empty></div> : <>

@@ -54,7 +54,7 @@ export function stageState(s: Store, p: Proposal, stage: StageId): StageState {
       if (p.status === 'won' && accepted(p)) return 'done';
       if (fresh(p, 'proposal') !== true) return p.status === 'draft' ? 'upcoming' : 'attention';
       if (p.status === 'presented' || (p.status === 'agreement' && j.agreementSent)) return 'waiting';
-      if (p.status === 'revising' || (p.status === 'conditional' && j.conditions?.some(c => !c.met))) return 'attention';
+      if (p.status === 'revising' || (p.status === 'conditional' && j.conditions?.some(c => !c.met && (c.when ?? 'before') === 'before'))) return 'attention';
       return 'current';
     case 'build': return !project ? 'upcoming' : project.stage === 'setup' || project.stage === 'build' ? 'current' : 'done';
     case 'launch':
@@ -72,10 +72,15 @@ export function stageSteps(p: Proposal, stage: StageId) {
 }
 export const stepDone = (p: Proposal, stage: StageId, step: string) => Boolean(J(p).steps[`${stage}.${step}`]);
 
+/** Economics was reviewed for the current scope and price (scope changes after review need a new price check). */
+/** Only what changes cost or price: effort, money and fees. */
+export const ecoFingerprint = (p: Proposal) => hash(JSON.stringify([p.features.filter(f => !p.disabled.includes(f.id)).map(f => [f.name, f.hours]), p.pricing.price, p.pricing.hourlyCost, p.pricing.directCosts, p.pricing.maintenanceFee, p.pricing.monthlyRunning, p.pricing.delegatedHours]));
+export const economicsFresh = (p: Proposal) => !J(p).ecoFp || J(p).ecoFp === ecoFingerprint(p);
+
 /** What the final presentation still needs before it can be called client-ready. */
 export function presentationMissing(p: Proposal) {
   const m: string[] = [];
-  for (const [id, label] of [['overview', 'Solution overview'], ['evidence', 'Commercial evidence'], ['economics', 'Economics & pricing'], ['demo', 'Demo resources']] as const) if (!stepDone(p, 'proposal', id)) m.push(label);
+  for (const [id, label] of [['overview', 'Solution overview'], ['evidence', 'Commercial evidence'], ['economics', 'Economics & pricing'], ['demo', 'Demo resources']] as const) if (!stepDone(p, 'proposal', id) || (id === 'economics' && !economicsFresh(p))) m.push(label);
   if (!stepDone(p, 'proposal', 'scope') || !feasibilityOk(p)) m.push('Technical scope & feasibility');
   return m;
 }
@@ -104,7 +109,7 @@ export function dependencies(s: Store, p: Proposal): Dep[] {
   if (impl) deps.push({ what: 'Implementation assistance quote', who: 'NitroStack', status: 'waiting', unlocks: 'Revised delivery cost', since: impl.created });
   if (p.status === 'draft' && p.templateId && !feasibilityOk(p) && !consult) deps.push({ what: 'Feasibility review', who: 'Technical', status: 'todo', unlocks: 'Final presentation', to: journeyLink(p, 'proposal', 'scope') });
   if (p.status === 'presented') deps.push({ what: 'Client decision on the proposal', who: 'Client', status: 'waiting', unlocks: 'Agreement', since: p.presentedAt, to: journeyLink(p, 'agreement', 'response') });
-  for (const c of j.conditions ?? []) if (!c.met) deps.push({ what: c.text, who: c.owner === 'Agency' ? 'You' : c.owner, status: c.owner === 'Agency' ? 'todo' : 'waiting', unlocks: 'Agreement', to: journeyLink(p, 'agreement', 'conditions') });
+  for (const c of j.conditions ?? []) if (!c.met && (c.when ?? 'before') === 'before') deps.push({ what: c.text, who: c.owner === 'Agency' ? 'You' : c.owner, status: c.owner === 'Agency' ? 'todo' : 'waiting', unlocks: 'Agreement', to: journeyLink(p, 'agreement', 'conditions') });
   if (p.status === 'agreement' && j.agreementSent) deps.push({ what: 'Signed agreement', who: 'Client', status: 'waiting', unlocks: 'Implementation', since: j.agreementSent, to: journeyLink(p, 'agreement', 'acceptance') });
   if (awaitingReacceptance(p)) deps.push({ what: 'Acceptance of the updated agreement', who: 'Client', status: 'waiting', unlocks: 'Deployment', to: journeyLink(p, 'agreement', 'agreement') });
   if (pj && pj.stage !== 'live') for (const i of p.integrations) if (!pj.authorized.includes(i.id)) deps.push({ what: `Access to ${i.name}`, who: 'Client', status: 'todo', unlocks: 'Testing', to: journeyLink(p, 'build', 'setup') });
@@ -164,12 +169,12 @@ export function defaultSlides(s: Store, p: Proposal): Slide[] {
   return [
     S('cover', p.outcome, `A proposal for ${c.name}`),
     S('problem', 'What we heard', (problems.join('\n') || p.problem || 'To confirm together.')),
-    S('why', 'Why it matters now', d?.systems.length ? `${c.name} already uses ${d.systems.join(', ')}. ${t?.whenToSell ?? ''} Today these tools don’t do this on their own.` : (t?.whenToSell ?? '')),
+    S('why', 'Why it matters now', (() => { const tools = (d?.systems ?? []).filter(x => !['Phone', 'Email', 'PDF forms'].includes(x)); return tools.length ? `${c.name} already uses ${tools.join(', ')}. ${t?.whenToSell ?? ''} Today these tools don’t do this on their own.` : (t?.whenToSell ?? ''); })()),
     S('solution', 'What we propose', t?.pitch ?? p.outcome),
     ...(t ? [S('demo', 'See it in action', 'An interactive demo of the experience (simulated).')] : []),
     S('evidence', 'What the evidence says', 'Selected in Commercial evidence.'),
     S('value', 'What it could mean for you', 'Estimated from figures we’ll confirm together.'),
-    S('plan', 'How we’ll deliver it', `Set up access${p.integrations.length ? ` to ${p.integrations.map(i => i.name).join(', ')}` : ''}\nConfigure and build, then test with your team\nLaunch, support and improve`),
+    S('plan', 'How we’ll deliver it', `Set up access${p.integrations.length ? ` to ${p.integrations.map(i => i.readiness === 'custom' ? `${c.name}’s own system` : i.name.replace(/ \(.*\)/, '')).join(', ')}` : ''}\nConfigure and build, then test with your team\nLaunch, support and improve`),
     S('investment', 'Investment and next steps', 'Taken from the agreed pricing.'),
   ];
 }
@@ -179,7 +184,7 @@ export function migrateJourney(store: Store) {
   for (const p of store.proposals) {
     if (p.journey) continue;
     p.journey = { steps: {}, confirmed: {} };
-    if (p.status !== 'draft') { for (const st of ['overview', 'evidence', 'economics', 'scope', 'demo', 'presentation']) p.journey.steps[`proposal.${st}`] = p.created; p.journey.steps['agreement.present'] = p.presentedAt ?? p.created; p.journey.confirmed.proposal = { date: p.created, fp: stageFingerprint(p, 'proposal') }; }
+    if (p.status !== 'draft') { for (const st of ['overview', 'evidence', 'economics', 'scope', 'demo', 'presentation']) p.journey.steps[`proposal.${st}`] = p.created; p.journey.steps['agreement.present'] = p.presentedAt ?? p.created; p.journey.ecoFp = ecoFingerprint(p); p.journey.confirmed.proposal = { date: p.created, fp: stageFingerprint(p, 'proposal') }; }
   }
   return store;
 }

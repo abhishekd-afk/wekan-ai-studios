@@ -77,7 +77,7 @@ export type DiscoveryDraft = {
   candidates: string[]; chosen?: string; unread: string[];
 };
 export type Slide = { id: string; kind: string; title: string; body: string; hidden?: boolean };
-export type Evidence = { id: string; claim: string; source: string; url: string; stance: 'supports' | 'mixed' | 'caution'; use: boolean; own?: boolean };
+export type Evidence = { id: string; claim: string; source: string; url: string; stance: 'supports' | 'mixed' | 'caution'; use: boolean; own?: boolean; client?: string; internal?: boolean };
 export type Journey = {
   discovery?: DiscoveryDraft;
   steps: Record<string, string>;
@@ -87,7 +87,8 @@ export type Journey = {
   evidence?: Evidence[];
   presented?: { date: string; with: string; version: number }[];
   followups?: { date: string; note: string; due?: string }[];
-  conditions?: { id: string; text: string; owner: 'Client' | 'Agency' | 'NitroStack'; met?: string }[];
+  conditions?: { id: string; text: string; owner: 'Client' | 'Agency' | 'NitroStack'; met?: string; when?: 'before' | 'delivery' }[];
+  ecoFp?: string; resolvedBy?: Record<string, string>;
   contract?: { template?: string; templateName?: string; payment: string; start: string; term: string };
   agreementSent?: string; signoff?: { by: string; date: string; note: string };
   verification?: { date: string; checks: { name: string; ok: boolean; detail: string }[] };
@@ -104,7 +105,7 @@ export type AssistanceRequest = {
 
 export type ProjectStage = 'setup' | 'build' | 'test' | 'deploy' | 'live';
 export type TestResult = { name: string; ok: boolean; detail: string; fix?: 'authorize' | 'config' | 'retry' };
-export type Issue = { id: ID; title: string; detail: string; severity: 'high' | 'medium'; opened: string; steps: string[]; done: string[]; resolved?: string };
+export type Issue = { id: ID; title: string; detail: string; severity: 'high' | 'medium'; opened: string; steps: string[]; done: string[]; resolved?: string; expected?: string };
 export type ReleaseCheck = { date: string; functional: boolean; access: boolean };
 export type ReleaseRecord = { version: number; date: string; status: 'failed' | 'deployed'; owner: string; detail: string; verification?: ReleaseCheck };
 export type Project = {

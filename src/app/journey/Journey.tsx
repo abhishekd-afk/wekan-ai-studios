@@ -103,7 +103,7 @@ export function ClientHub({ id }: { id: string }) {
       {opps.map(p => { const r = resumePoint(s, p); const st = stageState(s, p, r.stage); const pj = projects.find(j => j.proposalId === p.id); const t = templateById(p.templateId); return <a key={p.id} className="opp-card" href={href(journeyLink(p, r.stage, r.step) + (r.step === 'questions' ? '/1' : ''))}>
         <div className="row-between wrap"><strong>{p.title}</strong><span className={st === 'attention' ? 'assume' : st === 'done' || pj?.stage === 'live' ? 'fact' : st === 'waiting' ? 'prepared' : 'tag-plain'}>{p.status === 'declined' ? 'Not proceeding' : pj?.stage === 'live' && st !== 'attention' ? 'Live' : `${stageDef(r.stage).title} · ${stateLabel[st]}`}</span></div>
         <div className="journey-bar" aria-label={`${progressOf(s, p)} of ${STAGES.length} stages complete`}>{STAGES.map(x => <i key={x.id} className={stageState(s, p, x.id)} />)}</div>
-        <small className="muted">{t ? t.name : 'Template not chosen yet'} · {usd(p.pricing.price)}{p.expandsProjectId ? ' · expands a live solution' : ''}{pj ? ` · project ${pj.stage === 'live' ? 'live' : 'in delivery'}` : ''}</small>
+        <small className="muted">{t ? `${t.name} · ${usd(p.pricing.price)}` : 'Not priced yet'}{p.expandsProjectId ? ' · expands a live solution' : ''}{pj ? ` · project ${pj.stage === 'live' ? 'live' : 'in delivery'}` : ''}</small>
       </a>; })}</section>}
   </div>;
 }

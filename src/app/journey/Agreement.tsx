@@ -26,7 +26,7 @@ export function AgreementStep({ p, step }: { p: Proposal; step: string }) {
   const help = { prompt: 'How should I handle this?', kinds: ['consultation' as const] };
   const [r, setR] = useState<R | ''>(''); const [note, setNote] = useState(''); const [obj, setObj] = useState<Objection>('price');
   const [meet, setMeet] = useState({ date: new Date().toISOString().slice(0, 10), with: who?.name ?? '' }); const [fu, setFu] = useState({ note: '', due: '' });
-  const [sig, setSig] = useState({ by: who?.name ?? '', title: who?.title ?? '', date: new Date().toISOString().slice(0, 10), method: 'Signed PDF by email' });
+  const [sig, setSig] = useState({ by: '', title: '', date: '', method: 'Signed PDF by email' });
   const [cond, setCond] = useState<{ text: string; owner: 'Client' | 'Agency' | 'NitroStack' }>({ text: '', owner: 'Client' }); const [consult, setConsult] = useState(false);
   const tplInput = useRef<HTMLInputElement>(null);
   const ready = stageState(s, p, 'proposal') === 'done';
@@ -100,7 +100,7 @@ export function AgreementStep({ p, step }: { p: Proposal; step: string }) {
     const a = plan[kind]; const canShare = revised && ready;
     return <StepFrame {...F} title={objections.find(([k]) => k === kind)?.[1] ?? 'They asked for changes'} lede={`${p.objection?.note ? `“${p.objection.note}” — ` : ''}${a.advice}`} help={help}
       secondary={canShare ? <Button variant="ghost" onClick={() => { a.run ? a.run() : go(a.to!); }}>{a.action}</Button> : kind === 'existing' ? <Button variant="ghost" onClick={() => { recordResponse(p.id, 'declined', 'Existing solution covers the need.'); go(journeyLink(p, 'agreement', 'response')); }}>Close as no fit</Button> : undefined}
-      primary={canShare ? <Button variant="primary" size="lg" icon={<Send size={16} />} onClick={() => { version(); snapshot(); presentProposal(p.id); markStep(p.id, 'agreement', 'changes'); toast('Revised proposal marked as presented'); go(journeyLink(p, 'agreement', 'response')); }}>Present the revised proposal</Button>
+      primary={canShare ? <Button variant="primary" size="lg" icon={<Send size={16} />} onClick={() => { markStep(p.id, 'agreement', 'changes'); go(journeyLink(p, 'agreement', 'present')); }}>Prepare to present the revision</Button>
         : revised ? <Button variant="primary" size="lg" onClick={() => go(journeyLink(p, 'proposal', 'presentation'))}>Finalize the revised presentation</Button>
         : <Button variant="primary" size="lg" onClick={() => { a.run ? a.run() : go(a.to!); }}>{a.action}</Button>}>
       <Wait who="You" what="Revise the offer" next={revised ? (ready ? 'present the revised proposal' : 'finalize the updated presentation') : a.action.toLowerCase()} />
@@ -111,13 +111,15 @@ export function AgreementStep({ p, step }: { p: Proposal; step: string }) {
 
   if (step === 'conditions') {
     const list = j.conditions?.length ? j.conditions : p.approvalCondition ? [{ id: 'legacy', text: p.approvalCondition.text, owner: 'Client' as const, met: p.approvalCondition.met }] : [];
-    const open = list.filter(x => !x.met);
-    return <StepFrame {...F} title="Approved — with conditions" lede="Track each condition and who owns it. The agreement waits until they’re all met." help={help}
+    const open = list.filter(x => !x.met && (x.when ?? 'before') === 'before');
+    return <StepFrame {...F} title="Approved — with conditions" lede="Some conditions must be met before signing; others become part of the agreement and are delivered later." help={help}
       badge={<FillDemo onFill={() => setCond({ text: 'Client provides a Shopify staff account for testing', owner: 'Client' })} />}
-      primary={<Button variant="primary" size="lg" disabled={open.length > 0 || p.status !== 'conditional'} onClick={() => { if (feedback(resolveApprovalCondition(p.id))) go(journeyLink(p, 'agreement', 'agreement')); }}>{open.length ? `${open.length} condition${open.length > 1 ? 's' : ''} open` : 'All conditions met — prepare the agreement'}</Button>}>
+      primary={<Button variant="primary" size="lg" disabled={open.length > 0 || p.status !== 'conditional'} onClick={() => { if (feedback(resolveApprovalCondition(p.id))) go(journeyLink(p, 'agreement', 'agreement')); }}>{open.length ? `${open.length} condition${open.length > 1 ? 's' : ''} to meet before signing` : 'Prepare the agreement'}</Button>}>
       <div className="item-list">{list.map(x => <label key={x.id} className="item" style={{ cursor: 'pointer' }}><input type="checkbox" checked={Boolean(x.met)} onChange={() => setJourney(p.id, jj => {
         jj.conditions ??= list.map(y => ({ ...y })); const y = jj.conditions.find(z => z.id === x.id); if (y) y.met = y.met ? undefined : new Date().toISOString(); })} style={{ width: 18, height: 18, marginTop: 4 }} />
-        <span className="item-text"><strong>{x.text}</strong><small>{x.met ? `Met ${day(x.met)}` : 'Open'}</small></span><span className={`who-tag who-${x.owner === 'Agency' ? 'You' : x.owner}`}>{x.owner === 'Agency' ? 'You' : x.owner}</span></label>)}</div>
+        <span className="item-text"><strong>{x.text}</strong><small>{x.met ? `Met ${day(x.met)}` : (x.when ?? 'before') === 'delivery' ? 'Written into the agreement, delivered later' : 'Must be met before signing'}</small></span>
+        <select className="input" style={{ width: 'auto', height: 30, fontSize: 12.5 }} aria-label="When" value={x.when ?? 'before'} onClick={ev => ev.preventDefault()} onChange={ev => setJourney(p.id, jj => { jj.conditions ??= list.map(y => ({ ...y })); const y = jj.conditions.find(z => z.id === x.id); if (y) y.when = ev.target.value as 'before' | 'delivery'; })}><option value="before">Before signing</option><option value="delivery">Part of the agreement</option></select>
+        <span className={`who-tag who-${x.owner === 'Agency' ? 'You' : x.owner}`}>{x.owner === 'Agency' ? 'You' : x.owner}</span></label>)}</div>
       <form className="row wrap" onSubmit={ev => { ev.preventDefault(); if (!cond.text.trim()) return; setJourney(p.id, jj => { jj.conditions ??= list.map(y => ({ ...y })); jj.conditions.push({ id: uid('cd'), text: cond.text.trim(), owner: cond.owner }); }); setCond({ text: '', owner: 'Client' }); toast('Condition added'); }}>
         <input className="input" style={{ flex: 2, minWidth: 220 }} placeholder="Add a condition" value={cond.text} onChange={ev => setCond({ ...cond, text: ev.target.value })} aria-label="Condition" />
         <select className="input" style={{ width: 'auto' }} value={cond.owner} onChange={ev => setCond({ ...cond, owner: ev.target.value as typeof cond.owner })} aria-label="Owner"><option>Client</option><option value="Agency">You</option><option>NitroStack</option></select><Button type="submit">Add</Button></form>
@@ -132,7 +134,8 @@ export function AgreementStep({ p, step }: { p: Proposal; step: string }) {
     const create = () => {
       const res = prepareAgreement(p.id); if (!res.ok) return feedback(res);
       if (res.value === 'review') { toast('The current scope needs a feasibility review first', 'info'); go(journeyLink(p, 'proposal', 'scope')); return; }
-      patchP(p.id, x => { const a = x.agreements.at(-1)!; a.text = ct.template ? render(ct.template) : `${a.text}\n\nPayment: ${ct.payment}\nStart: ${ct.start}\nSupport: ${ct.term}`; });
+      const agreed = (j.conditions ?? []).filter(x => x.when === 'delivery').map(x => `• ${x.text}`);
+      patchP(p.id, x => { const a = x.agreements.at(-1)!; a.text = (ct.template ? render(ct.template) : `${a.text}\n\nPayment: ${ct.payment}\nStart: ${ct.start}\nSupport: ${ct.term}`) + (agreed.length ? `\n\nAgreed conditions:\n${agreed.join('\n')}` : ''); });
       toast('Agreement created from the approved scope and price');
     };
     const out = latest?.text ?? '';
@@ -165,7 +168,7 @@ export function AgreementStep({ p, step }: { p: Proposal; step: string }) {
     return <StepFrame {...F} title={`Waiting for ${c.name} to sign`} lede="Record acceptance only once you hold the signed document. Implementation stays locked until then." help={help}
       badge={<FillDemo onFill={() => setSig({ by: who?.name ?? 'Client owner', title: who?.title ?? '', date: new Date().toISOString().slice(0, 10), method: 'Signed PDF by email' })} />}
       secondary={<Button variant="ghost" onClick={() => { recordResponse(p.id, 'changes', 'Asked for changes to the agreement', 'other'); go(journeyLink(p, 'agreement', 'changes')); }}>They asked for changes</Button>}
-      primary={<Button variant="primary" size="lg" disabled={!sig.by.trim()} onClick={() => { const id = feedback(recordAcceptance(p.id, sig.by, sig.title, new Date(sig.date).toISOString(), sig.method)); if (id) { markStep(p.id, 'agreement', 'acceptance'); go(journeyLink(p, 'agreement', 'done')); } }}>Record signed agreement</Button>}>
+      primary={<Button variant="primary" size="lg" disabled={!sig.by.trim() || !sig.date} onClick={() => { const id = feedback(recordAcceptance(p.id, sig.by, sig.title, new Date(sig.date).toISOString(), sig.method)); if (id) { markStep(p.id, 'agreement', 'acceptance'); go(journeyLink(p, 'agreement', 'done')); } }}>Record signed agreement</Button>}>
       <Wait who="Client" what={`Signature on agreement v${latest.version}`} since={j.agreementSent} next="record it when the signed copy arrives" />
       <div className="hero-card"><div className="grid-2">
         <label className="field"><span>Signed by</span><input className="input" list="signers" value={sig.by} onChange={ev => setSig({ ...sig, by: ev.target.value })} /></label>

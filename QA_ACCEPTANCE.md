@@ -1,6 +1,6 @@
 # Acceptance — demo-readiness refinement (2026-11-27)
 
-**PASS** `npm run build` (TypeScript + Vite) · **PASS** `npm test` 24/24 domain tests · **PASS** `npm run test:browser` 11/11 Chrome journeys (screenshots in `review/after/`). There is no lint script in this project (NOT TESTED).
+**PASS** `npm run build` (TypeScript + Vite) · **PASS** `npm test` 25/25 domain tests · **PASS** `npm run test:browser` 11/11 Chrome journeys (screenshots in `review/after/`). There is no lint script in this project (NOT TESTED).
 
 ## Persona journeys (automated, real Chrome, fresh state each)
 | Persona | Covered | Result |
@@ -10,7 +10,14 @@
 | C · AI automation agency | CSV import (5 rows, invalid and duplicate handled) → Ledgerline → paperwork-specific questions → Document Processing recommended | PASS (browser-pane run; import also automated) |
 | D · Agency salesperson | Waiting state with who acts → price objection → leave out a feature → feasibility re-reviewed → re-finalize → present revised → conditional approval → condition blocks agreement until met | PASS |
 | E · Client manager | Degraded live solution → restoration playbook → resolved → evidence-based expansion as a separate opportunity; live solution preserved | PASS |
-These are simulated persona runs scripted from objectives, not real customer validation. Independent reviewer agents were attempted in the previous round but stopped on a usage limit before reporting.
+These are simulated persona runs scripted from objectives, not real customer validation.
+
+## Independent reviewer agents (fresh browsers, objectives only, no source access)
+| Reviewer | Initial verdict | Consequential findings → fixed |
+| --- | --- | --- |
+| A + C (owner, automation agency) | A PARTIAL, C PARTIAL | Client deck showed internal discovery answers and agency-only guidance → evidence has client-facing wording, internal items never reach slides. Typed notes ignored for a sparse client → notes always become evidence. Delivery quote couldn't be accepted → quotes apply from any stage and report the new margin. Carrier classified as a shop ("serving retailers") → industry-first, frequency-based classification. Generic "sofa" copy, “Logistics's”, duplicate primary on empty Clients, feasibility primary that did nothing, unstable question count, redundant catalogue question → fixed. |
+| B + D + E (consultancy, salesperson, client manager) | B PASS, D PASS, E PARTIAL | Health check passed with a mistyped address → verified against the expected address; resolving requires naming who confirmed. Over-budget cost had no action → explain-to-client and revise-estimate actions. Requirement path showed a “don't sell when” condition as an exclusion, cut text mid-word, put unscoped requirements in the agreement, and had no connector task → fixed (gaps offered as “Add to scope”, connector tasks added). Test fixes forced a trip back through setup → fix inline and retest. Go-live-date condition couldn't be carried into delivery → conditions are “before signing” or “part of the agreement”. Scope revision skipped pricing → returns to pricing when cost or price inputs changed. Signature fields were prefilled → now empty. |
+Fixes were verified by the automated suite and new regression tests; the reviewers were not re-run after the fixes (NOT TESTED).
 
 ## Functional tests
 | Test | Result |
@@ -44,5 +51,5 @@ Visibility of status (panel, step dots, Saved, toasts) · real-world language ·
 
 ## Not tested / limits
 - Screen-reader pass and automated contrast audit: NOT TESTED.
-- Independent persona agents this round: NOT RUN (previous attempt hit a usage limit).
+- Independent reviewers were not re-run after their findings were fixed.
 - Discovery analysis, website reading, assistance, client access, tests, deployment and verification are labelled simulations. No live LLM, crawler, email, payment or NitroCloud calls.
