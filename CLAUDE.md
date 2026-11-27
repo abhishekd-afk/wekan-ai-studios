@@ -4,6 +4,7 @@ Prototype B2B SaaS: helps service agencies sell, deliver and maintain AI solutio
 
 ## Read first
 - `docs/JOURNEY.md` — navigation, the 7-stage client journey, states and help model (source of truth for UX structure).
+- `DESIGN_RULES.md` — visual and interaction rules for the Agency Kit.
 - `docs/DECISIONS.md` — decision log + evidence for NitroStack capability claims.
 - `QA_ACCEPTANCE.md` — acceptance/persona results (PASS / FAIL / NOT TESTED, honest).
 

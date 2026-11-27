@@ -1,55 +1,45 @@
-# Acceptance — demo-readiness refinement (2026-11-27)
+# WeKan × AWL acceptance
 
-**PASS** `npm run build` (TypeScript + Vite) · **PASS** `npm test` 25/25 domain tests · **PASS** `npm run test:browser` 11/11 Chrome journeys (screenshots in `review/after/`). There is no lint script in this project (NOT TESTED).
+**PASS** production build, TypeScript, 25 domain tests and 14 Chrome journeys. Vite reported a bundle-size warning. There is no standalone lint script.
 
-## Persona journeys (automated, real Chrome, fresh state each)
-| Persona | Covered | Result |
+## Functional evidence
+
+| Area | Result | Evidence |
 | --- | --- | --- |
-| A · Non-technical marketing agency | Shopify merchant → sources → profile → adaptive questions → recommendation → blueprint → evidence → economics (negative margin recovered) → scope + feasibility → interactive demo → branded presentation, present mode → client view without economics | PASS |
-| B · Technical consultancy | Existing logistics requirement skips discovery → developer consultation answers feasibility → agreement → acceptance → delivery path, access → failed test → retest → failed deployment → retry → failed verification → re-verify → live | PASS |
-| C · AI automation agency | CSV import (5 rows, invalid and duplicate handled) → Ledgerline → paperwork-specific questions → Document Processing recommended | PASS (browser-pane run; import also automated) |
-| D · Agency salesperson | Waiting state with who acts → price objection → leave out a feature → feasibility re-reviewed → re-finalize → present revised → conditional approval → condition blocks agreement until met | PASS |
-| E · Client manager | Degraded live solution → restoration playbook → resolved → evidence-based expansion as a separate opportunity; live solution preserved | PASS |
-These are simulated persona runs scripted from objectives, not real customer validation.
+| Branding and launcher | PASS | The three local brand assets match the official downloads byte for byte. Chrome opens the AWL scenario and its phase shortcuts. Provisioned sign-in and scenario reset were exercised. |
+| Discovery | PASS | Chrome checked the public AWLi context, answers with uncertainty, the no-sale branch when AWLi serves the reported need, the adaptive follow-up, and a ranked recommendation leading into a proposal. Domain coverage includes unreadable sites and insufficient context. |
+| Catalogue continuity | PASS | The gallery filters four categories and Shopify. The AWL recommendation carries its existing template through proposal, presentation and reuse. Selecting custom creates separate implementation work. |
+| Evidence and investment | PASS | Sources appear by category. A private edited evidence record survives refresh. Cost method changes preserve the underlying assumptions without double-counting. |
+| Financial cases | PASS | AWL shows $1,500 cost, $4,000 fee, $2,500 profit and 62.5% margin. At $1,000, loss is $500 and margin −50%. At 40%, the target is $2,500. Direct and detailed adjustments, zero fee and recovery are covered. |
+| Presentation and agreement | PASS | Chrome exercised the editable pitch, local scripted demo and walkthrough, and client views without private economics. The formatted AWL agreement has a simulation label. The existing revision and conditional-approval workflow passed. |
+| Delivery and continuity | PASS | New and previously approved work requires the required tasks, tests, acceptance and ownership. Direct entry cannot bypass test acceptance. Chrome recovered from failed tests, deployment and verification. History and maintenance remain accessible. |
+| Existing workflows | PASS | Credential setup, client addition and import, Shopify, a known logistics requirement, negotiation, maintenance, Inbox and a narrow viewport passed. |
+| Production integrations | NOT TESTED | No live identity provider, legal services, emails, API credentials, deployments, MCP connections, or client approval were used. |
+| Accessibility | PARTIAL | A 390 px workflow overflow check and keyboard Arrow/Escape presentation check passed. Complete keyboard-only and screen-reader audits remain NOT TESTED. |
 
-## Independent reviewer agents (fresh browsers, objectives only, no source access)
-| Reviewer | Initial verdict | Consequential findings → fixed |
-| --- | --- | --- |
-| A + C (owner, automation agency) | A PARTIAL, C PARTIAL | Client deck showed internal discovery answers and agency-only guidance → evidence has client-facing wording, internal items never reach slides. Typed notes ignored for a sparse client → notes always become evidence. Delivery quote couldn't be accepted → quotes apply from any stage and report the new margin. Carrier classified as a shop ("serving retailers") → industry-first, frequency-based classification. Generic "sofa" copy, “Logistics's”, duplicate primary on empty Clients, feasibility primary that did nothing, unstable question count, redundant catalogue question → fixed. |
-| B + D + E (consultancy, salesperson, client manager) | B PASS, D PASS, E PARTIAL | Health check passed with a mistyped address → verified against the expected address; resolving requires naming who confirmed. Over-budget cost had no action → explain-to-client and revise-estimate actions. Requirement path showed a “don't sell when” condition as an exclusion, cut text mid-word, put unscoped requirements in the agreement, and had no connector task → fixed (gaps offered as “Add to scope”, connector tasks added). Test fixes forced a trip back through setup → fix inline and retest. Go-live-date condition couldn't be carried into delivery → conditions are “before signing” or “part of the agreement”. Scope revision skipped pricing → returns to pricing when cost or price inputs changed. Signature fields were prefilled → now empty. |
-Fixes were verified by the automated suite and new regression tests; the reviewers were not re-run after the fixes (NOT TESTED).
+## Simulated personas
 
-## Functional tests
-| Test | Result |
+- **Non-technical agency owner — PASS in Chrome.** The AWL profile, unsure/no-fit branches, and focused pilot flow were exercised from the launcher.
+- **Agency salesperson — PASS in Chrome.** The independent baseline audit caught the 28-hour optional bilingual scope and poor wordmark contrast. The retest verified the 24-hour base estimate, cost overrides, private evidence and labelled client material.
+- **Technical agency developer — PASS independently.** The reviewer compared reuse and custom in fresh contexts and demonstrated required tasks, failure recovery and release verification. The browser suite separately checked the direct test-sign-off gate.
+- **Agency project manager — PASS for the exercised flows.** An independent browser session left and reopened setup, recovered from failures and reopened the prior agreement through maintenance history. Browser tests checked reopening workflow state through route refresh.
+- **Returning agency owner — PASS in Chrome.** The starting-point launcher, Inbox dependencies and historical service state were checked. The separate independent session hit its execution limit, so the finished owner path was verified through Chrome tests.
+
+These are simulated objectives. They establish neither real agency adoption nor AWL approval.
+
+## Rendered heuristic review
+
+| Heuristic | Finding and correction |
 | --- | --- |
-| Provided credentials: invalid sign-in error; first-time setup; returning user skips it | PASS |
-| Manual client addition independent of an opportunity; duplicate blocked; distinct demo data | PASS |
-| Bulk import (valid, incomplete, invalid, duplicate; missing column message; no overwrite) | PASS (unit + browser) |
-| Client selection opens the workspace, not onboarding | PASS |
-| Adaptive discovery: different businesses → different questions and recommendations | PASS (unit) |
-| Existing requirement skips discovery | PASS |
-| Insufficient information / inaccessible website → reported, never claimed | PASS (unit) |
-| No suitable opportunity / existing adequate solution → honest no-fit | PASS (unit: AI helpdesk demotes support) |
-| Alternatives show trade-off labels | PASS |
-| Template selected once at the blueprint, reused in delivery | PASS |
-| Commercial evidence: sourced links, client facts separated, stance labels | PASS |
-| Economics: $1,500/$4,000 → $2,500, 62.5%; $1,000 → −$500, −50%; zero price; target price; recurring contribution | PASS (unit) |
-| Technical assessment outcome and return to the pending activity | PASS |
-| Presentation gated on reviews; drafts labelled; edits, branding, order, present mode | PASS |
-| Interactive demo and local demo link | PASS |
-| Waiting for client: follow-ups saved; resumable | PASS |
-| Conditional approval blocks agreement until met | PASS |
-| Agreement from current scope/price; own template upload; export | PASS (template upload: manual) |
-| Implementation blocked until acceptance | PASS |
-| Tests, deployment and verification failures recover; config preserved | PASS |
-| Refresh mid-journey resumes the same step | PASS |
-| Mobile 390px: no horizontal scroll on key screens | PASS |
-| Client-facing slides/evidence never contain agency economics | PASS (unit + browser) |
+| Visibility of system status | Major. Launcher phase links, discovery answers, task counts, verification, and history show where the user stands. |
+| Real-world match | Critical. AWLi’s public capability is recognized and AWL simulated acceptance is identified in the document and export. |
+| User control | Major. Adequacy can stop the sale. Back, refresh and the scenario selector preserve work. |
+| Consistency | Major. Related evidence and demo resources share a tab pattern. Focused pages retain one action bar. |
+| Error prevention | Critical. Acceptance and scope status gate implementation. Direct deployment cannot bypass client test acceptance. |
+| Recognition | Major. Recognizable words and illustrations distinguish solution types. The previously chosen template carries through setup. |
+| Efficiency | Minor. Advanced cost fields retain numbers when switching cost methods. Phase-specific launch links skip repeated setup. |
+| Minimalism | Major. Dedicated sections replace the combined evidence and demonstration surfaces. Actual tasks replace descriptions of work. |
+| Recovery | Major. Tests, deployment, verification and unavailable assistance have contextual recovery. |
+| Help | Minor. Developer advice and implementation support remain distinct. Local demos explain their boundaries. |
 
-## Heuristic review (by inspection of rendered screens)
-Visibility of status (panel, step dots, Saved, toasts) · real-world language · Back on every step and editable earlier steps · consistent action bar · error prevention (gated presentation, blocked implementation, disabled actions with reasons) · recognition (choices instead of free text) · Fill demo data · minimal screens · recovery paths on every failure · contextual help on every step. Major issues found and fixed during review: radio-role misuse on navigation choices, disabled-only feasibility CTA, unpersonalized previews, card overflow, affix misalignment.
-
-## Not tested / limits
-- Screen-reader pass and automated contrast audit: NOT TESTED.
-- Independent reviewers were not re-run after their findings were fixed.
-- Discovery analysis, website reading, assistance, client access, tests, deployment and verification are labelled simulations. No live LLM, crawler, email, payment or NitroCloud calls.
+[Before-and-after captures](review/awl/README.md) · [Demo instructions](docs/WEKAN_AWL_DEMO.md)

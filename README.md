@@ -2,6 +2,9 @@
 
 Manage existing clients, prepare and price an AI proposal, record agreement, and deliver and maintain the solution in a local demo.
 
+
+Try the [WeKan × AWL demo](docs/WEKAN_AWL_DEMO.md) for the branded, resumable showcase.
+
 ## Launch
 
 Use Node.js 20 or later.
@@ -35,7 +38,7 @@ npm run test:browser
 
 The browser suite uses installed Chrome and the local dev server. Set `CHROME_PATH`, `BASE_URL` or `SCREENSHOT_DIR` to override its defaults.
 
-See the [workspace routes](docs/WORKSPACE_ROUTES.md), [verification report](QA_ACCEPTANCE.md) and [screenshots](review/PULL_REQUEST.md).
+See the [workspace routes](docs/JOURNEY.md), [verification report](QA_ACCEPTANCE.md) and [before-and-after screenshots](review/awl/README.md).
 
 ## Limits
 
