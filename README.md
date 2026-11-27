@@ -13,16 +13,16 @@ npm run dev
 
 Open the [demo launcher](http://127.0.0.1:5173/). Scenarios keep separate data in this browser. Reset a scenario from the launcher or the **Demo** menu.
 
-| Scenario | Try |
+| Launcher entry | What to show |
 | --- | --- |
-| First-time credential onboarding | Choose **Fill demo data**, sign in, confirm the existing agency, and set a demo-only replacement password. Sign out and sign back in to check returning access. |
-| New, empty agency | Add a company with a name alone. Open its permanent client record without starting a proposal. |
-| Agency with clients | Use client contacts, notes and documents. Start a Shopify opportunity, review pricing and edit the presentation. |
-| Existing client requirement | Open Swiftline Logistics. Start from its attached requirement, review feasibility and record agreement. |
-| Proposal awaiting feedback | Resume Bloom & Co. Record a follow-up or conditional approval and resolve the condition before preparing the agreement. |
-| Approved project | Select implementation resources, confirm access, test and try a failed deployment or failed verification before going live. |
-| Live client needs attention | Repair Harbor Home’s incident and use the simulated demand to prepare an extension without replacing the live solution. |
-| NitroStack administrator | Review agency access, template availability and agreement defaults. |
+| First-time agency access | Fill demo data → sign in → profile, agency, developers?, logo, password → workspace. Sign out and back in: setup is skipped. |
+| Add or import clients | *Add client* asks one question per screen (each Fill demo data gives a different business). *Import* takes CSV/XLSX, previews valid / incomplete / invalid / duplicate rows and never overwrites. *Export* downloads client info. |
+| Find a Shopify opportunity | Fernwood Outdoor → *Find an AI opportunity* → sources → profile → 4 Shopify-specific questions → recommendation + alternatives → blueprint → proposal preparation → presentation. |
+| Existing client requirement | Swiftline Logistics → *Work on an existing requirement* → discovery skipped → scope with a custom connector → developer consultation → agreement → delivery. |
+| Presentation, negotiation and agreement | Bloom & Co. is waiting on the client: record a price objection, phase the scope, re-finalize, conditional approval, agreement, acceptance. |
+| Implementation, testing and go-live | Bloom & Co. project: delivery path, access, tests (toggle a failure), deployment (toggle a failure, retry), live verification. |
+| Maintenance | Harbor Home is degraded and over budget: restore it, then explore the evidence-based expansion. |
+| NitroStack administrator | Agencies, template availability, agreement defaults. |
 
 ## Verify
 

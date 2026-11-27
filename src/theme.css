@@ -269,3 +269,7 @@ h1, h2, h3 { letter-spacing: -.02em; }
   .demo-cards { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; } }
+
+.field { align-content: start; }
+.optcard { min-width: 0; overflow-wrap: anywhere; }
+.optcard .assume, .optcard .fact, .optcard .prepared { white-space: normal; }

@@ -1,29 +1,48 @@
-# Acceptance — guided journey overhaul (2026-11-26)
+# Acceptance — demo-readiness refinement (2026-11-27)
 
-Run against the dev server. **PASS** `npm run build` (typecheck + Vite build) · **PASS** `npm test` 21/21 domain tests · **PASS** `npm run test:browser` 12/12 Chrome journeys (screenshots in `review/after/`).
+**PASS** `npm run build` (TypeScript + Vite) · **PASS** `npm test` 24/24 domain tests · **PASS** `npm run test:browser` 11/11 Chrome journeys (screenshots in `review/after/`). There is no lint script in this project (NOT TESTED).
 
-## Browser journeys (automated, real Chrome)
-| Journey | Result |
+## Persona journeys (automated, real Chrome, fresh state each)
+| Persona | Covered | Result |
+| --- | --- | --- |
+| A · Non-technical marketing agency | Shopify merchant → sources → profile → adaptive questions → recommendation → blueprint → evidence → economics (negative margin recovered) → scope + feasibility → interactive demo → branded presentation, present mode → client view without economics | PASS |
+| B · Technical consultancy | Existing logistics requirement skips discovery → developer consultation answers feasibility → agreement → acceptance → delivery path, access → failed test → retest → failed deployment → retry → failed verification → re-verify → live | PASS |
+| C · AI automation agency | CSV import (5 rows, invalid and duplicate handled) → Ledgerline → paperwork-specific questions → Document Processing recommended | PASS (browser-pane run; import also automated) |
+| D · Agency salesperson | Waiting state with who acts → price objection → leave out a feature → feasibility re-reviewed → re-finalize → present revised → conditional approval → condition blocks agreement until met | PASS |
+| E · Client manager | Degraded live solution → restoration playbook → resolved → evidence-based expansion as a separate opportunity; live solution preserved | PASS |
+These are simulated persona runs scripted from objectives, not real customer validation. Independent reviewer agents were attempted in the previous round but stopped on a usage limit before reporting.
+
+## Functional tests
+| Test | Result |
 | --- | --- |
-| Launcher, Overview (one next step), account menu → sign out → sign in | PASS |
-| Add clients: second "Fill demo data" gives a different business; duplicates blocked; no opportunity forced | PASS |
-| Full journey on a fresh client: Discovery → Solution → Scope (self feasibility review) → Agreement (share, yes, create, mark sent, record signature) → Build → Launch (failed test, client sign-off, failed deploy + retry, check, go live) → Maintain; refresh mid-discovery resumes the same step; ≤1 primary button asserted on every screen | PASS |
-| Scope change after confirmation flips Solution to Needs attention ("This changes your pricing") | PASS |
-| Client asks for changes → guidance step, stage needs attention | PASS |
-| Help sheet: grounded answer; developer consultation request; simulated reply | PASS |
-| Live client: issue playbook resolves; justified expansion starts a separate opportunity; live solution unchanged | PASS |
-| Templates: 4 classifications, platform filter, "Use for a client" lands in Solution stage | PASS |
-| Mobile 390px: no horizontal scroll on Overview, client hub, pricing, templates | PASS |
-| Client view contains no profit/margin/cost/hourly figures | PASS |
+| Provided credentials: invalid sign-in error; first-time setup; returning user skips it | PASS |
+| Manual client addition independent of an opportunity; duplicate blocked; distinct demo data | PASS |
+| Bulk import (valid, incomplete, invalid, duplicate; missing column message; no overwrite) | PASS (unit + browser) |
+| Client selection opens the workspace, not onboarding | PASS |
+| Adaptive discovery: different businesses → different questions and recommendations | PASS (unit) |
+| Existing requirement skips discovery | PASS |
+| Insufficient information / inaccessible website → reported, never claimed | PASS (unit) |
+| No suitable opportunity / existing adequate solution → honest no-fit | PASS (unit: AI helpdesk demotes support) |
+| Alternatives show trade-off labels | PASS |
+| Template selected once at the blueprint, reused in delivery | PASS |
+| Commercial evidence: sourced links, client facts separated, stance labels | PASS |
+| Economics: $1,500/$4,000 → $2,500, 62.5%; $1,000 → −$500, −50%; zero price; target price; recurring contribution | PASS (unit) |
+| Technical assessment outcome and return to the pending activity | PASS |
+| Presentation gated on reviews; drafts labelled; edits, branding, order, present mode | PASS |
+| Interactive demo and local demo link | PASS |
+| Waiting for client: follow-ups saved; resumable | PASS |
+| Conditional approval blocks agreement until met | PASS |
+| Agreement from current scope/price; own template upload; export | PASS (template upload: manual) |
+| Implementation blocked until acceptance | PASS |
+| Tests, deployment and verification failures recover; config preserved | PASS |
+| Refresh mid-journey resumes the same step | PASS |
+| Mobile 390px: no horizontal scroll on key screens | PASS |
+| Client-facing slides/evidence never contain agency economics | PASS (unit + browser) |
 
-## Domain tests (selected)
-Reference case $1,500 → $4,000 = $2,500 / 62.5% · discovery not final until confirmed and reopens on edit · scope change reopens confirmed solution, agreement blocked · two opportunities for one client progress independently · slides never contain economics · feasibility gate resumes agreement · re-acceptance after accepted-price change · duplicate clients blocked.
+## Heuristic review (by inspection of rendered screens)
+Visibility of status (panel, step dots, Saved, toasts) · real-world language · Back on every step and editable earlier steps · consistent action bar · error prevention (gated presentation, blocked implementation, disabled actions with reasons) · recognition (choices instead of free text) · Fill demo data · minimal screens · recovery paths on every failure · contextual help on every step. Major issues found and fixed during review: radio-role misuse on navigation choices, disabled-only feasibility CTA, unpersonalized previews, card overflow, affix misalignment.
 
-## Checked manually in the browser pane
-Visual hierarchy at 1440px and 375px across all stages; keyboard: option cards, answers and action bar are buttons reachable by Tab, Enter selects; a "Skip to content" control bypasses the journey map; reduced-motion disables confetti and transitions (CSS media query).
-
-## NOT TESTED / limits
-- No screen-reader pass and no automated contrast audit.
-- Persona simulations by independent agents were **not** rerun after this overhaul (the earlier persona results applied to the previous UI).
-- Admin portal and Settings were not redesigned in the new visual language beyond shared tokens.
-- Assistant answers are rule-based over the opportunity's data; consultation, implementation quotes, client access, tests and deployment remain labelled simulations.
+## Not tested / limits
+- Screen-reader pass and automated contrast audit: NOT TESTED.
+- Independent persona agents this round: NOT RUN (previous attempt hit a usage limit).
+- Discovery analysis, website reading, assistance, client access, tests, deployment and verification are labelled simulations. No live LLM, crawler, email, payment or NitroCloud calls.

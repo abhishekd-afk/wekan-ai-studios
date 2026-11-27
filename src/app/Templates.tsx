@@ -10,7 +10,7 @@ import { pricingFor } from '../lib/model';
 import { usd } from '../lib/format';
 import { Badge, Button, Callout, Card, Modal, PageHeader, Select, feedback } from '../ui';
 import type { Category, Template } from '../lib/types';
-import { Walkthrough } from './Walkthrough';
+import { Walkthrough, scriptFor } from './Walkthrough';
 import { AddClientModal } from './Clients';
 import { NotFound } from './NotFound';
 
@@ -47,8 +47,8 @@ export function TemplatesPage() {
 }
 
 /** A small, template-specific infographic of what the solution actually does. */
-export function TemplateArt({ t }: { t: Template }) {
-  const st = t.walkthrough.steps; const f = (x: string) => x.replaceAll('{client}', 'the client');
+export function TemplateArt({ t, client, context }: { t: Template; client?: string; context?: string }) {
+  const st = context !== undefined ? scriptFor(t, context).steps : t.walkthrough.steps; const f = (x: string) => x.replaceAll('{client}', client ?? 'the client');
   const short = (x: string, n = 54) => (x.length > n ? x.slice(0, n - 1) + '…' : x);
   if (t.category === 'assistant') return <div className="mini" aria-hidden><span className="bub">{short(f(st[0].user ?? ''), 48)}</span><span className="rep">{short(f(st[0].reply), 70)}</span>{st[1]?.user && <span className="bub">{short(f(st[1].user), 40)}</span>}</div>;
   if (t.category === 'automation') return <div className="mini" aria-hidden><div className="flowrow">{t.architecture.slice(0, 3).map((a, i) => <span key={a}>{i ? '→ ' : ''}{short(a.replace(/\(.*\)/, ''), 18)}</span>)}</div><span className="rep">{short(f(st[0].reply), 64)}</span>{st[1] && <span className="rep">{short(f(st[1].reply), 64)}</span>}</div>;

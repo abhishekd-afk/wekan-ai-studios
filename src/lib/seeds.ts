@@ -59,6 +59,7 @@ function northstar(s: Store, withIssue = false) {
   p.pricing.hours = 24; p.pricing.price = 4000; p.pricing.value = { volume: 1800, lift: 1, value: 95 };
   p.id = 'p_bloom';
   p.status = 'presented'; p.presentedAt = daysAgo(3); p.contactId = s.contacts[0].id;
+  p.review = { outcome: 'feasible', notes: 'Shopify Admin API covers products and variants; theme widget is standard.', conditions: '', reviewer: 'Jordan Lee', date: daysAgo(5), fingerprint: technicalFingerprint(p) };
   p.discovery = { recommended: t.id, alternatives: ['customer-support'], facts: ['Shopify storefront with 420 sofas, tables and storage products.', 'No chat or product-finder on the site.'], assumptions: ['Shopper volume and conversion lift are estimates.'], answers: { demand: 'yes', existing: 'no', access: 'unsure' } };
   s.proposals.push(p);
   s.activities.push(act(bloom.id, 'system', 'Proposal presented', p.title, 3, 'Jordan Lee', p.id));

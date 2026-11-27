@@ -75,9 +75,9 @@ export function ClientHub({ id }: { id: string }) {
   const history = s.activities.filter(a => a.clientId === id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
   const projects = s.projects.filter(j => j.clientId === id);
   const decide = <div className="nextup"><small>New work for {c.name}</small><h2>What would you like to do for this client?</h2>
-    <div className="choice-big" role="radiogroup" style={{ maxWidth: 560 }}>
-      <button role="radio" aria-checked="false" onClick={start}><Compass size={18} color="var(--accent)" /><span><strong>Find an AI opportunity</strong><br /><small className="muted">We prepare the research; you answer a few questions.</small></span></button>
-      <button role="radio" aria-checked="false" onClick={() => go(`clients/${id}/requirement`)}><ClipboardList size={18} color="var(--accent)" /><span><strong>Work on an existing requirement</strong><br /><small className="muted">They already know what they want — skip discovery.</small></span></button>
+    <div className="choice-big" style={{ maxWidth: 560 }}>
+      <button onClick={start}><Compass size={18} color="var(--accent)" /><span><strong>Find an AI opportunity</strong><br /><small className="muted">We prepare the research; you answer a few questions.</small></span></button>
+      <button onClick={() => go(`clients/${id}/requirement`)}><ClipboardList size={18} color="var(--accent)" /><span><strong>Work on an existing requirement</strong><br /><small className="muted">They already know what they want — skip discovery.</small></span></button>
     </div>{focus && <Button variant="ghost" size="sm" style={{ justifySelf: 'start' }} onClick={() => setChoosing(false)}>Cancel</Button>}</div>;
   return <div className="stack-lg" style={{ maxWidth: 920 }}>
     {c.status === 'archived' ? <div className="hero-card"><strong>This client is archived</strong><span className="muted">Their history is kept. Restore them from the ⋯ menu to start new work.</span></div>

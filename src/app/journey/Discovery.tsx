@@ -14,7 +14,7 @@ import { TemplateArt } from '../Templates';
 
 const provLabel: Record<ProfileField['source'], [string, string]> = { observed: ['fact', 'Seen on website'], agency: ['prepared', 'From your notes'], inferred: ['assume', 'Our inference'] };
 const demoNotes: Record<string, string> = {
-  retail: 'Call with the owner: shoppers email every day asking which size or material fits their room. About 2,000 orders a month on Shopify. No chat on the site today.',
+  retail: 'Call with the owner: shoppers email every day asking which size or fit is right, and returns are high when they guess. About 2,000 orders a month on Shopify. No chat on the site today.',
   health: 'Practice manager says the front desk is overwhelmed by booking calls on Mondays and patients can only book by phone during office hours. They use Google Calendar.',
   docs: 'Two staff spend most mornings re-typing client intake PDFs into the practice system — around 300 forms a month. Errors cause rework before deadlines.',
   logistics: 'Customers and retailers call dispatch about 900 times a month asking where their shipment is. The dispatch system has a REST API.',
@@ -124,7 +124,7 @@ export function DiscoveryStep({ p, step, sub }: { p: Proposal; step: string; sub
         <small className="muted">{r.delivery}</small>
         {r.capability && <small className="assume" style={{ justifySelf: 'start' }}>{r.capability}</small>}
       </div>
-      {big && <div style={{ height: 150 }}><TemplateArt t={r.t} /></div>}
+      {big && <div style={{ height: 150 }}><TemplateArt t={r.t} client={c.name} context={`${c.description} ${c.industry}`} /></div>}
     </button>;
     return <StepFrame {...F} back={journeyLink(p, 'discovery', 'questions') + '/1'} title={`What you could sell ${c.name}`} lede="Our recommendation and the honest alternatives. Explore them, then choose one." wide help={help}
       primary={<Button variant="primary" size="lg" onClick={() => { setDiscovery(p.id, x => { x.chosen = chosen.t.id; }); markStep(p.id, 'discovery', 'options'); goNext(p, 'discovery', 'options'); }}>Choose {chosen.t.name}</Button>}>

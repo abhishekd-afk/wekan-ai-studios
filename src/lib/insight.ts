@@ -146,8 +146,10 @@ export function recommend(s: Store, c: Client, d: DiscoveryDraft, org?: Organiza
   if (!ranked.length) return { recs: [], noFit: adequate ? 'Their existing software already covers the main need. Recommending a new solution now would risk the relationship.' : 'Nothing points to a repeated, costly task we can solve yet. Guessing would hurt your credibility.' };
   const top = ranked[0]; const hours = (t: Template) => t.features.reduce((n, f) => n + f.hours, 0);
   const open = qs.filter(q => !d.answers[q.id] || q.options.find(o => o.label === d.answers[q.id])?.unsure).map(q => q.text);
+  const used = new Set<string>();
   const recs = ranked.map((t, i) => {
-    const label = i === 0 ? 'Recommended' : hours(t) < hours(top) * 0.8 ? 'Smaller first step' : t.integrations.some(x => x.readiness === 'custom') || hours(t) > hours(top) * 1.25 ? 'More value, more integration' : t.delivery === 'one-click' && top.delivery !== 'one-click' ? 'Least technical' : 'Solves a different problem';
+    let label = i === 0 ? 'Recommended' : hours(t) < hours(top) * 0.8 ? 'Smaller first step' : t.integrations.some(x => x.readiness === 'custom') || hours(t) > hours(top) * 1.25 ? 'More value, more integration' : t.delivery === 'one-click' && top.delivery !== 'one-click' ? 'Least technical' : 'Solves a different problem';
+    if (used.has(label)) label = 'Solves a different problem'; used.add(label);
     const evidence = d.problems.filter(p => p.on && t.keywords.some(k => p.text.toLowerCase().includes(k))).map(p => p.text);
     return { t, score: score[t.id], label, reasons: [...why[t.id].filter(x => !x.startsWith('⚠')), ...evidence].slice(0, 2), uncertain: [...why[t.id].filter(x => x.startsWith('⚠')).map(x => x.slice(2)), ...(open.length ? ['Some answers still to confirm with the client'] : []), 'Volumes and access not yet confirmed'].slice(0, 2),
       delivery: `${t.delivery === 'one-click' ? 'Ready-made' : t.delivery === 'configurable' ? 'Configurable template' : 'Custom build'} · ~${hours(t)} h${t.integrations.length ? ` · ${t.integrations.map(x => x.name.replace(/ \(.*\)/, '')).join(', ')}` : ''}`,

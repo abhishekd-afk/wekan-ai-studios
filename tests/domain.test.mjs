@@ -11,6 +11,7 @@ globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {
 
 const L = await import('../.test-build/lib.mjs');
 const use = (scenario) => { globalThis.location.hash = `#/${scenario}/clients`; L.resetScenario(scenario); return L.getStore(); };
+const clearReview = id => L.editProposal(id, d => { d.review = undefined; }, 'test setup');
 const pricing = (o = {}) => ({ hours: 24, hourlyCost: 62.5, directCosts: 0, presalesHours: 4, price: 4000, targetMargin: 50, monthlyRunning: 60, maintenanceFee: 300, maintenanceHours: 3, value: {}, valueConfirmed: false, ...o });
 
 test('financial reference case: $1,500 cost, $4,000 price → $2,500 profit, 62.5% margin', () => {
@@ -59,7 +60,7 @@ test('discovery never claims to read an unknown website and asks for more when i
 
 test('feasibility gate parks the agreement and resumes it automatically after review', () => {
   use('agency');
-  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id;
+  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id; clearReview(id);
   L.recordResponse(id, 'approved', '');
   const r = L.prepareAgreement(id);
   assert.equal(r.value, 'review');
@@ -84,7 +85,7 @@ test('price change does not invalidate review; scope change does', () => {
 
 test('consultation pending keeps the action; simulated answer resumes it', () => {
   use('agency');
-  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id;
+  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id; clearReview(id);
   L.recordResponse(id, 'approved', '');
   L.prepareAgreement(id);
   const req = L.requestAssistance('consultation', { clientId: 'c_bloom', proposalId: id, topic: 't', question: 'Can we?', context: '' });
@@ -97,7 +98,7 @@ test('consultation pending keeps the action; simulated answer resumes it', () =>
 
 test('acceptance creates one project; changed price after acceptance blocks deploy until re-accepted', () => {
   use('agency');
-  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id;
+  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id; clearReview(id);
   L.recordResponse(id, 'approved', ''); L.recordReview(id, 'feasible', '', ''); L.prepareAgreement(id);
   const a = L.recordAcceptance(id, 'Elena Park', 'Head of E-commerce', new Date().toISOString(), 'E-signature');
   assert.ok(a.ok);
@@ -184,7 +185,7 @@ test('scenario reset is isolated', () => {
 
 test('consultation unavailable keeps the agreement pending; unknown integration becomes custom work and stales the review', () => {
   use('agency');
-  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id;
+  const id = L.getStore().proposals.find(x => x.clientId === 'c_bloom').id; clearReview(id);
   L.recordResponse(id, 'approved', ''); L.prepareAgreement(id);
   const req = L.requestAssistance('consultation', { clientId: 'c_bloom', proposalId: id, topic: 't', question: 'Can we?', context: '' });
   L.simulateUnavailable(req.value);
@@ -220,7 +221,7 @@ test('a changed integration resets deployment evidence and obsolete consultation
 
 test('requesting revisions cancels the pending agreement', () => {
   use('agency');
-  const id = L.getStore().proposals.find(p => p.clientId === 'c_bloom').id;
+  const id = L.getStore().proposals.find(p => p.clientId === 'c_bloom').id; clearReview(id);
   L.recordResponse(id, 'approved', ''); L.prepareAgreement(id);
   L.recordResponse(id, 'changes', 'Updated scope', 'other');
   L.recordReview(id, 'feasible', 'Reviewed', '');
@@ -231,46 +232,83 @@ test('requesting revisions cancels the pending agreement', () => {
   assert.equal(L.prepareAgreement(id).ok, false);
 });
 
+test('financial edge cases: loss at $1,000, zero price, target-margin price, recurring contribution', () => {
+  const loss = L.economics(pricing({ price: 1000 }));
+  assert.equal(loss.profit, -500); assert.equal(loss.margin, -50);
+  assert.equal(L.economics(pricing({ price: 0 })).margin, null);
+  assert.ok(L.pricingErrors(pricing({ price: 0 })).length > 0);
+  assert.equal(L.economics(pricing({ targetMargin: 40 })).targetPrice, 2500);
+  const m = L.economics(pricing({ maintenanceFee: 300, maintenanceHours: 3 }));
+  assert.equal(m.maintenanceProfit, 300 - 3 * 62.5);
+});
+
 test('journey: discovery is not final until confirmed; edits after confirming need reconfirmation', () => {
   use('agency');
   const pid = L.startOpportunity('c_lumen');
-  let p = () => L.getStore().proposals.find(x => x.id === pid);
+  const p = () => L.getStore().proposals.find(x => x.id === pid);
   assert.equal(L.stageState(L.getStore(), p(), 'discovery'), 'current');
-  assert.ok(p().journey.discovery.business.length > 10, 'discovery is prepared from existing data');
-  L.setDiscovery(pid, d => { d.chosen = d.candidates[0]; });
+  assert.ok(p().journey.discovery.profile.does.text.length > 5, 'profile is prepared from existing data');
+  L.setDiscovery(pid, d => { d.chosen = 'appointment-booking'; });
   assert.equal(L.stageState(L.getStore(), p(), 'discovery'), 'current', 'choosing is not confirming');
   L.confirmStage(pid, 'discovery');
   assert.equal(L.stageState(L.getStore(), p(), 'discovery'), 'done');
-  L.setDiscovery(pid, d => { d.systems.push('Spreadsheets'); });
+  L.setDiscovery(pid, d => { d.answers.booking = 'Online booking software'; });
   assert.equal(L.stageState(L.getStore(), p(), 'discovery'), 'attention');
 });
 
-test('journey: scope changes reopen the confirmed solution package; price edits do not stale scope', () => {
+test('adaptive discovery: different businesses get different questions and recommendations; inaccessible site is reported', () => {
+  const s = use('agency');
+  const q = id => L.questionsFor(s, s.clients.find(c => c.id === id), L.freshDiscovery(s, s.clients.find(c => c.id === id))).map(x => x.id).join(',');
+  assert.notEqual(q('c_lumen'), q('c_fern'));
+  const fern = s.clients.find(c => c.id === 'c_fern'); const d = L.freshDiscovery(s, fern);
+  d.answers = { help: 'Choosing products', orders: '1,000 – 5,000', tools: 'No', catalogue: 'Over 500' };
+  assert.equal(L.recommend(s, fern, d).recs[0].t.id, 'shopify-shopping');
+  d.answers = { help: 'Understanding policies', tools: 'A helpdesk with built-in AI' };
+  assert.notEqual(L.recommend(s, fern, d).recs[0]?.t.id, 'customer-support', 'existing AI helpdesk demotes support automation');
+  const unknown = { ...fern, website: 'https://nowhere.example', description: '' };
+  assert.ok(L.freshDiscovery(s, unknown).unread.some(u => /could not be read/.test(u)));
+});
+
+test('journey: scope change after finalizing reopens the proposal; template is linked once', () => {
   use('agency');
   const pid = L.startOpportunity('c_lumen');
   const p = () => L.getStore().proposals.find(x => x.id === pid);
   L.setDiscovery(pid, d => { d.chosen = 'appointment-booking'; }); L.confirmStage(pid, 'discovery');
   L.applyTemplate(pid, 'appointment-booking');
-  L.setJourney(pid, (j, x) => { j.slides = L.defaultSlides(L.getStore(), x); });
-  L.confirmStage(pid, 'solution'); L.recordReview(pid, 'feasible', '', ''); L.confirmStage(pid, 'scope');
+  const tpl = p().templateId; L.applyTemplate(pid, 'appointment-booking'); assert.equal(p().templateId, tpl);
+  for (const st of ['overview', 'evidence', 'economics', 'scope', 'demo']) L.markStep(pid, 'proposal', st);
+  L.recordReview(pid, 'feasible', '', '');
+  assert.deepEqual(L.presentationMissing(p()), []);
+  L.setJourney(pid, (j, x) => { j.slides = L.defaultSlides(L.getStore(), x); }); L.confirmStage(pid, 'proposal');
   assert.equal(L.stageState(L.getStore(), p(), 'agreement'), 'current');
   L.editProposal(pid, x => { x.features.push({ id: 'fx', name: 'SMS reminders', hours: 6 }); }, 'Scope changed');
-  assert.equal(L.stageState(L.getStore(), p(), 'scope'), 'attention');
-  assert.equal(L.stageState(L.getStore(), p(), 'solution'), 'attention', 'pricing must be reconfirmed');
-  assert.notEqual(L.stageState(L.getStore(), p(), 'agreement'), 'current', 'cannot share while upstream needs attention');
+  assert.equal(L.stageState(L.getStore(), p(), 'proposal'), 'attention');
+  assert.ok(L.presentationMissing(p()).includes('Technical scope & feasibility'), 'feasibility must be redone');
+  assert.notEqual(L.stageState(L.getStore(), p(), 'agreement'), 'current');
 });
 
-test('journey: opportunities for the same client progress independently', () => {
-  use('agency');
+test('journey: opportunities for the same client progress independently; dependencies name who acts', () => {
+  const s0 = use('agency');
   const a = L.startOpportunity('c_lumen'); const b = L.startOpportunity('c_lumen');
   L.setDiscovery(a, d => { d.chosen = d.candidates[0]; }); L.confirmStage(a, 'discovery');
   const s = L.getStore();
   assert.equal(L.stageState(s, s.proposals.find(x => x.id === a), 'discovery'), 'done');
   assert.equal(L.stageState(s, s.proposals.find(x => x.id === b), 'discovery'), 'current');
+  const bloom = s.proposals.find(x => x.id === 'p_bloom');
+  assert.ok(L.dependencies(s, bloom).some(d => d.who === 'Client' && /decision/i.test(d.what)));
+  void s0;
 });
 
-test('journey: client slides never contain agency economics', () => {
+test('journey: client slides and evidence never contain agency economics; evidence sources are real links', () => {
   const s = use('agency'); const p = s.proposals.find(x => x.id === 'p_bloom');
-  const text = JSON.stringify(L.defaultSlides(s, p));
-  assert.ok(!/1,500|62\.5|margin|profit|hourly|\$62/i.test(text));
+  assert.ok(!/1,500|62\.5|margin|profit|hourly|\$62/i.test(JSON.stringify(L.defaultSlides(s, p))));
+  const ev = L.evidenceDefaults(s, p);
+  assert.ok(ev.filter(e => e.id.startsWith('market')).every(e => /^https:\/\//.test(e.url)));
+});
+
+test('import: CSV rows are classified; existing clients are never overwritten', () => {
+  use('agency');
+  const r = L.classify(L.csvParse('Company name,Website,Contact email\nBloom & Co.,bloomandco.example,\nNew Co,newco.example,a@newco.example\n,x.example,\nBad Co,not a site,\nNew Co,,'));
+  assert.deepEqual(r.rows.map(x => x.status), ['duplicate', 'valid', 'invalid', 'invalid', 'duplicate']);
+  assert.deepEqual(L.classify(L.csvParse('Foo,Bar\n1,2')).missing, ['Company name']);
 });

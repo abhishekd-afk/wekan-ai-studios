@@ -40,3 +40,15 @@
 | Help is on demand per step (question / developer / implementation) | Contextual and discoverable without a persistent chat column. The assistant is rule-based and honest about being a prototype. |
 | Template classifications: AI Assistants, Automation, MCP Apps, MCP Integrations; platforms are a filter | Shopify etc. are compatibility attributes, not solution types. |
 | NGL-inspired visual language | Research access: Lazyweb, Screensdesign, Uiland and the founder podcast pages were reachable as text only — screen images weren't inspected (Uiland screens require sign-in; the YouTube talk wasn't reviewed). Visual choices follow NGL's publicly known style (vivid gradient, bold rounded type, single big CTA, celebratory feedback) plus GOV.UK task-list/check-answers patterns, which were read in full. |
+
+## Demo-readiness refinement (Nov 27)
+| Decision | Why |
+| --- | --- |
+| Professional Geist/blue system; consumer styling removed | Requested; financial figures and status use type and colour instead of containers. |
+| Stable global nav + right-hand progress panel with a dependency list | Location, remaining work, prerequisites and "who are we waiting on" are visible without leaving the task. |
+| Six stages; technical scope moved into proposal preparation | Pre-mortem: feasibility discovered after the pitch causes broken promises. The presentation can't be finalized until feasibility is recorded. |
+| Template linked once at the discovery blueprint | Removes the repeated selection; delivery reuses it; scope shows commercial solution vs template vs connectors vs custom work. |
+| Deterministic, context-dependent discovery (question banks per business type, answer-driven scoring, trade-off labels) | No credentials for a live LLM; avoids one generic response. Labelled "simulated analysis". |
+| Evidence library limited to four verified sources with stance labels (Gartner 2024, Baymard, patient-booking surveys, Ship24) | No fabricated statistics; where no source exists the screen says so and invites the agency's own evidence. |
+| CSV + minimal XLSX reader (built-in DecompressionStream), CSV export | Lightweight import without a spreadsheet platform or new dependency. |
+| One local interactive demo reused in the deck, storyboard and demo link | Meaningful interaction for today's demo; no public URL or MCP endpoint is claimed. |

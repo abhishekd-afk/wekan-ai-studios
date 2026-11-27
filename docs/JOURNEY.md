@@ -1,24 +1,20 @@
-# Client journey (source of truth for UX structure)
+# Navigation, journey and dependencies (source of truth)
 
-Navigation: **Overview · Clients · Projects · Templates** (settings and sign-out live in the account menu). Selecting a client expands the sidebar into that client's journey map for one opportunity; other opportunities are a picker above it. Code: `src/lib/journey.ts` (stages, states, fingerprints, actions) and `src/app/journey/*` (screens).
+**Global navigation (stable):** Overview · Clients · Projects · Templates · Inbox · Settings. NitroStack administration is a separate portal.
+**Clients** are permanent relationships (profile, contacts, timeline, documents, opportunities). **Projects** are accepted work in delivery or live; they open in the same opportunity journey. Proposals live inside the client.
+**Context panel (right):** for the open opportunity — progress through six stages, only the current stage's steps expanded, prerequisites for locked stages, and a *Waiting on* list (who acts: You / Client / NitroStack / Technical, since when, what it unlocks). Below 1200px it becomes a "Progress" drawer.
 
-| # | Stage | Steps (one purpose, one primary action each) | Completion |
-| --- | --- | --- | --- |
-| 1 | Discovery | Their business · Current systems · Business problems · Opportunities (1 recommended + ≤2 alternatives + custom) · Validate with client (≤3 questions) · Review discovery | "Confirm discovery" → "Discovery complete!" |
-| 2 | Solution & presentation | Recommended solution · Template (explicit choice, compare, custom) · Solution preview (illustrative) · Business value · Client presentation (slide editor, present mode, client view/PDF) · Project economics · Client pricing · Final review | "Finalize the solution" → "Your solution is ready!" |
-| 3 | Technical scope | Functionality · Integrations · Architecture (diagram → details) · Data & security · Effort & deliverables · Feasibility & sign-off (self-review or developer) | "Confirm technical scope" → "Scope locked in!" |
-| 4 | Agreement & approval | Share proposal · Client feedback (yes / yes-if / changes / no / no answer yet) · Requested changes (only when asked) · Prepare agreement (create → mark as sent) · Client approval (record signature) | "Deal won!" → project created |
-| 5 | Build | Setup & access · Build tasks | "Built!" |
-| 6 | Launch | Test · Client sign-off · Deploy & go live (deploy → check → go live) | "You're live!" |
-| 7 | Maintain & grow | Health & usage · Issues (playbook) · Feedback & growth (evidence-based expansion = new opportunity) | ongoing |
+| Stage | Steps (one purpose, one primary action each) | Completes when |
+| --- | --- | --- |
+| 1 Discovery | What we know (sources) · Business profile (observed / from your notes / inferred) · Key questions (2–4, context-dependent, one per screen, "Not sure yet" becomes a client question) · Opportunities (1 recommended + up to 3 alternatives with trade-off labels) · Blueprint (Business → Problem → Solution → Experience → Benefit → Delivery needs) | "Confirm this opportunity" — template linked once, never chosen again |
+| 2 Proposal preparation | Solution overview · Commercial evidence (client facts vs sourced market evidence) · Economics & pricing · Technical scope (commercial solution / reusable template / connectors / custom work + feasibility outcome) · Demo resources (interactive demo, storyboard, local demo link) · Final presentation | "Finalize presentation" — gated on the five reviews; drafts are labelled |
+| 3 Client decision | Present (resources + meeting record) · Client decision (waiting state, follow-ups, approved / conditional / changes / not proceeding) · Requested changes (objection-specific) · Conditions (owner per condition) · Agreement (key terms, own template, export) · Acceptance (externally obtained, recorded) | Signed acceptance recorded → project created |
+| 4 Implementation | Setup (delivery path: ready-made / configurable / custom; client access; configuration; repository; owner) · Build tasks | Build complete |
+| 5 Testing & go-live | Testing (MCP tool, chat/workflow, widget, authentication, escalation, acceptance criteria; client sign-off) · Deployment (destination, config, ownership, retry) · Live verification (connectivity, tools, UX, permissions, function) | Verification passes → Go live |
+| 6 Maintenance | Health & usage (health, usage, cost vs estimate, tests, versions, responsibilities) · Issues (restoration playbook) · Growth (only with evidence; expansion = new opportunity) | ongoing |
 
-## States
-Completed · In progress · Needs attention · Waiting for client · Upcoming · Skipped (discovery, when started from a requirement/template) · Closed (declined).
+**States:** Complete · In progress · Needs attention · Waiting · Not started · Skipped · Closed. A stage is complete only when explicitly confirmed; the confirmation stores a fingerprint of what was confirmed, so later changes flip it to *Needs attention* (e.g. scope change → feasibility outdated → presentation must be finalized again → agreement blocked). Material changes after acceptance require a new agreement version; deployment is blocked meanwhile.
 
-- A stage is *completed* only when explicitly confirmed. Confirmation stores a fingerprint of what was confirmed (discovery data; commercial terms + template + value + slides; scope + review). If that changes later, the stage becomes **Needs attention** and must be reconfirmed — e.g. adding a feature in Technical scope reopens the Solution package because price/effort changed. Agreement can't be shared while either is unconfirmed.
-- Draft / generated (Prepared for you) → reviewed (step ticked) → confirmed (stage) → shared → waiting for client → client decision → signed (recorded acceptance). These are separate records; clicking a button never implies client approval.
-- Each opportunity has its own journey; multiple opportunities per client progress independently. Expansions start a new opportunity linked to the live project, which is never modified.
-- Every step persists in localStorage; refresh, back/forward and direct links resume exactly where the user was. Visiting a stage without a step resumes at the first unreviewed step.
+**Dependency map:** Discovery confirmed → Proposal prep → (feasibility by You/Technical or NitroStack consultation) → Presentation finalized → Client decision (Client) → Conditions (owner) → Agreement sent → Signature (Client) → Project → Client access (Client) → Tests → Deploy → Verification → Live → Issues (You) / Expansion.
 
-## Help
-Every step's action bar has one contextual help link ("Not sure this is the right opportunity?", "Want an expert to review this price?", "Discuss this with a developer"…). It opens an on-demand sheet with three distinct options: ask a quick question (rule-based, grounded in the opportunity; suggested changes require Apply + confirm), developer consultation, implementation help (simulated; quotes can be applied to costs). No persistent chat column.
+**Help:** each step has one contextual help link opening a sheet with: quick question (rule-based, grounded in this opportunity; suggested changes require Apply + confirm) · Developer consultation (NitroStack guides your developers) · Implementation assistance (NitroStack or a partner builds, quoted). Requests are prefilled, reviewable and simulated.
