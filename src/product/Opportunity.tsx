@@ -196,20 +196,20 @@ function ProblemSection({ client, t, match, fits, sentence, worth }: { client: C
     <div className="facts">
       <h3><Eye size={15}/> What we observed</h3>
       {observed.length ? <EvidenceList client={client} items={observed}/> : <p className="muted">{site?.status === 'read' || site?.status === 'fictional' ? 'Nothing on the homepage points to this directly.' : 'We couldn’t read the website, so nothing here is observed.'}</p>}
-      {told.length > 0 && <><h3><User size={15}/> What you told us</h3><EvidenceList client={client} items={told}/></>}
+      {told.length > 0 && <><h3><User size={15}/> What you told us</h3><EvidenceList client={client} items={told} source={false}/></>}
       {!fits && <p className="caution">We haven’t found strong evidence that {client.name} needs this. Confirm the need with them first.</p>}
     </div>
     <div className="inferred">
-      <h3><Sparkles size={15}/> What we think the opportunity is <small>Inferred</small></h3>
+      <h3><Sparkles size={15}/> What we think the opportunity is</h3>
       <p className="problem-line">{t.problem}</p>
       <div className="change"><ArrowRight size={16}/><p>{t.outcome}</p></div>
-      <div className="worth"><strong>≈ {usd(worth)}<small>/month</small></strong><span>{sentence}. An estimate from assumptions you can change, not a promise.</span></div>
+      <div className="worth"><strong>≈ {usd(worth)}<small>/month</small></strong><span>{sentence}. Estimate, not a promise.</span></div>
     </div>
   </div>;
 }
 
-function EvidenceList({ client, items }: { client: Client; items: Evidence[] }) {
-  return <ul className="evidence">{items.map((e, i) => <li key={i}><strong>{e.label}</strong>{(e.source === 'site' || e.source === 'note' || e.source === 'file') && e.quote && <q>{e.quote.replace(/^“|”$/g, '')}</q>}<small>{sourceLabel(e, client.site)}</small></li>)}</ul>;
+function EvidenceList({ client, items, source = true }: { client: Client; items: Evidence[]; source?: boolean }) {
+  return <ul className="evidence">{items.map((e, i) => <li key={i}><strong>{e.label}</strong>{(e.source === 'site' || e.source === 'note' || e.source === 'file') && e.quote && <q>{e.quote.replace(/^“|”$/g, '')}</q>}{source && <small>{sourceLabel(e, client.site)}</small>}</li>)}</ul>;
 }
 
 type QA = { id: string; q: string; a: ReactNode };

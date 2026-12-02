@@ -132,7 +132,7 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
   await p.getByRole('tab', { name: /Automation/ }).click();
   await p.getByRole('tab', { name: /Recommended/ }).click();
   await text(p, 'What we observed');
-  await text(p, 'Inferred');
+  await text(p, 'What we think the opportunity is');
   await click(p, 'Yes, sounds right');
   await text(p, /1 of 4/);
   assert.equal(await p.locator('#sec-try').count(), 0, 'the demo has its own stage');
@@ -347,9 +347,13 @@ await journey('template-first build, blocked tests, recovery and idempotent depl
   await text(p, 'Deployment stays locked');
   await p.locator('.lifecycle').getByRole('link', { name: /Build/ }).click();
   await heading(p, 'Build');
-  await click(p, 'Fill demo data');
   await p.getByRole('switch', { name: /Update the CRM/ }).click();
   await text(p, /Removed Update the CRM/);
+  await p.getByRole('tab', { name: 'Customize' }).click();
+  await click(p, 'Fill demo data');
+  await p.getByRole('tab', { name: /Integrations/ }).click();
+  await text(p, 'Demo setup: sandbox connections and a sample approval were pre-filled');
+  await p.locator('.connection', { hasText: 'Booking calendar' }).getByRole('button', { name: 'Disconnect' }).click();
   await click(p, 'Run tests');
   await heading(p, 'Test');
   await click(p, 'Run tests');
@@ -363,10 +367,11 @@ await journey('template-first build, blocked tests, recovery and idempotent depl
     await click(p, 'Connect sandbox');
     await text(p, 'Sandbox connected (simulated)');
   }
-  await p.getByRole('switch', { name: /approved this access/ }).click();
+  assert.equal(await p.getByRole('switch', { name: /approved this access/ }).getAttribute('aria-checked'), 'true');
   await click(p, 'Run tests');
   await click(p, 'Run tests');
   await text(p, 'Ready to deploy');
+  await text(p, /All \d+ checks passed/);
   await p.locator('.case', { hasText: 'Complete customer journey' }).click();
   await p.getByText('Execution details').click();
   await p.locator('.trace-steps').waitFor();
@@ -393,6 +398,33 @@ await journey('template-first build, blocked tests, recovery and idempotent depl
   await heading(p, /is running/);
   w = (await stored(p, 'workspace')).work[0];
   assert.ok(w.releases[0].verification.results.every(r => r.passed), 'verification computed and passed');
+});
+
+await journey('default demo: onboarding to a verified deployment with no manual fixes', async p => {
+  await toOpportunities(p);
+  await click(p, /^Try /);
+  await click(p, 'Explore the economics');
+  await click(p, /Save .* opportunity/);
+  await button(p, 'Save in this browser without an account').click();
+  await heading(p, 'Build');
+  const steps = await p.locator('.lifecycle a').allInnerTexts();
+  assert.deepEqual(steps.map(x => x.replace(/\d|\(next\)/g, '').trim()), ['Build', 'Test', 'Preview', 'Deploy', 'Verify', 'Maintain']);
+  await click(p, 'Run tests');
+  await click(p, 'Run tests');
+  await text(p, /All \d+ checks passed/);
+  assert.equal(await p.locator('.case.fail, .case.info').count(), 0);
+  await click(p, 'Preview the solution');
+  await p.locator('.imm-starters button').first().click();
+  await p.locator('.msg.user').first().waitFor();
+  await click(p, 'Deploy solution');
+  await click(p, 'Deploy to Production');
+  await text(p, /is live on Production in simulation/);
+  await click(p, 'Verify deployment');
+  await p.locator('.deployed-frame .msg.bot').first().waitFor();
+  await click(p, 'Run verification');
+  await text(p, 'All checks passed');
+  await click(p, 'Start monitoring');
+  await heading(p, /is running/);
 });
 
 await journey('staging first, then promote to production; billing counts production only', async p => {

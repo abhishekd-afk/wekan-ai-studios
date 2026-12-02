@@ -8,7 +8,7 @@ import { surfaceNoun } from './Opportunity';
 import { hostOf } from './discovery';
 import {
   advanceDeploy, beginDeploy, blocking, builderFor, currentTests, demoClientFor, deploySteps, deployable, envLabel, envOf, envs, fingerprint, health, latestRelease, liveRelease, log,
-  nextStep, previewed, recordTests, simulateIncident, simulateTraffic, stageLabel, stages, verified, verifyRelease,
+  needsAppReview, nextStep, previewed, recordTests, simulateIncident, simulateTraffic, stageLabel, stages, verified, verifyRelease,
   type Client, type Connection, type Env, type Release, type Stage, type TestResult, type Work, type Workspace,
 } from './model';
 import { assistance, economics, num, pct, usdc, type Builder } from './pricing';
@@ -44,16 +44,19 @@ export function Solution({ w, t, client, state, stage, link, change, remove, wel
     earnings: reached > 0 || anyLive, build: Boolean(w.tests) || anyLive, test: deployable(w) || anyLive, preview: previewed(w) || anyLive,
     deploy: anyLive, verify: w.releases.some(r => r.status === 'live' && verified(r)), maintain: false,
   };
+  const delivery = stages.filter(s => s !== 'earnings');
+  const next = delivery.find(s => !done[s]);
   return <div className="solution" style={{ ['--hue' as string]: t.hue }}>
     <header className="sol-head">
-      <nav className="crumbs" aria-label="Breadcrumb"><a href={link('clients')}>Clients</a><ChevronRight size={13} aria-hidden="true"/><a className="eyebrow" href={link('clients/' + client.id)}>{client.name}</a><ChevronRight size={13} aria-hidden="true"/><span aria-current="page">{t.name}</span></nav>
+      <nav className="crumbs" aria-label="Breadcrumb"><a href={link('clients')}>Clients</a><ChevronRight size={13} aria-hidden="true"/><a className="eyebrow" href={link('clients/' + client.id)}>{client.name}</a></nav>
       <div className="sol-title"><h1>{t.name}</h1>
-        <div className="pills">{live ? <Status tone={h.state === 'ok' ? 'ok' : 'warn'}>Live v{live.version} · {h.label}</Status> : <Status tone="idle">Not in production</Status>}
-          {live && fingerprint(w) !== live.fingerprint && <Status tone="info">Draft changes</Status>}</div></div>
+        {live && <Status tone={h.state === 'ok' ? 'ok' : 'warn'}>Live v{live.version}</Status>}
+        <span className="spacer"/>
+        <a className={'econ-link' + (stage === 'earnings' ? ' on' : '')} href={link('solutions/' + w.id + '/earnings')} aria-current={stage === 'earnings' ? 'page' : undefined} onClick={() => change(x => { x.stage = 'earnings'; })}>Economics</a></div>
     </header>
-    <nav className="lifecycle" aria-label="Solution lifecycle"><ol>{stages.map((s, i) => <li key={s}>
-      <a href={link('solutions/' + w.id + '/' + s)} aria-current={s === stage ? 'step' : undefined} className={done[s] ? 'done' : ''} onClick={() => change(x => { x.stage = s; })}>
-        <span className="n" aria-hidden="true">{done[s] ? <Check size={12}/> : i + 1}</span>{stageLabel[s]}</a></li>)}</ol></nav>
+    <nav className="lifecycle" aria-label="Solution lifecycle"><ol>{delivery.map((s, i) => <li key={s}>
+      <a href={link('solutions/' + w.id + '/' + s)} aria-current={s === stage ? 'step' : undefined} className={(done[s] ? 'done' : '') + (s === next && s !== stage ? ' next' : '')} onClick={() => change(x => { x.stage = s; })}>
+        <span className="n" aria-hidden="true">{done[s] ? <Check size={12}/> : i + 1}</span>{stageLabel[s]}{s === next && s !== stage && <span className="sr-only"> (next)</span>}</a></li>)}</ol></nav>
     {welcome && <p className="welcome-banner" role="status"><Check size={16}/> Saved to your workspace. When {client.name} agrees, configure it here.</p>}
     <div className="sol-main" key={stage}>
       {stage === 'earnings' && <Economics w={w} t={t} client={client} state={state} change={change} go={go} remove={remove}/>}
@@ -122,7 +125,7 @@ function Build({ w, t, client, change, go, focus }: { w: Work; t: Template; clie
   };
   const caps = enabledCapabilities(t, c.capabilities);
   return <section className="build">
-    <StageHead stage="build"><FillDemo onFill={() => { const s = sampleBuild(hostOf(client.website), client.name); change(x => { x.config.assistantName = s.assistantName; x.config.contact = s.contact; }); }}/></StageHead>
+    <StageHead stage="build"/>
     <div className="studio">
       <div className="studio-main">
         <Tabs tabs={buildTabs} value={tab} onChange={setTab} label="Configuration" badge={id => id === 'integrations' && missing > 0 ? <em className="tab-badge">{missing}</em> : null}/>
@@ -149,11 +152,11 @@ function Build({ w, t, client, change, go, focus }: { w: Work; t: Template; clie
                   : <><button className="btn-ghost sm" disabled={Boolean(connecting)} onClick={() => connect(i.id, 'sandbox')}>Connect sandbox</button><button className="btn-link sm" onClick={() => connect(i.id, 'unavailable')}>They don’t use one</button></>}
               </div></div>; })}
             <div id="approval"><Toggle checked={c.dataAccess} label={client.name + ' approved this access'} detail={needed.length ? 'Ask them to approve: ' + needed.map(i => i.scope.toLowerCase()).join('; ') + '.' : 'Record that the client approved the solution’s data use.'} onChange={v => change(x => { x.config.dataAccess = v; log(x, v ? 'Recorded client approval for data access.' : 'Removed client approval for data access.'); })}/></div>
-            <p className="fine">Sandbox connections are simulated. Real connectors are built during implementation against each provider’s documented API.</p>
+            <p className="fine">{w.sampleSetup ? 'Demo setup: sandbox connections and a sample approval were pre-filled. ' : ''}Sandbox connections are simulated; real connectors are built during implementation.</p>
           </div>}
           {tab === 'tools' && <ToolInspector t={t} w={w}/>}
           {tab === 'customize' && <div id="details">
-            <h3>Assistant</h3>
+            <div className="panel-head"><h3>Assistant</h3><FillDemo onFill={() => { const s = sampleBuild(hostOf(client.website), client.name); change(x => { x.config.assistantName = s.assistantName; x.config.contact = s.contact; }); }}/></div>
             <label className="mini-field"><span>Assistant name</span><input value={c.assistantName} maxLength={60} onChange={e => change(x => { x.config.assistantName = e.target.value; })}/></label>
             <label className="mini-field" id="contact"><span>Escalation email <small>Who hears about errors and handoffs</small></span><input type="email" value={c.contact} placeholder={'ops@' + (hostOf(client.website) || 'client.com')} onChange={e => change(x => { x.config.contact = e.target.value; })}/></label>
           </div>}
@@ -247,9 +250,9 @@ function Test({ w, t, client, change, go }: { w: Work; t: Template; client: Clie
           <p className="muted">Functional journeys, edge cases, integrations and permissions run against sandbox connections and sample data in this browser.</p></div>
         : <>
           <div className={'run-bar ' + (running ? 'run' : blockers.length ? 'bad' : 'ok')} role="status">
-            {running ? <><Loader2 size={16} className="spin"/> Showing results…</> : blockers.length ? <CircleAlert size={16}/> : <Check size={16}/>}
-            {!running && <span>{passed} of {results.length} checks passed. {blockers.length ? blockers.length + ' must be fixed before deployment.' : 'Ready to deploy.'}{notes ? ' ' + notes + ' informational.' : ''}</span>}
-            <span className="spacer"/>{ms !== undefined && !running && <small>Ran in {ms < 1 ? '<1' : Math.round(ms)} ms · {new Date(tests.at).toLocaleTimeString()}</small>}
+            <span className="run-icon" aria-hidden="true">{running ? <Loader2 size={18} className="spin"/> : blockers.length ? <CircleAlert size={18}/> : <Check size={18}/>}</span>
+            {running ? <span>Running {results.length} checks…</span> : <span><strong>{blockers.length ? passed + ' of ' + results.length + ' passed' : 'All ' + results.length + ' checks passed'}</strong>{blockers.length ? blockers.length + ' must be fixed before deployment.' : 'Ready to deploy.'}{notes ? ' ' + notes + ' informational.' : ''}</span>}
+            <span className="spacer"/>{ms !== undefined && !running && <small>Ran in {ms < 1 ? '<1' : Math.round(ms)} ms</small>}
           </div>
           <div className="suite">
             <ul className="suite-list" aria-label="Test cases">{groups.map(g => <li key={g}><small className="suite-group">{g}</small><ul>{results.filter(r => r.group === g).map(r => <li key={r.id}>
@@ -345,44 +348,46 @@ function Deploy({ w, t, change, go, focus }: { w: Work; t: Template; change: Cha
     <div className="actions"><button className="btn-primary" onClick={() => go('test')}>Open tests</button></div></section>;
   const busy = active !== undefined;
   const nextVersion = release?.version ?? Math.max(0, ...w.releases.map(x => x.version)) + 1;
+  const progress = !release || release.status === 'superseded' ? 0 : release.status === 'live' ? deploySteps.length : release.step;
+  const stepState = (i: number) => !release || release.status === 'superseded' ? 'wait' : release.status === 'live' || i < release.step ? 'done' : release.status === 'failed' && i === release.failedStep ? 'fail' : release.status === 'deploying' && i === release.step ? (busy ? 'run' : 'paused') : 'wait';
   return <section className="deploy">
     <StageHead stage="deploy"/>
     <div className="env-pick" aria-disabled={busy}>
       <Segmented label="Environment" value={env} onChange={v => { if (!busy) setEnv(v); }} options={envs.map(e => ({ value: e, label: envLabel[e] + (liveRelease(w, e) ? ' · v' + liveRelease(w, e)!.version : '') }))}/>
+      <p className="env-line">{envInfo[env].who} · {envInfo[env].data}</p>
     </div>
-    <div className="deploy-grid">
-      <dl className="facts env-card">
-        <div><dt>Environment</dt><dd>{envLabel[env]}</dd></div>
-        <div><dt>Who uses it</dt><dd>{envInfo[env].who}</dd></div>
-        <div><dt>Data</dt><dd>{envInfo[env].data}</dd></div>
-        <div><dt>Currently running</dt><dd>{live ? 'Version ' + live.version + ' since ' + fmtDate(live.finishedAt ?? live.startedAt) : 'Nothing yet'}</dd></div>
-      </dl>
-      <dl className="facts">
-        <div><dt>Version</dt><dd>{nextVersion}</dd></div>
-        <div><dt>Surface</dt><dd>{t.surfaceLabel}</dd></div>
-        <div><dt>Capabilities</dt><dd>{caps.map(c => c.name).join(', ')}</dd></div>
-        <div><dt>Connections</dt><dd>{requiredIntegrations(t, w.config.capabilities).map(i => i.name + ' (sandbox)').join(', ') || 'None'}</dd></div>
-        {live && <div><dt>Changes from v{live.version}</dt><dd>{added.length || removed.length ? [...added.map(c => '+ ' + c.name), ...removed.map(c => '− ' + c.name)].join(', ') : 'Settings only'}</dd></div>}
-      </dl>
+    <div className={'pipeline' + (release?.status === 'live' ? ' is-live' : release?.status === 'failed' ? ' is-failed' : '')} aria-live="polite">
+      <div className="pipe-track" aria-hidden="true"><i style={{ width: progress / deploySteps.length * 100 + '%' }}/></div>
+      <ol>{deploySteps.map((s, i) => { const st = stepState(i); return <li key={s} className={st}>
+        <span className="node" aria-hidden="true">{st === 'done' ? <Check size={16}/> : st === 'fail' ? <CircleAlert size={16}/> : st === 'run' ? <Loader2 size={16} className="spin"/> : i + 1}</span>
+        <span className="label">{s}</span>{st === 'fail' && <small>Simulated failure. Nothing else is affected.</small>}</li>; })}</ol>
+      {release?.status === 'live' && <div className="pipe-done"><span className="burst" aria-hidden="true"><Check size={26}/></span><strong>Version {release.version} is live on {envLabel[env]} in simulation</strong><small>Passed its health check.</small></div>}
     </div>
-    {release && (release.status === 'deploying' || release.status === 'failed' || release.status === 'live') && <ol className="deploy-steps" aria-live="polite">{deploySteps.map((s, i) => {
-      const state = release.status === 'live' || i < release.step ? 'done' : release.status === 'failed' && i === release.failedStep ? 'fail' : release.status === 'deploying' && i === release.step ? (busy ? 'run' : 'paused') : 'wait';
-      return <li key={s} className={state}><span aria-hidden="true">{state === 'done' ? <Check size={14}/> : state === 'fail' ? <CircleAlert size={14}/> : state === 'run' ? <Loader2 size={14} className="spin"/> : <CircleDashed size={14}/>}</span>{s}
-        {state === 'fail' && <small>Simulated failure. Your configuration and earlier versions are unaffected. Retry resumes from this step.</small>}</li>; })}</ol>}
-    <div className="actions">
-      {release?.status === 'live' ? <><p className="success"><Check size={16}/> Version {release.version} is live on {envLabel[env]} in simulation and passed its health check.</p><button className="btn-primary lg" onClick={() => go('verify', '?focus=' + env)}>Verify deployment <ArrowRight size={18}/></button></>
+    <div className="actions center">
+      {release?.status === 'live' ? <button className="btn-primary lg" onClick={() => go('verify', '?focus=' + env)}>Verify deployment <ArrowRight size={18}/></button>
         : release?.status === 'failed' ? <button className="btn-primary lg" onClick={start}><RotateCcw size={16}/> Retry from “{deploySteps[release.failedStep ?? 0]}”</button>
         : interrupted ? <><p className="warning"><CircleAlert size={15}/> Deployment was interrupted at “{deploySteps[release!.step]}”.</p><button className="btn-primary lg" onClick={start}>Resume deployment</button></>
         : busy ? <button className="btn-primary lg" disabled><Loader2 size={16} className="spin"/> Deploying to {envLabel[env]}…</button>
         : <button className="btn-primary lg" onClick={start}>Deploy to {envLabel[env]} <ArrowRight size={18}/></button>}
     </div>
-    <p className="fine">Deployments are simulated in this browser. They follow the real sequence and failure handling; nothing is published.</p>
-    {!busy && release?.status !== 'live' && <Disclosure title="Practice: what a failure looks like"><label className="mini-field"><span>Fail at step</span><select value={failAt} onChange={e => setFailAt(Number(e.target.value))}><option value={-1}>Don’t fail</option>{deploySteps.map((s, i) => <option key={s} value={i}>{s}</option>)}</select></label><p className="muted">Retrying reuses the same version, so a failure never creates a duplicate deployment.</p></Disclosure>}
-    {w.releases.length > 0 && <Disclosure title={'Release history (' + w.releases.length + ')'}><ul className="plain">{[...w.releases].reverse().map(x => <li key={x.version}>v{x.version} · {envLabel[envOf(x)]} · {x.status === 'superseded' ? 'replaced' : x.status}{verified(x) ? ' · verified' : ''} · {fmtDate(x.finishedAt ?? x.startedAt)}</li>)}</ul></Disclosure>}
+    <div className="quiet-stack">
+      <Disclosure title={'Release details · version ' + nextVersion}><dl className="facts">
+        <div><dt>Surface</dt><dd>{t.surfaceLabel}</dd></div>
+        <div><dt>Capabilities</dt><dd>{caps.map(c => c.name).join(', ')}</dd></div>
+        <div><dt>Connections</dt><dd>{requiredIntegrations(t, w.config.capabilities).map(i => i.name + ' (sandbox)').join(', ') || 'None'}</dd></div>
+        <div><dt>Currently running</dt><dd>{live ? 'Version ' + live.version + ' since ' + fmtDate(live.finishedAt ?? live.startedAt) : 'Nothing yet'}</dd></div>
+        {live && <div><dt>Changes from v{live.version}</dt><dd>{added.length || removed.length ? [...added.map(c => '+ ' + c.name), ...removed.map(c => '− ' + c.name)].join(', ') : 'Settings only'}</dd></div>}
+      </dl>
+        <p className="fine">Deployments are simulated in this browser. They follow the real sequence and failure handling; nothing is published.{needsAppReview(t, w.config.capabilities) ? ' After a real deployment, the ChatGPT app is submitted for review before shoppers can find it.' : ''}</p></Disclosure>
+      {w.releases.length > 0 && <Disclosure title={'Release history (' + w.releases.length + ')'}><ul className="plain">{[...w.releases].reverse().map(x => <li key={x.version}>v{x.version} · {envLabel[envOf(x)]} · {x.status === 'superseded' ? 'replaced' : x.status}{verified(x) ? ' · verified' : ''} · {fmtDate(x.finishedAt ?? x.startedAt)}</li>)}</ul></Disclosure>}
+      {!busy && release?.status !== 'live' && <Disclosure title="Practice: what a failure looks like"><label className="mini-field"><span>Fail at step</span><select value={failAt} onChange={e => setFailAt(Number(e.target.value))}><option value={-1}>Don’t fail</option>{deploySteps.map((s, i) => <option key={s} value={i}>{s}</option>)}</select></label><p className="muted">Retrying reuses the same version, so a failure never creates a duplicate deployment.</p></Disclosure>}
+    </div>
   </section>;
 }
 
 /* ---------------- Verify ---------------- */
+
+const verifyChecks = ['Health check', 'Matches the tested configuration', 'Customer journey on the deployed version', 'Connections', 'Escalation route'];
 
 function Verify({ w, t, client, change, go, focus }: { w: Work; t: Template; client: Client; change: Change; go: Go; focus?: string }) {
   const wanted = envs.includes(focus as Env) ? focus as Env : undefined;
@@ -400,25 +405,33 @@ function Verify({ w, t, client, change, go, focus }: { w: Work; t: Template; cli
       <div className="deployed-frame">
         <div className="deployed-bar"><span className="live-dot" aria-hidden="true"/><strong>Deployed · {envLabel[envOf(release)]} · v{release.version}</strong><span className="spacer"/>
           <a className="btn-link sm" href={url} target="_blank" rel="noreferrer"><ExternalLink size={13}/> Open app link</a></div>
-        <Demo t={t} client={demoClientFor(client)} caps={release.config.capabilities} assistantName={release.config.assistantName} approval={release.config.approval} variant="compact"/>
+        <Demo t={t} client={demoClientFor(client)} caps={release.config.capabilities} assistantName={release.config.assistantName} approval={release.config.approval} site={client.site}/>
         <p className="fine">Runs the deployed configuration, not your draft. The link is a prototype link; a real deployment has its own URL.</p>
       </div>
       <div className="checks">
         <h3>Verification</h3>
-        {v ? <ul className="check-list">{v.results.map(r => <li key={r.name} className={r.passed ? 'pass' : 'fail'}><span aria-hidden="true">{r.passed ? <Check size={14}/> : <CircleAlert size={14}/>}</span><div><strong>{r.name}</strong><small>{r.actual}</small></div></li>)}</ul>
-          : <p className="muted">Checks the health of the deployment, that it matches the tested configuration, a full customer journey on the deployed version, its connections and its escalation route.</p>}
+        <ul className="check-list">{(v?.results ?? verifyChecks.map(name => ({ name, passed: false, actual: '' }))).map(r => <li key={r.name} className={!v ? 'wait' : r.passed ? 'pass' : 'fail'}><span aria-hidden="true">{!v ? <CircleDashed size={14}/> : r.passed ? <Check size={14}/> : <CircleAlert size={14}/>}</span><div><strong>{r.name}</strong>{r.actual && <small>{r.actual}</small>}</div></li>)}</ul>
         {v && <p className={ok ? 'success' : 'warning'} role="status">{ok ? <><Check size={15}/> All checks passed · {new Date(v.at).toLocaleString()}</> : <><CircleAlert size={15}/> Some checks failed. Fix them in Build, then test and deploy again.</>}</p>}
+        <div className="actions">
+          {!v || !ok ? <button className="btn-primary lg" onClick={run}>{v ? 'Verify again' : 'Run verification'} <ShieldCheck size={18}/></button>
+            : envOf(release) === 'production' ? <button className="btn-primary lg" onClick={() => go('maintain')}>Start monitoring <ArrowRight size={18}/></button>
+            : <button className="btn-primary lg" onClick={() => go('deploy', '?focus=production')}>Promote to Production <ArrowRight size={18}/></button>}
+        </div>
       </div>
-    </div>
-    <div className="actions">
-      {!v || !ok ? <button className="btn-primary lg" onClick={run}>{v ? 'Verify again' : 'Run verification'} <ShieldCheck size={18}/></button>
-        : envOf(release) === 'production' ? <button className="btn-primary lg" onClick={() => go('maintain')}>Start monitoring <ArrowRight size={18}/></button>
-        : <button className="btn-primary lg" onClick={() => go('deploy', '?focus=production')}>Promote to Production <ArrowRight size={18}/></button>}
     </div>
   </section>;
 }
 
 /* ---------------- Maintain ---------------- */
+
+function Spark({ w }: { w: Work }) {
+  const months = (w.usage ?? []).slice(-6);
+  const max = Math.max(w.estimate.volume, ...months.map(m => m.units), 1);
+  return <div className="spark" role="img" aria-label={'Usage by month against the estimate: ' + months.map(m => m.period + ' ' + num(m.units)).join(', ')}>
+    <b style={{ bottom: w.estimate.volume / max * 100 + '%' }} aria-hidden="true"/>
+    {months.map((m, i) => <i key={m.period} style={{ height: Math.max(4, m.units / max * 100) + '%', ['--i' as string]: i }} className={m.units > w.estimate.volume * 1.25 ? 'over' : ''}/>)}
+  </div>;
+}
 
 function Maintain({ w, t, client, change, go, link, mode }: { w: Work; t: Template; client: Client; change: Change; go: Go; link: (p: string) => string; mode: string }) {
   const [flash, setFlash] = useFlash();
@@ -453,8 +466,8 @@ function Maintain({ w, t, client, change, go, link, mode }: { w: Work; t: Templa
     {actions}
     <div className="ops-grid four">
       <div><small>Usage this period</small><strong>{period ? num(period.units) : '—'}</strong><span>{period ? `${t.usage.unit} · ${Math.round(ratio * 100)}% of estimate` : 'No usage recorded'}</span>
-        {period && <div className="meter" role="img" aria-label={`Usage is ${Math.round(ratio * 100)}% of the estimate`}><i style={{ width: Math.min(100, ratio / 2 * 100) + '%' }} className={ratio > 1.25 ? 'over' : ''}/><b style={{ left: '50%' }}/></div>}</div>
-      <div><small>Availability</small><strong>{period ? period.availability.toFixed(2) + '%' : '—'}</strong><span>{period ? 'this period' : 'Health check passing'}</span></div>
+        {period && <Spark w={w}/>}</div>
+      <div><small>Availability</small><strong>{period ? period.availability.toFixed(2) + '%' : '—'}</strong><span>{period ? 'Target 99.9%' : 'Health check passing'}</span></div>
       <div><small>Errors</small><strong>{period ? num(period.errors) : '—'}</strong><span>{period ? (period.units ? (period.errors / period.units * 100).toFixed(2) + '% of ' + t.usage.unit : '') : 'No traffic yet'}</span></div>
       <div><small>Operating cost</small><strong>{usdc(recorded?.monthlyCost ?? projected.monthlyCost)}</strong><span>{recorded ? 'at recorded usage' : 'projected per month'}</span></div>
     </div>

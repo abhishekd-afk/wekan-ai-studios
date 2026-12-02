@@ -6,7 +6,7 @@ import { act, startDemo, tourFor, type DemoClient } from './conversation';
 import { hostOf, needs, readSite, type SiteRead } from './discovery';
 import { olderWorkspaces } from './legacy';
 import {
-  blankClient, demoClientFor, estimateFor, findClient, health, latestRelease, liveRelease, matchesFor, nextStep, removeWork, startWork, upsertClient,
+  applySampleSetup, blankClient, demoClientFor, estimateFor, findClient, health, latestRelease, liveRelease, matchesFor, nextStep, removeWork, startWork, upsertClient,
   stageLabel, stageOf, stages, verified, type Client, type Expense, type Progress, type Stage, type Work, type Workspace,
 } from './model';
 import { emptyProgress, Opportunities, rankedFor, surfaceNoun } from './Opportunity';
@@ -101,7 +101,6 @@ function Home({ state, link }: Ctx) {
   const row = (w: Work) => { const t = templateById(w.templateId)!; return <li key={w.id}>
     <a href={link('solutions/' + w.id + '/' + stageFor(w))}><span className="swatch" style={{ background: t.hue }} aria-hidden="true"/><span className="grow"><strong>{name(w.clientId)}</strong><small>{t.name}</small></span><Progress7 w={w}/><span className="muted">{nextStep(w)}</span><ArrowRight size={16} aria-hidden="true"/></a></li>; };
   return <section className="page home">
-    <p className="eyebrow">{state.name}</p>
     <h1>{top ? 'What’s next' : 'Everything is running'}</h1>
     {top && topT && <a className="next-card" href={link('solutions/' + top.id + '/' + stageFor(top))}>
       <span className="swatch" style={{ background: topT.hue }} aria-hidden="true"/>
@@ -156,7 +155,7 @@ function Clients({ state, link, edit }: Ctx) {
     setStaged(null);
   }
   return <section className="page">
-    <div className="page-head"><div><h1>Clients</h1><p className="lede">Who you could sell to, and what fits each of them.</p></div>
+    <div className="page-head"><div><h1>Clients</h1></div>
       <div className="actions"><a className="btn-primary" href={link('clients/new')}><Plus size={16}/> Add client</a></div></div>
     <Flash message={flash}/>
     {state.clients.length ? <ul className="rows client-rows">{state.clients.map(c => {
@@ -207,8 +206,8 @@ function AddClient({ state, link, edit, templateId }: Ctx & { templateId?: strin
     let dest = '';
     edit(s => {
       const c = upsertClient(s, { ...blankClient(), name: n, website: w, origin: hostOf(w).endsWith('.example') ? 'fictional' : undefined });
-      dest = t ? 'solutions/' + startWork(s, c.id, t).id + '/build' : 'clients/' + c.id;
-      if (t) s.work.at(-1)!.stage = 'build';
+      if (t) { const w = startWork(s, c.id, t); applySampleSetup(w, t, c); w.stage = 'build'; dest = 'solutions/' + w.id + '/build'; }
+      else dest = 'clients/' + c.id;
     });
     location.hash = link(dest);
   }
@@ -279,8 +278,8 @@ function ClientDetail({ state, link, edit, id }: Ctx & { id: string }) {
     if (existing) { location.hash = link('solutions/' + existing.id + '/' + stageFor(existing)); return; }
     starting.current = true;
     let wid = '';
-    edit(s => { const w = startWork(s, client.id, t, estimates[t.id] ?? estimateFor(t, client, s.agency)); if (caps[t.id]) w.config.capabilities = caps[t.id]; if (progress[t.id]) w.progress = progress[t.id]; wid = w.id; });
-    location.hash = link('solutions/' + wid + '/earnings');
+    edit(s => { const w = startWork(s, client.id, t, estimates[t.id] ?? estimateFor(t, client, s.agency)); if (caps[t.id]) w.config.capabilities = caps[t.id]; if (progress[t.id]) w.progress = progress[t.id]; applySampleSetup(w, t, client); w.stage = 'build'; wid = w.id; });
+    location.hash = link('solutions/' + wid + '/build');
   };
   const host = hostOf(client.website);
   return <section className="page client-page">
@@ -338,7 +337,7 @@ function Walkthrough({ t, link, onClose }: { t: Template; link: Ctx['link']; onC
 function Templates({ link }: Ctx) {
   const [open, setOpen] = useState<Template>();
   return <section className="page">
-    <div className="page-head"><div><h1>Templates</h1><p className="lede">Watch one, then start building it for a client.</p></div></div>
+    <div className="page-head"><div><h1>Templates</h1></div></div>
     <ul className="template-grid video-grid">{templates.map(t => <li key={t.id} style={{ ['--hue' as string]: t.hue }}>
       <button type="button" className="thumb" onClick={() => setOpen(t)} aria-label={'Play walkthrough: ' + t.name}>
         <Snippet t={t}/>

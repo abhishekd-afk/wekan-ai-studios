@@ -4,7 +4,7 @@ import { defaultCapabilities, templateById } from './catalogue';
 import { Demo } from './Demo';
 import { kindLabel, type Kind } from './discovery';
 import { allowedStage, Onboarding } from './Onboarding';
-import { blankDraft, estimateFor, isDraftEmpty, startWork, upsertClient, type DraftStage, type Mode, type Workspace } from './model';
+import { applySampleSetup, blankDraft, estimateFor, isDraftEmpty, startWork, upsertClient, type DraftStage, type Mode, type Workspace } from './model';
 import { load, resetDemo, update, useWorkspace } from './session';
 import { Dialog } from './ui';
 import { WorkspacePage } from './Workspace';
@@ -90,6 +90,7 @@ export function App() {
               const work = startWork(w, client.id, t, d.estimates[t.id] ?? estimateFor(t, d.client, w.agency));
               if (d.caps[t.id]) work.config.capabilities = d.caps[t.id];
               if (d.progress[t.id]) work.progress = d.progress[t.id];
+              applySampleSetup(work, t, client);
               work.stage = 'build';
               dest = 'solutions/' + work.id + '/build?welcome';
             } else dest = 'clients/' + client.id;

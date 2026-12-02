@@ -3,6 +3,7 @@ import { discover, fictionalRead, fictionalSites, hostOf, kindOf, type SiteRead 
 import { defaultEstimate, type Builder, type Estimate, type ModelId } from './pricing';
 import type { DemoClient } from './conversation';
 import { answerEvidence, valueOverrides, type Answers } from './intake';
+import { sampleBuild } from './samples';
 import type { Trace } from './conversation';
 import { exercised, runScenarios, suiteContext } from './suite';
 
@@ -39,6 +40,8 @@ export type Work = {
   usage?: UsageRecord[]; usageIsSample?: boolean; incidents?: Incident[]; log?: LogEntry[]; progress?: Progress;
   /** Fingerprint of the configuration last experienced in the pre-deployment preview. */
   previewed?: string;
+  /** Sandbox connections, an escalation address and a sample approval were pre-filled for the demo. */
+  sampleSetup?: boolean;
 };
 export type DraftStage = 'client' | 'reading' | 'questions' | 'extra' | 'opportunities' | 'try' | 'economics' | 'save';
 export type Section = 'problem' | 'how' | 'try' | 'understand' | 'ask';
@@ -204,14 +207,21 @@ export function runTests(w: Work, t: Template, inject?: 'timeout'): TestResult[]
       why: 'An unconfirmed action can book, send or change something the client can’t undo.', fix: c.approval ? undefined : 'Turn approval back on',
     });
   }
-  if (t.id === 'shopify' || caps.some(x => x.id === 'chatgpt')) {
-    results.push({
-      id: 'review', group: 'Readiness', name: 'ChatGPT app review', critical: false, passed: false,
-      expected: 'The app is approved for listing in ChatGPT.', actual: 'Not testable locally. Submission happens after deployment.',
-      why: 'Shoppers can only find the app once review is complete. This doesn’t block deployment.',
-    });
-  }
   return results;
+}
+
+/** ChatGPT apps are reviewed by OpenAI after deployment; that can't be tested locally. */
+export const needsAppReview = (t: Template, caps: string[]) => t.id === 'shopify' || caps.includes('chatgpt');
+
+/** Pre-fills a new solution with sandbox connections and sample details so the demo journey passes its tests. Labelled in Build. */
+export function applySampleSetup(w: Work, t: Template, client: Client) {
+  const s = sampleBuild(hostOf(client.website), client.name);
+  for (const i of t.integrations) w.config.connections[i.id] = 'sandbox';
+  w.config.assistantName = s.assistantName;
+  if (!w.config.contact.trim()) w.config.contact = s.contact;
+  w.config.dataAccess = true;
+  w.sampleSetup = true;
+  log(w, 'Pre-filled sandbox connections and sample details for the demo.');
 }
 
 export const blocking = (results: TestResult[]) => results.filter(r => r.critical && !r.passed);
@@ -386,6 +396,8 @@ export function demoWorkspace(): Workspace {
   const leads = templateById('leads')!;
   const fl = startWork(state, field.id, leads);
   fl.id = 'fieldnote-leads';
+  applySampleSetup(fl, leads, field);
+  fl.log = [];
   fl.stage = 'earnings';
 
   const lark = add('lark.example');

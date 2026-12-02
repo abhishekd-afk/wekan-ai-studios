@@ -171,8 +171,8 @@ test('tests block deployment until every critical check passes', () => {
   assert.equal(k.currentTests(w), undefined, 'configuration change invalidates earlier results');
   k.recordTests(w, tpl);
   assert.equal(k.deployable(w), true);
-  const review = w.tests.results.find(r => r.id === 'review');
-  assert.ok(review && !review.passed && !review.critical, 'ChatGPT review is reported but not blocking');
+  assert.ok(w.tests.results.every(r => r.passed), 'a ready configuration passes every check');
+  assert.ok(k.needsAppReview(tpl, w.config.capabilities), 'ChatGPT review is noted at deployment, not reported as a test');
 });
 
 test('turning approval off fails the human approval check', () => {
@@ -618,4 +618,18 @@ test('verification reports a mismatch when the deployed configuration was not th
   k.recordTests(w, tpl);
   k.verifyRelease(w, tpl, r);
   assert.equal(k.verified(r), false);
+});
+
+test('the sample setup for a new solution genuinely passes every test, for every template', () => {
+  for (const tpl of k.templates) {
+    const s = k.emptyWorkspace();
+    const c = k.upsertClient(s, { ...k.blankClient(), name: 'Maple', website: 'maple.example' });
+    const w = k.startWork(s, c.id, tpl);
+    assert.equal(k.deployable((k.recordTests(w, tpl), w)), false, tpl.id + ': an unconfigured solution is blocked');
+    k.applySampleSetup(w, tpl, c);
+    k.recordTests(w, tpl);
+    const failed = w.tests.results.filter(r => !r.passed);
+    assert.deepEqual(failed.map(r => r.name), [], tpl.id);
+    assert.ok(w.sampleSetup);
+  }
 });
