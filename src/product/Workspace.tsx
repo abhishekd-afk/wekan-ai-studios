@@ -1,19 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, Download, ExternalLink, FileUp, Globe, Home as HomeIcon, LayoutGrid, Loader2, Plus, Receipt, Rocket, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, ExternalLink, FileUp, Globe, Home as HomeIcon, LayoutGrid, Loader2, Plus, Receipt, Rocket, Trash2, Users } from 'lucide-react';
 import { defaultCapabilities, templateById, templates, type Template } from './catalogue';
 import { Demo } from './Demo';
 import { act, startDemo, tourFor, type DemoClient } from './conversation';
-import { examples, hostOf, needs, readSite, type SiteRead } from './discovery';
+import { hostOf, needs, readSite, type SiteRead } from './discovery';
 import { olderWorkspaces } from './legacy';
 import {
-  blankClient, demoClientFor, findClient, health, latestRelease, liveRelease, matchesFor, nextStep, removeWork, startWork, upsertClient,
-  stageLabel, type Client, type Stage, type Work, type Workspace,
+  blankClient, demoClientFor, estimateFor, findClient, health, latestRelease, liveRelease, matchesFor, nextStep, removeWork, startWork, upsertClient,
+  stageLabel, type Client, type Expense, type Progress, type Stage, type Work, type Workspace,
 } from './model';
-import { OpportunityView, TemplatePicker, surfaceNoun } from './Onboarding';
+import { emptyProgress, Opportunities, rankedFor, surfaceNoun } from './Opportunity';
+import type { Estimate } from './pricing';
+import { clientLedger, portfolio } from './billing';
+import { sampleAccounts, sampleClients, sampleExpenses, sampleImportCsv } from './samples';
 import { defaultEstimate, economics, illustrative, num, pct, published, usd, usdc } from './pricing';
 import { Solution } from './Solution';
 import { csvParse, importRows, xlsxRows } from './tabular';
-import { Disclosure, Flash, Status, useFlash } from './ui';
+import { Dialog, Disclosure, FillDemo, Flash, Status, useFlash } from './ui';
 
 type Edit = (fn: (s: Workspace) => void) => void;
 type Ctx = { state: Workspace; link: (p?: string) => string; edit: Edit; mode: string; query: URLSearchParams };
@@ -38,6 +41,7 @@ export function WorkspacePage({ state, parts, link, edit, mode, query }: Ctx & {
   else if (section === 'templates') page = <Templates {...ctx}/>;
   else if (section === 'solutions' && a) page = <SolutionRoute {...ctx} id={a} stage={b as Stage}/>;
   else if (section === 'solutions') page = <Solutions {...ctx}/>;
+  else if (section === 'billing' && a) page = <ClientBilling key={a} {...ctx} id={a}/>;
   else if (section === 'billing') page = <Billing {...ctx}/>;
   else if (section === 'account') page = <Account {...ctx}/>;
   else if (section === 'earlier') page = <Earlier {...ctx}/>;
@@ -46,7 +50,7 @@ export function WorkspacePage({ state, parts, link, edit, mode, query }: Ctx & {
   const scope = mode === 'demo' ? 'Demo workspace' : mode === 'workspace' ? 'Clean workspace' : 'Your workspace';
   return <div className="shell">
     <aside className="sidebar">
-      <a className="ws-name" href={link('account')}><span className="ws-avatar" aria-hidden="true">{state.name.charAt(0).toUpperCase()}</span><span><strong>{state.name}</strong><small>{scope}</small></span></a>
+      <a className="ws-name" href={link('account')}><span className="ws-avatar" aria-hidden="true">{state.name.charAt(0).toUpperCase()}</span><span><strong>{state.name}</strong><small>{state.account?.owner ? state.account.owner + ' · ' : ''}{scope}</small></span></a>
       <nav aria-label="Workspace"><ul>{nav.map(n => { const Icon = n.icon; const active = n.match.includes(section); return <li key={n.label}>
         <a href={link(n.path)} aria-current={active ? 'page' : undefined}><Icon size={17} aria-hidden="true"/>{n.label}</a></li>; })}</ul></nav>
       {mode === 'demo' && <p className="sample-note">Fictional sample data. Nothing here is a real client, deployment or payment.</p>}
@@ -73,24 +77,6 @@ export const stageFor = (w: Work): Stage => {
   if (l && (l.status === 'failed' || l.status === 'deploying')) return 'deploy';
   return w.stage;
 };
-
-export function portfolio(state: Workspace) {
-  const rows = state.work.flatMap(w => {
-    const t = templateById(w.templateId);
-    if (!t) return [];
-    const live = liveRelease(w);
-    const r = economics(t, (live?.config ?? w.config).capabilities, live ? { ...w.estimate, model: live.model } : w.estimate);
-    return [{ w, t, live, r }];
-  });
-  const live = rows.filter(x => x.live);
-  const pipeline = rows.filter(x => !x.live);
-  const sum = (xs: typeof rows, f: (x: typeof rows[number]) => number) => xs.reduce((s, x) => s + f(x), 0);
-  return {
-    rows, live, pipeline,
-    mrr: sum(live, x => x.r.monthlyPrice), cost: sum(live, x => x.r.monthlyCost), profit: sum(live, x => x.r.monthlyProfit),
-    pipelineYear: sum(pipeline, x => x.r.yearOne),
-  };
-}
 
 function Home({ state, link }: Ctx) {
   const p = portfolio(state);
@@ -146,17 +132,24 @@ function addAll(edit: Edit, clients: Client[]) {
 function Clients({ state, link, edit }: Ctx) {
   const [flash, setFlash] = useFlash(5000);
   const file = useRef<HTMLInputElement>(null);
+  const [staged, setStaged] = useState<{ source: string; clients: Client[]; skipped: number; sample?: boolean } | null>(null);
   const earlier = useMemo(() => olderWorkspaces().reduce((n, s) => n + s.clients.length, 0), []);
+  function stage(rows: string[][], source: string, sample?: boolean) {
+    const { clients, skipped, error } = importRows(rows);
+    if (error) { setFlash(error); return; }
+    setStaged({ source, clients: sample ? clients.map(c => ({ ...c, origin: 'fictional' as const })) : clients, skipped, sample });
+  }
   async function onFile(f?: File) {
     if (!f) return;
-    try {
-      const rows = /\.xlsx$/i.test(f.name) ? await xlsxRows(await f.arrayBuffer()) : csvParse(await f.text());
-      const { clients, skipped, error } = importRows(rows);
-      if (error) { setFlash(error); return; }
-      const { added, dup } = addAll(edit, clients);
-      setFlash(`Imported ${added} client${added === 1 ? '' : 's'}.${dup ? ' ' + dup + ' already in your list.' : ''}${skipped ? ' ' + skipped + ' row(s) without a name skipped.' : ''}`);
-    } catch { setFlash('That file couldn’t be read. Use a CSV or XLSX file with a “name” column.'); }
+    try { stage(/\.xlsx$/i.test(f.name) ? await xlsxRows(await f.arrayBuffer()) : csvParse(await f.text()), f.name); }
+    catch { setFlash('That file couldn’t be read. Use a CSV or XLSX file with a “name” column.'); }
     finally { if (file.current) file.current.value = ''; }
+  }
+  function confirmImport() {
+    if (!staged) return;
+    const { added, dup } = addAll(edit, staged.clients);
+    setFlash(`Imported ${added} client${added === 1 ? '' : 's'}.${dup ? ' ' + dup + ' already in your list.' : ''}${staged.skipped ? ' ' + staged.skipped + ' row(s) without a name skipped.' : ''}`);
+    setStaged(null);
   }
   return <section className="page">
     <div className="page-head"><div><h1>Clients</h1><p className="lede">Who you could sell to, and what fits each of them.</p></div>
@@ -176,11 +169,20 @@ function Clients({ state, link, edit }: Ctx) {
       : <div className="empty"><p>No clients yet.</p><a className="btn-primary" href={link('clients/new')}>Add your first client</a></div>}
     <div className="quiet-actions">
       <button className="btn-ghost sm" onClick={() => file.current?.click()}><FileUp size={15}/> Import CSV or XLSX</button>
+      <FillDemo label="Fill demo data: sample import" onFill={() => stage(csvParse(sampleImportCsv), 'sample-clients.csv', true)}/>
       <input ref={file} type="file" accept=".csv,.xlsx,text/csv" hidden aria-label="Import clients file" onChange={e => onFile(e.target.files?.[0])}/>
       {state.clients.length > 0 && <button className="btn-ghost sm" onClick={() => download(state.name.replace(/[^\w]+/g, '-').toLowerCase() + '-clients.csv',
         [['name', 'website', 'needs', 'notes', 'solutions'], ...state.clients.map(c => [c.name, c.website, c.told.join('; '), c.note, state.work.filter(w => w.clientId === c.id).map(w => templateById(w.templateId)?.name ?? '').join('; ')])])}><Download size={15}/> Export CSV</button>}
       {earlier > 0 && <a className="btn-link sm" href={link('earlier')}>Records from the earlier prototype ({earlier})</a>}
     </div>
+    <Dialog open={Boolean(staged)} onClose={() => setStaged(null)} title="Review the import">
+      {staged && <>
+        <p className="muted">{staged.source}{staged.sample ? ' · fictional sample' : ''}. Nothing is added until you confirm.</p>
+        <ul className="import-preview">{staged.clients.map((c, i) => { const dup = findClient(state, c); return <li key={i} className={dup ? 'dup' : ''}><strong>{c.name}</strong><small>{hostOf(c.website) || 'No website'}{dup ? ' · already in your clients, will be skipped' : ''}</small></li>; })}</ul>
+        {staged.skipped > 0 && <p className="hint">{staged.skipped} row(s) without a name will be skipped.</p>}
+        <div className="actions"><button className="btn-primary" onClick={confirmImport}>Import {staged.clients.filter(c => !findClient(state, c)).length} clients</button><button className="btn-ghost" onClick={() => setStaged(null)}>Cancel</button></div>
+      </>}
+    </Dialog>
   </section>;
 }
 
@@ -215,7 +217,7 @@ function AddClient({ state, link, edit, templateId }: Ctx & { templateId?: strin
       {error && <p className="error" role="alert">{error}</p>}
       <button className="btn-primary lg">{t ? 'Add client and open the demo' : 'Add client and find opportunities'} <ArrowRight size={18}/></button>
     </form>
-    <p className="fine examples-line">Or try a fictional example: {examples.map((x, i) => <span key={x.host}>{i > 0 && ' · '}<button className="btn-link sm" onClick={e => submit(e, x.label, x.host)}>{x.label}</button></span>)}</p>
+    <div className="entry-foot"><FillDemo count={sampleClients.length} onFill={i => { setName(sampleClients[i].name); setWebsite(sampleClients[i].website); setError(''); }}/></div>
   </section>;
 }
 
@@ -254,44 +256,52 @@ function SiteSummary({ site, reading, reread, hasWebsite }: { site?: SiteRead; r
 function ClientDetail({ state, link, edit, id }: Ctx & { id: string }) {
   const client = state.clients.find(c => c.id === id);
   const { reading, reread } = useSiteReading(client, edit);
-  const [picking, setPicking] = useState(false);
-  const [chosen, setChosen] = useState('');
+  const [templateId, setTemplateId] = useState('');
+  const [caps, setCaps] = useState<Record<string, string[]>>({});
+  const [estimates, setEstimates] = useState<Record<string, Estimate>>({});
+  const [progress, setProgress] = useState<Record<string, Progress>>({});
+  const [noteKey, setNoteKey] = useState(0);
   const starting = useRef(false);
   if (!client) return <section className="page"><h1>Client not found</h1><p className="lede">It may have been removed, or this link belongs to another workspace.</p><a className="btn-primary" href={link('clients')}>Back to clients</a></section>;
   const work = state.work.filter(w => w.clientId === client.id);
-  const matches = matchesFor(client).filter(m => !work.some(w => w.templateId === m.template.id));
-  const shown = templateById(chosen) ?? matches[0]?.template;
-  const match = matches.find(m => m.template.id === shown?.id);
+  const { recommended } = rankedFor(client);
+  const fresh = recommended.filter(m => !work.some(w => w.templateId === m.template.id));
+  const shownId = templateId || fresh[0]?.template.id || '';
   const setClient = (fn: (c: Client) => void) => edit(s => { const c = s.clients.find(x => x.id === id); if (c) fn(c); });
   const begin = (t: Template) => {
     if (starting.current) return;
+    const existing = work.find(w => w.templateId === t.id);
+    if (existing) { location.hash = link('solutions/' + existing.id + '/' + stageFor(existing)); return; }
     starting.current = true;
     let wid = '';
-    edit(s => { wid = startWork(s, client.id, t).id; });
+    edit(s => { const w = startWork(s, client.id, t, estimates[t.id] ?? estimateFor(t, client, s.agency)); if (caps[t.id]) w.config.capabilities = caps[t.id]; if (progress[t.id]) w.progress = progress[t.id]; wid = w.id; });
     location.hash = link('solutions/' + wid + '/explore');
   };
   const host = hostOf(client.website);
   return <section className="page client-page">
     <a className="back" href={link('clients')}>← Clients</a>
-    <div className="page-head"><div><h1>{client.name}</h1>{host && <p className="lede">{client.origin === 'fictional' || host.endsWith('.example') ? <><Globe size={14}/> {host} · fictional</> : <a href={'https://' + host} target="_blank" rel="noreferrer"><Globe size={14}/> {host} <ExternalLink size={12}/></a>}</p>}</div></div>
+    <div className="page-head"><div><h1>{client.name}</h1>{host && <p className="lede">{client.origin === 'fictional' || host.endsWith('.example') ? <><Globe size={14}/> {host} · fictional</> : <a href={'https://' + host} target="_blank" rel="noreferrer"><Globe size={14}/> {host} <ExternalLink size={12}/></a>}</p>}</div>
+      {work.some(w => liveRelease(w)) && <a className="btn-ghost sm" href={link('billing/' + client.id)}>Billing for {client.name}</a>}</div>
     {work.length > 0 && <><h2 className="section-title">Solutions</h2><ul className="rows">{work.map(w => { const t = templateById(w.templateId)!; const live = liveRelease(w); return <li key={w.id}>
       <a href={link('solutions/' + w.id + '/' + stageFor(w))}><span className="swatch" style={{ background: t.hue }} aria-hidden="true"/><span className="grow"><strong>{t.name}</strong><small>{live ? 'Live v' + live.version : stageLabel[w.stage]}</small></span><span className="muted">{nextStep(w)}</span><ArrowRight size={16} aria-hidden="true"/></a></li>; })}</ul></>}
-    <div className="client-grid">
-      <div>
-        {picking ? <div className="block"><h2>Which solution does {client.name} need?</h2><TemplatePicker onPick={t => begin(t)} label="Explore this solution"/><button className="btn-link sm" onClick={() => setPicking(false)}>Cancel</button></div>
-          : shown ? <OpportunityView client={client} t={shown} reasons={match?.reasons ?? []} alternatives={matches.filter(m => m.template.id !== shown.id)} onAlt={t => setChosen(t.id)}
-            cta={<><button className="btn-primary lg" onClick={() => begin(shown)}>Explore {client.name}’s {surfaceNoun(shown)} <ArrowRight size={18}/></button><button className="btn-link" onClick={() => setPicking(true)}>I already know what they need</button></>}/>
-          : reading ? <div className="block"><p className="muted"><Loader2 size={14} className="spin"/> Looking for opportunities…</p></div>
-          : <div className="block"><h2>{work.length ? 'No other clear opportunity' : 'No clear opportunity yet'}</h2><p className="muted">Nothing we read or you told us points clearly to {work.length ? 'another' : 'one'} of the seven solutions. Add what they need, or pick one yourself.</p><button className="btn-ghost" onClick={() => setPicking(true)}>I already know what they need</button></div>}
+    <details className="client-facts-panel">
+      <summary>What we know about {client.name}</summary>
+      <div className="client-facts">
+        <div><h3>From their website</h3><SiteSummary site={client.site} reading={reading} reread={reread} hasWebsite={Boolean(host)}/></div>
+        <div><h3>What they need</h3>
+          <div className="chip-set" role="group" aria-label="What they need">{needs.map(n => <button key={n.id} className={'chip' + (client.told.includes(n.id) ? ' on' : '')} aria-pressed={client.told.includes(n.id)} onClick={() => setClient(c => { c.told = c.told.includes(n.id) ? c.told.filter(x => x !== n.id) : [...c.told, n.id]; })}>{n.label}</button>)}</div>
+          <label className="mini-field"><span>Notes</span><textarea key={noteKey} rows={3} defaultValue={client.note} placeholder="They lose leads after hours…" onBlur={e => { const v = e.target.value; if (v !== client.note) setClient(c => { c.note = v; }); }}/></label>
+          <FillDemo onFill={() => { setClient(c => { c.note = 'The owner says enquiries pile up on busy days and nobody follows up with past customers.'; }); setNoteKey(k => k + 1); }}/>
+        </div>
       </div>
-      <aside className="client-facts">
-        <h3>What we know</h3>
-        <SiteSummary site={client.site} reading={reading} reread={reread} hasWebsite={Boolean(host)}/>
-        <h3>What they told you</h3>
-        <div className="chip-set" role="group" aria-label="What they need">{needs.map(n => <button key={n.id} className={'chip' + (client.told.includes(n.id) ? ' on' : '')} aria-pressed={client.told.includes(n.id)} onClick={() => setClient(c => { c.told = c.told.includes(n.id) ? c.told.filter(x => x !== n.id) : [...c.told, n.id]; })}>{n.label}</button>)}</div>
-        <label className="mini-field"><span>Notes</span><textarea rows={3} defaultValue={client.note} placeholder="They lose leads after hours…" onBlur={e => { const v = e.target.value; if (v !== client.note) setClient(c => { c.note = v; }); }}/></label>
-      </aside>
-    </div>
+    </details>
+    {reading && !client.site ? <div className="block"><p className="muted"><Loader2 size={14} className="spin"/> Reading their homepage…</p></div>
+      : <Opportunities client={client} templateId={shownId} onTemplate={setTemplateId}
+        heading={<h2 className="opp-title sm">{fresh.length ? <>Opportunities for {client.name}</> : work.length ? <>No other clear opportunity</> : <>No clear opportunity yet</>}</h2>}
+        capsFor={t => caps[t.id] ?? work.find(w => w.templateId === t.id)?.config.capabilities ?? defaultCapabilities(t)} onCaps={(t, ids) => setCaps(c => ({ ...c, [t.id]: ids }))}
+        estimateFor={t => estimates[t.id] ?? work.find(w => w.templateId === t.id)?.estimate ?? estimateFor(t, client, state.agency)}
+        progressFor={t => progress[t.id] ?? work.find(w => w.templateId === t.id)?.progress ?? emptyProgress()} onProgress={(t, p) => setProgress(x => ({ ...x, [t.id]: p }))}
+        cta={t => { const existing = work.find(w => w.templateId === t.id); return <button className="btn-primary xl" onClick={() => begin(t)}>{existing ? 'Open ' + client.name + '’s ' + surfaceNoun(t) : 'Save and continue with ' + client.name + '’s ' + surfaceNoun(t)} <ArrowRight size={20}/></button>; }}/>}
   </section>;
 }
 
@@ -385,40 +395,111 @@ function SolutionRoute({ state, link, edit, id, stage, mode, query }: Ctx & { id
 
 /* ---------------- Billing ---------------- */
 
+type Basis = 'projected' | 'manual' | 'simulated' | 'actual';
+const basisText: Record<Basis, string> = { projected: 'Projected', manual: 'Manual', simulated: 'Simulated', actual: 'Actual' };
+const Basis = ({ b }: { b: Basis }) => <span className={'basis basis-' + b}>{basisText[b]}</span>;
+
 function Billing({ state, link }: Ctx) {
   const p = portfolio(state);
   const name = (id: string) => state.clients.find(c => c.id === id)?.name ?? 'Client';
-  const byClient = state.clients.map(c => ({ c, rows: p.live.filter(x => x.w.clientId === c.id) })).filter(x => x.rows.length);
-  const setup = p.live.reduce((s, x) => s + x.r.setupPrice, 0);
-  const exportCsv = () => download('billing-projection.csv', [['client', 'solution', 'version', 'monthly_price_projected', 'monthly_cost_projected', 'monthly_profit_projected', 'usage_this_period', 'usage_type'],
-    ...p.live.map(x => { const u = x.w.usage?.at(-1); return [name(x.w.clientId), x.t.name, String(x.live!.version), x.r.monthlyPrice.toFixed(2), x.r.monthlyCost.toFixed(2), x.r.monthlyProfit.toFixed(2), u ? String(u.units) : '', u ? (x.w.usageIsSample ? 'sample' : 'recorded') : 'none']; })]);
+  const ledgers = state.clients.map(c => ({ c, l: clientLedger(state, c.id) })).filter(x => x.l.rows.length).sort((a, b) => b.l.monthlyProfit - a.l.monthlyProfit);
+  const total = (f: (l: ReturnType<typeof clientLedger>) => number) => ledgers.reduce((s, x) => s + f(x.l), 0);
+  const mrr = total(l => l.monthlyRevenue), opex = total(l => l.monthlyCost), once = total(l => l.oneTimeCost), setup = total(l => l.setupRevenue);
+  const monthlyProfit = mrr - opex, setupProfit = setup - once;
+  const yearRevenue = setup + 12 * mrr, yearProfit = setupProfit + 12 * monthlyProfit;
+  const hasManual = (state.expenses ?? []).length > 0;
+  const exportCsv = () => download('billing-by-client.csv', [['client', 'live_solutions', 'monthly_revenue_projected', 'monthly_cost', 'monthly_profit', 'monthly_margin_pct', 'one_time_revenue_projected', 'one_time_cost', 'manual_expenses_included'],
+    ...ledgers.map(({ c, l }) => [c.name, String(l.rows.length), l.monthlyRevenue.toFixed(2), l.monthlyCost.toFixed(2), l.monthlyProfit.toFixed(2), l.monthlyMargin === null ? '' : l.monthlyMargin.toFixed(1), l.setupRevenue.toFixed(2), l.oneTimeCost.toFixed(2), l.expenses.length ? 'yes' : 'no'])]);
   return <section className="page billing">
-    <div className="page-head"><div><h1>Billing</h1><p className="lede">What each live solution earns and costs. Only solutions that passed their tests and were deployed count here.</p></div>
-      {p.live.length > 0 && <div className="actions"><button className="btn-ghost sm" onClick={exportCsv}><Download size={15}/> Export CSV</button></div>}</div>
-    <div className="stat-row">
-      <div className="stat"><small>Monthly recurring <Status tone="info">Projected</Status></small><strong>{usd(p.mrr)}</strong><span>{p.live.length} live solution{p.live.length === 1 ? '' : 's'}</span></div>
-      <div className="stat"><small>Operating cost <Status tone="info">Projected</Status></small><strong>{usdc(p.cost)}</strong><span>hosting, model usage and maintenance</span></div>
-      <div className="stat"><small>Monthly profit <Status tone="info">Projected</Status></small><strong className={p.profit < 0 ? 'neg' : ''}>{usd(p.profit)}</strong><span>{p.mrr ? pct(p.profit / p.mrr * 100) + ' margin' : 'no live revenue'}</span></div>
-      <div className="stat"><small>Invoiced</small><strong>—</strong><span>This prototype doesn’t issue invoices or take payments</span></div>
+    <div className="page-head"><div><h1>Billing</h1><p className="lede">Profitability per client. Only solutions that passed their tests and are live count here.</p></div>
+      {ledgers.length > 0 && <div className="actions"><button className="btn-ghost sm" onClick={exportCsv}><Download size={15}/> Export CSV</button></div>}</div>
+    <div className="bill-hero">
+      <div className="bh-main"><small>Gross profit, first 12 months <Basis b="projected"/></small><strong className={yearProfit < 0 ? 'neg' : ''}>{usd(yearProfit)}</strong><span>{yearRevenue ? pct(yearProfit / yearRevenue * 100) + ' margin' : 'No live revenue yet'} · {ledgers.length} billable client{ledgers.length === 1 ? '' : 's'}</span></div>
+      <dl className="bh-grid">
+        <div><dt>Recurring revenue</dt><dd>{usd(mrr)}<small>/month</small></dd></div>
+        <div><dt>Operating costs</dt><dd>{usdc(opex)}<small>/month{hasManual ? ' · incl. manual' : ''}</small></dd></div>
+        <div><dt>Monthly profit</dt><dd className={monthlyProfit < 0 ? 'neg' : ''}>{usd(monthlyProfit)}<small>{pct(mrr ? monthlyProfit / mrr * 100 : null)}</small></dd></div>
+        <div><dt>One-time revenue</dt><dd>{usd(setup)}</dd></div>
+        <div><dt>One-time costs</dt><dd>{usd(once)}</dd></div>
+        <div><dt>One-time profit</dt><dd className={setupProfit < 0 ? 'neg' : ''}>{usd(setupProfit)}<small>{pct(setup ? setupProfit / setup * 100 : null)}</small></dd></div>
+      </dl>
     </div>
-    {!byClient.length && <div className="empty"><p>No live solutions yet. Opportunities appear under pipeline until they’re tested and deployed.</p><a className="btn-primary" href={link('solutions')}>Active solutions</a></div>}
-    {byClient.map(({ c, rows }) => <div key={c.id} className="bill-client"><h2><a href={link('clients/' + c.id)}>{c.name}</a></h2>
-      <table className="bill-table"><thead><tr><th scope="col">Solution</th><th scope="col">Usage this period</th><th scope="col" className="r">Price</th><th scope="col" className="r">Cost</th><th scope="col" className="r">Profit</th></tr></thead>
-        <tbody>{rows.map(x => { const u = x.w.usage?.at(-1); const atUsage = u ? economics(x.t, x.live!.config.capabilities, { ...x.w.estimate, model: x.live!.model }, u.units) : undefined; return <tr key={x.w.id}>
-          <th scope="row"><a href={link('solutions/' + x.w.id + '/maintain')}>{x.t.name}</a><small>Live v{x.live!.version} · setup {usd(x.r.setupPrice)} one-time</small></th>
-          <td>{u ? <>{num(u.units)} {x.t.usage.unit}<small>{x.w.usageIsSample ? 'Sample data' : 'Recorded in this browser'} · estimate {num(x.w.estimate.volume)}</small></> : <span className="muted">No usage recorded</span>}</td>
-          <td className="r">{usd(x.r.monthlyPrice)}</td>
-          <td className="r">{usdc(x.r.monthlyCost)}{atUsage && Math.abs(atUsage.monthlyCost - x.r.monthlyCost) > 1 && <small>{usdc(atUsage.monthlyCost)} at this usage</small>}</td>
-          <td className={'r' + (x.r.monthlyProfit < 0 ? ' neg' : '')}>{usd(x.r.monthlyProfit)}{atUsage && atUsage.monthlyProfit < x.r.monthlyProfit - 1 && <small className={atUsage.monthlyProfit < 0 ? 'neg' : ''}>{usd(atUsage.monthlyProfit)} at this usage</small>}</td></tr>; })}</tbody></table></div>)}
-    {setup > 0 && <p className="fine">One-time setup fees across live solutions: {usd(setup)} (projected, not invoiced).</p>}
+    {!ledgers.length && <div className="empty"><p>No billable clients yet. Opportunities count once they’re tested and deployed.</p><a className="btn-primary" href={link('solutions')}>Active solutions</a></div>}
+    {ledgers.length > 0 && <ul className="profit-rows">{ledgers.map(({ c, l }) => { const max = Math.max(...ledgers.map(x => x.l.monthlyRevenue), 1); return <li key={c.id}><a href={link('billing/' + c.id)}>
+      <span className="grow"><strong>{c.name}</strong><small>{l.rows.map(x => x.t.name).join(', ')}</small></span>
+      <span className="pr-bar" aria-hidden="true"><i className="cost" style={{ width: Math.min(l.monthlyCost, l.monthlyRevenue || l.monthlyCost) / max * 100 + '%' }}/><i className="profit" style={{ width: Math.max(0, l.monthlyProfit) / max * 100 + '%' }}/></span>
+      <span className="pr-num"><strong className={l.monthlyProfit < 0 ? 'neg' : ''}>{usd(l.monthlyProfit)}</strong><small>/mo · {pct(l.monthlyMargin)}</small></span>
+      <ArrowRight size={16} aria-hidden="true"/></a></li>; })}</ul>}
     {p.pipeline.length > 0 && <Disclosure title={'Pipeline, not counted (' + p.pipeline.length + ')'}><ul className="plain">{p.pipeline.map(x => <li key={x.w.id}><a href={link('solutions/' + x.w.id + '/' + stageFor(x.w))}>{name(x.w.clientId)} · {x.t.name}</a>: {usd(x.r.setupPrice)} setup + {usd(x.r.monthlyPrice)}/month estimated. {stageLabel[x.w.stage]}.</li>)}</ul></Disclosure>}
-    <Disclosure title="How these figures are labelled"><ul className="plain">
-      <li><strong>Projected</strong>: your prices and the cost model, for live solutions only.</li>
-      <li><strong>Estimated</strong>: opportunities not yet deployed. Excluded from billing totals.</li>
-      <li><strong>Sample data</strong>: fictional usage in the demo workspace or from practice traffic.</li>
-      <li><strong>Invoiced</strong>: always empty here. A production version would connect a billing provider.</li>
-      <li>Model and hosting rates are published prices checked {published.checked}. Labour ({usd(illustrative.rate)}/hour) and assistance rates are illustrative defaults you can change.</li>
-    </ul></Disclosure>
+    <BasisLegend/>
+  </section>;
+}
+
+function BasisLegend() {
+  return <Disclosure title="How figures are labelled"><ul className="plain">
+    <li><Basis b="projected"/> Your prices and the cost model for live solutions. Hosting and model rates are published prices checked {published.checked}; labour ({usd(illustrative.rate)}/hour) and assistance rates are illustrative.</li>
+    <li><Basis b="manual"/> Expenses you recorded yourself.</li>
+    <li><Basis b="simulated"/> Usage from the demo workspace or practice traffic. No real traffic reaches a prototype deployment.</li>
+    <li><Basis b="actual"/> Invoiced or metered figures. Always empty here: this prototype has no billing provider and takes no payments.</li>
+  </ul></Disclosure>;
+}
+
+function ClientBilling({ state, link, edit, id }: Ctx & { id: string }) {
+  const client = state.clients.find(c => c.id === id);
+  const [label, setLabel] = useState('');
+  const [amount, setAmount] = useState('');
+  const [kind, setKind] = useState<Expense['kind']>('one-time');
+  const [error, setError] = useState('');
+  if (!client) return <section className="page"><h1>Client not found</h1><a className="btn-primary" href={link('billing')}>Back to billing</a></section>;
+  const l = clientLedger(state, client.id);
+  function add(e: FormEvent) {
+    e.preventDefault();
+    const n = Number(amount.replace(/[$,\s]/g, ''));
+    if (!label.trim()) return setError('Describe the expense.');
+    if (!Number.isFinite(n) || n <= 0) return setError('Enter an amount above zero.');
+    edit(s => { s.expenses = [...(s.expenses ?? []), { id: crypto.randomUUID(), clientId: client!.id, label: label.trim(), amount: Math.round(n * 100) / 100, kind, at: new Date().toISOString() }]; });
+    setLabel(''); setAmount(''); setError('');
+  }
+  const history = l.rows.flatMap(x => (x.w.usage ?? []).map(u => ({ x, u, at: economics(x.t, x.live!.config.capabilities, { ...x.w.estimate, model: x.live!.model }, u.units) })));
+  return <section className="page billing client-billing">
+    <a className="back" href={link('billing')}><ArrowLeft size={14}/> Billing</a>
+    <div className="page-head"><div><h1>{client.name}</h1><p className="lede">{l.rows.length ? l.rows.length + ' live solution' + (l.rows.length === 1 ? '' : 's') : 'Not billable yet: nothing is live for this client.'}</p></div><a className="btn-link sm" href={link('clients/' + client.id)}>Open client</a></div>
+    <div className="ledger">
+      <div className="ledger-col"><h2>Every month</h2><dl>
+        <div><dt>Revenue <Basis b="projected"/></dt><dd>{usd(l.monthlyRevenue)}</dd></div>
+        <div><dt>Hosting and AI <Basis b="projected"/></dt><dd>−{usdc(l.hostingAi)}</dd></div>
+        <div><dt>Maintenance and fees <Basis b="projected"/></dt><dd>−{usdc(l.maintenance)}</dd></div>
+        {l.manualMonthly > 0 && <div><dt>Recorded expenses <Basis b="manual"/></dt><dd>−{usdc(l.manualMonthly)}</dd></div>}
+        <div className="total"><dt>Profit</dt><dd className={l.monthlyProfit < 0 ? 'neg' : 'pos'}>{usdc(l.monthlyProfit)} <small>{pct(l.monthlyMargin)}</small></dd></div>
+      </dl></div>
+      <div className="ledger-col"><h2>One-time</h2><dl>
+        <div><dt>Setup revenue <Basis b="projected"/></dt><dd>{usd(l.setupRevenue)}</dd></div>
+        <div><dt>Your delivery time <Basis b="projected"/></dt><dd>−{usd(l.delivery)}</dd></div>
+        <div><dt>Implementation and assistance <Basis b="projected"/></dt><dd>−{usd(l.assistanceCost)}</dd></div>
+        {l.manualOnce > 0 && <div><dt>Recorded expenses <Basis b="manual"/></dt><dd>−{usd(l.manualOnce)}</dd></div>}
+        <div className="total"><dt>Profit</dt><dd className={l.setupProfit < 0 ? 'neg' : 'pos'}>{usd(l.setupProfit)} <small>{pct(l.setupMargin)}</small></dd></div>
+      </dl></div>
+    </div>
+    {l.rows.length > 0 && <><h2 className="section-title">By solution</h2><table className="bill-table"><thead><tr><th scope="col">Solution</th><th scope="col" className="r">Price</th><th scope="col" className="r">Hosting + AI</th><th scope="col" className="r">Monthly profit</th></tr></thead>
+      <tbody>{l.rows.map(x => <tr key={x.w.id}><th scope="row"><a href={link('solutions/' + x.w.id + '/maintain')}>{x.t.name}</a><small>Live v{x.live!.version} · {num(x.w.estimate.volume)} {x.t.usage.unit} estimated</small></th>
+        <td className="r">{usd(x.r.monthlyPrice)}</td><td className="r">{usdc(x.r.hosting.cost + x.r.model)}</td><td className={'r' + (x.r.monthlyProfit < 0 ? ' neg' : '')}>{usdc(x.r.monthlyProfit)}</td></tr>)}</tbody></table></>}
+    <h2 className="section-title">Usage and billing history</h2>
+    {history.length ? <table className="bill-table"><thead><tr><th scope="col">Period</th><th scope="col">Usage</th><th scope="col" className="r">Cost at this usage</th><th scope="col" className="r">Profit at this usage</th><th scope="col">Basis</th></tr></thead>
+      <tbody>{history.map(({ x, u, at }, i) => <tr key={i}><th scope="row">{u.period}<small>{x.t.name}</small></th><td>{num(u.units)} {x.t.usage.unit}<small>{Math.round(u.units / Math.max(1, x.w.estimate.volume) * 100)}% of estimate · {u.availability.toFixed(2)}% available</small></td>
+        <td className="r">{usdc(at.monthlyCost)}</td><td className={'r' + (at.monthlyProfit < 0 ? ' neg' : '')}>{usdc(at.monthlyProfit)}</td><td><Basis b="simulated"/></td></tr>)}</tbody></table>
+      : <p className="muted">No usage recorded. Invoices: none. This prototype doesn’t issue invoices.</p>}
+    <h2 className="section-title">Recorded expenses</h2>
+    {l.expenses.length > 0 && <ul className="expense-list">{l.expenses.map(e => <li key={e.id}><span className="grow"><strong>{e.label}</strong><small>{e.kind === 'monthly' ? 'Monthly' : 'One-time'} · {new Date(e.at).toLocaleDateString()}</small></span><Basis b="manual"/><span>{usdc(e.amount)}</span>
+      <button className="icon-btn" aria-label={'Remove ' + e.label} onClick={() => edit(s => { s.expenses = (s.expenses ?? []).filter(x => x.id !== e.id); })}><Trash2 size={14}/></button></li>)}</ul>}
+    <form className="expense-form" onSubmit={add} noValidate>
+      <label className="mini-field"><span>Expense</span><input value={label} maxLength={80} onChange={e => { setLabel(e.target.value); setError(''); }} placeholder="Client workshop travel"/></label>
+      <label className="mini-field"><span>Amount</span><input value={amount} inputMode="decimal" onChange={e => { setAmount(e.target.value); setError(''); }} placeholder="$0"/></label>
+      <div className="segmented" role="radiogroup" aria-label="Expense type">{(['one-time', 'monthly'] as const).map(k => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{k === 'monthly' ? 'Monthly' : 'One-time'}</button>)}</div>
+      <button className="btn-primary">Add expense</button>
+      <FillDemo count={sampleExpenses.length} onFill={i => { const x = sampleExpenses[i]; setLabel(x.label); setAmount(String(x.amount)); setKind(x.kind); setError(''); }}/>
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </form>
+    <BasisLegend/>
   </section>;
 }
 
@@ -426,16 +507,31 @@ function Billing({ state, link }: Ctx) {
 
 function Account({ state, link, edit, mode }: Ctx) {
   const [flash, setFlash] = useFlash();
+  const [name, setName] = useState(state.name);
+  const [owner, setOwner] = useState(state.account?.owner ?? '');
+  function save(e: FormEvent) {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return;
+    edit(s => { s.name = n; if (s.account) s.account.owner = owner.trim() || undefined; });
+    setFlash('Saved.');
+  }
   return <section className="page narrow">
     <h1>Workspace</h1>
-    <label className="mini-field"><span>Agency name</span><input defaultValue={state.name} maxLength={80} onBlur={e => { const v = e.target.value.trim(); if (v && v !== state.name) { edit(s => { s.name = v; }); setFlash('Name saved.'); } }}/></label>
+    <form className="account-form" onSubmit={save}>
+      <label className="mini-field"><span>Agency name</span><input value={name} maxLength={80} onChange={e => setName(e.target.value)}/></label>
+      {state.account && <label className="mini-field"><span>Owner’s name</span><input value={owner} maxLength={80} onChange={e => setOwner(e.target.value)}/></label>}
+      <div className="actions"><button className="btn-primary" disabled={!name.trim()}>Save</button><FillDemo count={sampleAccounts.length} onFill={i => { setName(sampleAccounts[i].agency); setOwner(sampleAccounts[i].name); }}/></div>
+    </form>
     <Flash message={flash}/>
     <h2 className="section-title">Sign-in</h2>
-    {state.account ? <dl className="facts"><div><dt>Method</dt><dd>{state.account.method === 'google-simulated' ? 'Google (simulated, nothing sent to Google)' : 'This browser only, no account'}</dd></div><div><dt>Created</dt><dd>{new Date(state.account.at).toLocaleString()}</dd></div>
-      {state.account.method === 'google-simulated' && <div><dt>Local event</dt><dd><code>signup_completed</code>, recorded in this browser only</dd></div>}</dl>
+    {state.account ? <dl className="facts"><div><dt>Method</dt><dd>{state.account.method === 'google-simulated' ? 'Google (prototype simulation, nothing sent to Google)' : 'This browser only, no account'}</dd></div>
+      {state.account.email && <div><dt>Email</dt><dd>{state.account.email}</dd></div>}
+      <div><dt>Created</dt><dd>{new Date(state.account.at).toLocaleString()}</dd></div>
+      <div><dt>Production</dt><dd>A production version would use Google OAuth and server-side sessions. None exist in this prototype.</dd></div></dl>
       : <p className="muted">{mode === 'demo' ? 'The demo workspace has no account.' : mode === 'workspace' ? 'The clean workspace opens without sign-in.' : 'No account.'}</p>}
     <h2 className="section-title">Data</h2>
-    <p className="muted">Everything is stored in this browser. {mode === 'demo' ? 'Choose “Load demo workspace” in the prototype menu to reset the sample data.' : ''}</p>
+    <p className="muted">Everything is stored in this browser. {mode === 'demo' ? 'Choose “Load populated demo workspace” in the prototype menu to reset the sample data.' : ''}</p>
     <a className="btn-link sm" href={link('clients')}>Import or export clients</a>
   </section>;
 }

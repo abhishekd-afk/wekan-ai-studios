@@ -4,7 +4,7 @@ import { defaultCapabilities, templateById } from './catalogue';
 import { Demo } from './Demo';
 import { kindLabel, type Kind } from './discovery';
 import { allowedStage, Onboarding } from './Onboarding';
-import { blankDraft, isDraftEmpty, startWork, upsertClient, type DraftStage, type Mode, type Workspace } from './model';
+import { blankDraft, estimateFor, isDraftEmpty, startWork, upsertClient, type DraftStage, type Mode, type Workspace } from './model';
 import { load, resetDemo, update, useWorkspace } from './session';
 import { Dialog } from './ui';
 import { WorkspacePage } from './Workspace';
@@ -13,7 +13,8 @@ function subscribe(listener: () => void) {
   addEventListener('hashchange', listener);
   return () => removeEventListener('hashchange', listener);
 }
-const draftStages: DraftStage[] = ['client', 'reading', 'opportunity', 'demo', 'earnings', 'save'];
+const draftStages: DraftStage[] = ['client', 'reading', 'questions', 'extra', 'opportunities', 'economics', 'save'];
+const legacyStages: Record<string, DraftStage> = { opportunity: 'opportunities', demo: 'opportunities', earnings: 'economics' };
 
 function useOnline() {
   return useSyncExternalStore(fn => { addEventListener('online', fn); addEventListener('offline', fn); return () => { removeEventListener('online', fn); removeEventListener('offline', fn); }; }, () => navigator.onLine);
@@ -29,7 +30,7 @@ export function App() {
   const online = useOnline();
   const [status, setStatus] = useState('');
   const [dialog, setDialog] = useState<'' | 'restart' | 'workspace'>('');
-  useEffect(() => { document.title = 'Agency Kit'; }, []);
+  useEffect(() => { document.title = 'WeKan AI Kit'; }, []);
   useEffect(() => {
     if (!status) return;
     const id = window.setTimeout(() => setStatus(''), 7000);
@@ -70,30 +71,37 @@ export function App() {
   else if (!state.draft) page = state.ready ? <Redirect to="#/saved"/> : <Redirect to="#/" fix={() => update('onboarding', s => { s.draft = blankDraft(); })}/>;
   else {
     const draft = state.draft;
-    const asked = draftStages.includes(parts[0] as DraftStage) ? parts[0] as DraftStage : area === 'start' ? draft.stage : 'client';
+    const named = legacyStages[parts[0]] ?? parts[0];
+    const asked = draftStages.includes(named as DraftStage) ? named as DraftStage : area === 'start' ? draft.stage : 'client';
     const stage = allowedStage(draft, asked) ? asked : allowedStage(draft, draft.stage) ? draft.stage : 'client';
     const go = (s: DraftStage) => { update('onboarding', w => { if (w.draft) w.draft.stage = s; }); location.hash = s === 'client' ? '#/' : '#/start/' + s; };
     page = <>
       {asked !== stage && <Redirect to={stage === 'client' ? '#/' : '#/start/' + stage}/>}
       <Onboarding key="onboarding" state={state} stage={stage} go={go}
         setDraft={fn => edit(w => { w.draft = fn(w.draft ?? blankDraft()); })}
-        setAgency={a => edit(w => { w.agency = a; })}
-        save={(method, agencyName) => {
+        save={details => {
           let dest = '';
           const saved = update('onboarding', w => {
             const d = w.draft;
             if (!d) return;
             const client = upsertClient(w, { ...d.client, id: '' });
             const t = templateById(d.templateId);
-            dest = t ? 'solutions/' + startWork(w, client.id, t, d.estimate).id + '/explore?welcome' : 'clients/' + client.id;
-            if (agencyName.trim()) w.name = agencyName.trim();
-            if (method === 'google') w.account ??= { method: 'google-simulated', name: w.name, at: new Date().toISOString() };
-            else w.account ??= { method: 'local', name: w.name, at: new Date().toISOString() };
+            if (t) {
+              const work = startWork(w, client.id, t, d.estimates[t.id] ?? estimateFor(t, d.client, w.agency));
+              if (d.caps[t.id]) work.config.capabilities = d.caps[t.id];
+              if (d.progress[t.id]) work.progress = d.progress[t.id];
+              dest = 'solutions/' + work.id + '/explore?welcome';
+            } else dest = 'clients/' + client.id;
+            if (details.agency.trim()) w.name = details.agency.trim();
+            const at = new Date().toISOString();
+            w.account ??= details.method === 'google'
+              ? { method: 'google-simulated', name: details.name.trim() || w.name, email: details.email.trim() || undefined, owner: details.owner.trim() || details.name.trim() || undefined, at }
+              : { method: 'local', name: w.name, at };
             w.ready = true;
             delete w.draft;
           });
           if (!saved) setStatus('Saved in this tab only. Browser storage is unavailable.');
-          else if (method === 'google') setStatus('Workspace created. Sign-in was simulated; nothing was sent to Google.');
+          else if (details.method === 'google') setStatus('Workspace created. Sign-in was simulated; nothing was sent to Google.');
           location.hash = '#/saved/' + dest;
         }}/>
     </>;
@@ -103,7 +111,7 @@ export function App() {
   return <>
     <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
     <header className="topbar">
-      <a className="wordmark" href={mode === 'onboarding' ? (state.ready && area === 'saved' ? '#/saved' : '#/') : link()}><span className="mark" aria-hidden="true"/>Agency Kit</a>
+      <a className="wordmark" href={mode === 'onboarding' ? (state.ready && area === 'saved' ? '#/saved' : '#/') : link()}><WeKanMark/><span>WeKan <b>AI Kit</b></span></a>
       <span className="spacer"/>
       {savedHasDraft && <a className="btn-link sm" href="#/start">Resume onboarding</a>}
       {area !== 'share' && <PrototypeMenu onChoose={choose}/>}
@@ -140,8 +148,8 @@ function PrototypeMenu({ onChoose }: { onChoose: (o: 'restart' | 'workspace' | '
   }, [open]);
   const items = [
     { id: 'restart' as const, label: 'Restart onboarding', detail: 'Start the first-run flow again', icon: RotateCcw },
-    { id: 'workspace' as const, label: 'Open workspace', detail: 'A separate workspace that starts empty', icon: SquareDashed },
-    { id: 'demo' as const, label: 'Load demo workspace', detail: 'Fresh fictional sample agency', icon: Sparkles },
+    { id: 'workspace' as const, label: 'Open empty workspace', detail: 'A separate workspace that starts empty', icon: SquareDashed },
+    { id: 'demo' as const, label: 'Load populated demo workspace', detail: 'Fresh fictional sample agency', icon: Sparkles },
   ];
   function key(e: React.KeyboardEvent) {
     const all = [...(wrap.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
@@ -171,4 +179,12 @@ function SharePage({ id, query }: { id?: string; query: URLSearchParams }) {
     <Demo t={t} client={{ name, host, kind }} caps={caps} assistantName={name + ' assistant'} approval={query.get('a') !== '0'}/>
     <p className="fine">A demonstration with sample data. Bookings, messages and orders are simulated; nothing reaches a real system.</p>
   </main>;
+}
+
+export function WeKanMark({ size = 26 }: { size?: number }) {
+  return <svg className="mark" width={size} height={Math.round(size * 194 / 208)} viewBox="0 0 208 194" aria-hidden="true">
+    <defs><linearGradient id="wk-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F37555"/><stop offset="1" stopColor="#EE2F58"/></linearGradient></defs>
+    <path fill="url(#wk-g)" fillRule="evenodd" d="M176.969 45.8702L130.168 111.133L102.708 83.2962C101.085 81.6503 99.0375 80.6485 96.8492 80.3622C93.4609 79.7897 89.8608 81.0063 87.4608 83.7971L54.4953 122.368L43.7658 111.491C39.7421 107.412 33.2479 107.412 29.2948 111.491L28.0242 112.779C24.0005 116.858 24.0005 123.442 28.0242 127.449L46.2363 145.911C47.507 147.2 48.9893 148.058 50.5423 148.559C54.7071 151.064 60.1425 150.277 63.4602 146.412L96.0022 108.485L123.25 136.108C124.52 137.396 126.073 138.326 127.768 138.755C131.65 141.332 136.944 140.401 139.697 136.537L187.557 69.7713C190.028 78.4301 191.369 87.5898 191.369 97.0358C191.369 150.563 148.521 194 95.7198 194C42.9186 194 0 150.563 0 96.9642C0 43.3655 42.848 0 95.6492 0C129.956 0 160.098 18.391 176.969 45.8702Z"/>
+    <path fill="#F26555" d="M195.321 54.958C201.91 54.958 207.25 49.5438 207.25 42.8643C207.25 36.1849 201.91 30.7706 195.321 30.7706C188.732 30.7706 183.391 36.1849 183.391 42.8643C183.391 49.5438 188.732 54.958 195.321 54.958Z"/>
+  </svg>;
 }

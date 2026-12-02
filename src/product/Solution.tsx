@@ -3,13 +3,15 @@ import { ArrowRight, Check, CircleAlert, CircleDashed, Copy, ExternalLink, Loade
 import { enabledCapabilities, requiredIntegrations, type Template } from './catalogue';
 import { Demo, shareLink } from './Demo';
 import { BuilderChoice, Earnings } from './Earnings';
-import { surfaceNoun } from './Onboarding';
+import { emptyProgress, OpportunityDetail, surfaceNoun } from './Opportunity';
+import { hostOf } from './discovery';
 import {
   advanceDeploy, beginDeploy, blocking, builderFor, currentTests, demoClientFor, deploySteps, deployable, fingerprint, health, latestRelease, liveRelease, log,
   nextStep, recordTests, simulateTraffic, stageLabel, stages, type Client, type Connection, type Stage, type Work, type Workspace,
 } from './model';
 import { assistance, economics, num, pct, usd, usdc } from './pricing';
-import { Dialog, Disclosure, Flash, Status, Toggle, useFlash } from './ui';
+import { sampleBuild } from './samples';
+import { Dialog, Disclosure, FillDemo, Flash, Status, Toggle, useFlash } from './ui';
 
 type Change = (fn: (w: Work) => void) => void;
 type Props = { w: Work; t: Template; client: Client; state: Workspace; stage: Stage; link: (p: string) => string; change: Change; remove: () => void; welcome?: boolean; mode: string };
@@ -40,9 +42,9 @@ export function Solution({ w, t, client, state, stage, link, change, remove, wel
     {welcome && <p className="welcome-banner" role="status"><Check size={16}/> Saved to your workspace. Share the demo with {client.name}; when they agree, start building.</p>}
     <div className={'sol-body' + (rail ? ' with-rail' : '')}>
       <div className="sol-main">
-        {stage === 'explore' && <Explore w={w} t={t} client={client} go={go} remove={remove} r={r}/>}
-        {stage === 'earnings' && <section><h2>Earnings</h2><p className="lede">Includes {enabledCapabilities(t, w.config.capabilities).map(c => c.name.toLowerCase()).join(', ')}. Change capabilities in Build and these numbers follow.</p>
-          <Earnings t={t} caps={w.config.capabilities} estimate={w.estimate} change={e => change(x => { x.estimate = e; })} clientName={client.name} recommended={state.agency.developers ? builderFor(state.agency) : undefined} full/>
+        {stage === 'explore' && <Explore w={w} t={t} client={client} go={go} remove={remove} change={change}/>}
+        {stage === 'earnings' && <section><h2>Economics</h2><p className="lede">Everything is editable and recalculates instantly. Capability changes here also update Build and the tests.</p>
+          <Earnings t={t} caps={w.config.capabilities} onCaps={live ? undefined : ids => change(x => { x.config.capabilities = ids; })} estimate={w.estimate} change={e => change(x => { x.estimate = e; })} clientName={client.name} recommended={state.agency.developers ? builderFor(state.agency) : undefined} full/>
           <div className="actions">{live ? <button className="btn-primary lg" onClick={() => go('maintain')}>Back to operations <ArrowRight size={18}/></button> : <button className="btn-primary lg" onClick={() => go('build')}>{client.name} said yes: start building <ArrowRight size={18}/></button>}</div></section>}
         {stage === 'build' && <Build w={w} t={t} client={client} change={change} go={go} recommended={state.agency.developers ? builderFor(state.agency) : undefined}/>}
         {stage === 'test' && <Test w={w} t={t} change={change} go={go}/>}
@@ -54,7 +56,7 @@ export function Solution({ w, t, client, state, stage, link, change, remove, wel
           <div><dt>Setup profit</dt><dd className={r.setupProfit < 0 ? 'neg' : ''}>{usd(r.setupProfit)}</dd></div>
           <div><dt>Monthly profit</dt><dd className={r.monthlyProfit < 0 ? 'neg' : ''}>{usdc(r.monthlyProfit)} <small>{pct(r.monthlyMargin)}</small></dd></div>
           <div><dt>Year one</dt><dd>{usd(r.yearOne)}</dd></div></dl>
-          {stage !== 'earnings' && <a className="btn-link sm" href={link('solutions/' + w.id + '/earnings')}>Adjust pricing</a>}</div>
+          {stage !== 'earnings' && <a className="btn-link sm" href={link('solutions/' + w.id + '/earnings')}>Open economics</a>}</div>
         <div className="rail-card preview-card"><h3>Live preview <small>your draft</small></h3>
           <Demo t={t} client={demoClientFor(client)} caps={w.config.capabilities} assistantName={w.config.assistantName} approval={w.config.approval} variant="compact"/></div>
       </aside>}
@@ -62,26 +64,16 @@ export function Solution({ w, t, client, state, stage, link, change, remove, wel
   </div>;
 }
 
-function Explore({ w, t, client, go, remove, r }: { w: Work; t: Template; client: Client; go: (s: Stage) => void; remove: () => void; r: ReturnType<typeof economics> }) {
+function Explore({ w, t, client, go, remove, change }: { w: Work; t: Template; client: Client; go: (s: Stage) => void; remove: () => void; change: Change }) {
   const [confirm, setConfirm] = useState(false);
-  const [flash, setFlash] = useFlash();
-  const points = [
-    `${client.name}: ${t.problem.charAt(0).toLowerCase() + t.problem.slice(1)}`,
-    `With a ${surfaceNoun(t)}, ${t.outcome.charAt(0).toLowerCase() + t.outcome.slice(1)}`,
-    `On conservative assumptions that’s worth about ${usd(r.clientValue)} a month (${t.value.sentence({ ...Object.fromEntries(t.value.inputs.map(i => [i.key, i.value])), ...w.estimate.value })}), for ${usd(r.setupPrice)} to set up and ${usd(r.monthlyPrice)} a month.`,
-  ];
+  const live = liveRelease(w);
   return <section>
-    <div className="explore-head"><div><h2>Show {client.name} what they’d get</h2><p className="lede">Try it yourself, then share the demo. It shows no prices or agency costs.</p></div>
-      <div className="actions">{liveRelease(w) ? <button className="btn-primary" onClick={() => go('maintain')}>Open operations <ArrowRight size={16}/></button>
-        : <><button className="btn-ghost" onClick={() => go('earnings')}>See what you could earn</button><button className="btn-primary" onClick={() => go('build')}>Client said yes: start building <ArrowRight size={16}/></button></>}</div></div>
-    <Demo t={t} client={demoClientFor(client)} caps={w.config.capabilities} assistantName={w.config.assistantName} approval={w.config.approval} site={client.site} share=""/>
-    <div className="pitch">
-      <h3>How to pitch it</h3>
-      <ol>{points.map(p => <li key={p}>{p}</li>)}</ol>
-      <button className="btn-ghost sm" onClick={async () => { try { await navigator.clipboard.writeText(points.join('\n')); setFlash('Talking points copied.'); } catch { setFlash('Select the text to copy it.'); } }}><Copy size={14}/> Copy talking points</button>
-      <Flash message={flash}/>
-    </div>
-    {!liveRelease(w) && <div className="quiet-actions"><button className="btn-link sm danger" onClick={() => setConfirm(true)}><Trash2 size={14}/> Not pursuing this</button></div>}
+    <div className="explore-head"><div><h2>{client.name}’s {surfaceNoun(t)}</h2><p className="lede">Explore it, try it and share the demo. The demo shows no prices or agency costs.</p></div>
+      <div className="actions">{live ? <button className="btn-primary" onClick={() => go('maintain')}>Open operations <ArrowRight size={16}/></button>
+        : <><button className="btn-ghost" onClick={() => go('earnings')}>Economics</button><button className="btn-primary" onClick={() => go('build')}>Client said yes: start building <ArrowRight size={16}/></button></>}</div></div>
+    <OpportunityDetail hero={false} client={client} t={t} caps={w.config.capabilities} onCaps={ids => change(x => { x.config.capabilities = ids; })} estimate={w.estimate}
+      progress={w.progress ?? emptyProgress()} onProgress={p => change(x => { x.progress = p; })} onEconomics={() => go('earnings')}/>
+    {!live && <div className="quiet-actions"><button className="btn-link sm danger" onClick={() => setConfirm(true)}><Trash2 size={14}/> Not pursuing this</button></div>}
     <Dialog open={confirm} onClose={() => setConfirm(false)} title={'Remove this opportunity?'}>
       <p className="muted">{client.name} stays in your clients, and you can start this solution again later. The configuration and estimate for it will be removed.</p>
       <div className="actions"><button className="btn-danger" onClick={remove}>Remove opportunity</button><button className="btn-ghost" autoFocus onClick={() => setConfirm(false)}>Keep it</button></div>
@@ -123,7 +115,7 @@ function Build({ w, t, client, change, go, recommended }: { w: Work; t: Template
       {t.capabilities.filter(x => x.core).map(cap => <Toggle key={cap.id} checked label={cap.name} detail={cap.detail} onChange={() => {}} locked="Always included"/>)}
       {optional.map(cap => <Toggle key={cap.id} checked={c.capabilities.includes(cap.id)} label={cap.name} detail={<>{cap.detail} <span className="cost">+{cap.hours} h build</span></>} onChange={on => toggleCap(cap.id, on)}/>)}
     </div>
-    <div className="block" id="details"><h3>Assistant details</h3>
+    <div className="block" id="details"><div className="block-head"><h3>Assistant details</h3><FillDemo onFill={() => { const s = sampleBuild(hostOf(client.website), client.name); change(x => { x.config.assistantName = s.assistantName; x.config.contact = s.contact; }); }}/></div>
       <label className="mini-field"><span>Assistant name</span><input value={c.assistantName} maxLength={60} onChange={e => change(x => { x.config.assistantName = e.target.value; })}/></label>
       <label className="mini-field" id="contact"><span>Escalation email <small>Who hears about errors and handoffs</small></span><input type="email" value={c.contact} placeholder={'ops@' + (client.website.replace(/^https?:\/\//, '').replace(/\/.*$/, '') || 'client.com')} onChange={e => change(x => { x.config.contact = e.target.value; })}/></label>
       {enabledCapabilities(t, c.capabilities).some(x => x.consequential) && <Toggle checked={c.approval} label="Ask a person to confirm before consequential actions" detail={c.approval ? 'Bookings, sends, record changes and executed actions wait for confirmation.' : 'Actions run without confirmation. Tests will block deployment.'} onChange={v => change(x => { x.config.approval = v; })}/>}

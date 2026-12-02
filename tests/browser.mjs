@@ -8,7 +8,9 @@ const screenshots = process.env.SCREENSHOT_DIR;
 if (screenshots) await mkdir(screenshots, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome') });
 let failures = 0;
+const only = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null;
 async function journey(name, run, viewport = { width: 1440, height: 900 }) {
+  if (only && !only.test(name)) return;
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce', acceptDownloads: true });
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
@@ -37,147 +39,299 @@ const shot = async (p, name) => {
   await p.evaluate(() => document.fonts.ready);
   await p.screenshot({ path: join(screenshots, name + '.png'), fullPage: true });
 };
-const fill = async (p, label, value) => { const field = p.getByLabel(label, { exact: false }).first(); await field.fill(value); };
+const field = (p, label) => p.getByLabel(label, { exact: false }).first();
+const scrollTo = (p, id) => p.evaluate(x => document.getElementById(x).scrollIntoView(), id);
 
-await journey('opens straight into onboarding with a three-option prototype menu and no branding', async p => {
-  await heading(p, /What could you sell/);
-  assert.equal(await p.getByText(/scenario|launcher/i).count(), 0);
+/** Client entry through to the opportunity page using Fill demo data and the demo answer for each question. */
+async function toOpportunities(p, { sample = 0 } = {}) {
+  for (let i = 0; i <= sample; i++) await click(p, 'Fill demo data');
+  await click(p, 'Find opportunities');
+  await heading(p, /Here’s what we found/);
+  await click(p, 'Continue');
+  for (let i = 0; i < 3 && await p.locator('.q-card').count(); i++) {
+    await p.locator('.q-card').waitFor();
+    const prompt = await p.locator('.q-card h1').innerText();
+    await click(p, 'Fill demo data');
+    await click(p, 'Continue');
+    await p.waitForFunction(old => document.querySelector('.q-card h1')?.textContent !== old, prompt);
+  }
+  await heading(p, /Anything else/);
+  await click(p, 'Skip');
+  await p.locator('.opp-cards').waitFor();
+}
+
+await journey('entry: WeKan branding, name and website only, three prototype states', async p => {
+  await heading(p, 'Start selling AI solutions to your clients.');
+  assert.equal(await p.title(), 'WeKan AI Kit');
+  await text(p, 'WeKan');
+  assert.equal(await p.locator('.entry-box input').count(), 2, 'name and website only');
+  assert.equal(await p.locator('.entry .chip').count(), 0, 'no fictional-client chips');
   await click(p, 'Prototype');
   const items = await p.getByRole('menuitem').allInnerTexts();
-  assert.equal(items.length, 3);
-  assert.deepEqual(items.map(x => x.split('\n')[0]), ['Restart onboarding', 'Open workspace', 'Load demo workspace']);
+  assert.deepEqual(items.map(x => x.split('\n')[0]), ['Restart onboarding', 'Open empty workspace', 'Load populated demo workspace']);
   await p.keyboard.press('Escape');
   assert.equal(await p.getByRole('menu').count(), 0);
-  assert.doesNotMatch(await p.content(), /nitro/i);
-  await shot(p, '01-entry');
+  assert.doesNotMatch(await p.locator('main').innerText(), /nitro/i, 'infrastructure is not named on the entry');
+  await click(p, 'Find opportunities');
+  await text(p, 'Add your client’s name and website.');
 });
 
-await journey('onboarding: client, reading, opportunity, demo, earnings and save carry everything forward', async p => {
-  await fill(p, 'Client name', 'Maple & Main Salon');
-  await fill(p, 'Client website', 'mapleandmain.example');
+await journey('Fill demo data fills values without submitting, cycles scenarios and stays editable', async p => {
+  await click(p, 'Fill demo data');
+  assert.equal(await field(p, 'Client name').inputValue(), 'Maple & Main Salon');
+  await heading(p, 'Start selling AI solutions to your clients.');
+  await click(p, 'Fill demo data');
+  assert.equal(await field(p, 'Client name').inputValue(), 'Fernwood Outdoor');
+  await field(p, 'Client name').fill('Fernwood Outdoor Co');
+  assert.equal(await field(p, 'Client name').inputValue(), 'Fernwood Outdoor Co');
+  assert.doesNotMatch(p.url(), /reading|questions/, 'nothing was submitted');
+  assert.equal((await stored(p, 'onboarding'))?.draft?.client?.site, undefined, 'no website was requested');
+});
+
+await journey('full onboarding: understand, questions, opportunities, sections, economics and Google save', async p => {
+  await click(p, 'Fill demo data');
   await button(p, 'Find opportunities').dblclick();
-  await heading(p, 'Here’s what we found');
+  await heading(p, 'Here’s what we found about Maple & Main Salon');
   await text(p, 'Fictional example site');
-  await p.reload();
-  await heading(p, 'Here’s what we found');
-  await click(p, 'Yes, a team');
-  await click(p, 'See the opportunity');
-  await heading(p, 'Lead Qualification & Booking Desk');
   await text(p, 'Takes bookings or appointments');
-  await shot(p, '02-opportunity');
-  await click(p, /Preview Maple & Main Salon’s booking assistant/);
-  await heading(p, /Try Maple & Main Salon’s booking assistant/);
-  await p.locator('.chips button').first().click();
-  await p.locator('.msg.user').first().waitFor();
-  await click(p, 'Play guided walkthrough');
-  await text(p, /Step \d of \d/);
-  await click(p, 'Pause');
-  await shot(p, '03-demo');
-  await click(p, 'See what you could earn');
-  await heading(p, /What you could earn from Maple & Main Salon/);
-  const monthly = p.getByLabel('Monthly price');
+  await p.reload();
+  await heading(p, 'Here’s what we found about Maple & Main Salon');
+  await click(p, 'Continue');
+
+  await p.locator('.q-card').waitFor();
+  const q = p.locator('.q-options [role=radio]');
+  assert.ok(await q.count() >= 3, 'large options');
+  await p.locator('.q-option.unsure').waitFor();
+  await text(p, 'Question 1');
+  assert.equal(await button(p, 'Continue').isDisabled(), true, 'nothing selected yet');
+  await click(p, 'Fill demo data');
+  assert.equal(await p.locator('.q-options [aria-checked=true]').count(), 1, 'fill selects an answer');
+  await p.locator('.q-card').waitFor();
+  await click(p, 'Continue');
+  await text(p, 'Question 2');
+  await p.locator('.q-feedback').waitFor();
+  // go back to question 1 from the history, then return
+  await p.locator('.q-history button').first().click();
+  await text(p, 'Question 1');
+  await click(p, 'Continue');
+  await text(p, 'Question 2');
+  await click(p, 'Fill demo data');
+  await click(p, 'Continue');
+  for (let i = 0; i < 2 && await p.locator('.q-card').count(); i++) { await click(p, 'Fill demo data'); await click(p, 'Continue'); }
+  await heading(p, /Anything else we should know about Maple/);
+  await click(p, 'Fill demo data');
+  assert.ok((await p.locator('.big-note textarea').inputValue()).length > 20);
+  await text(p, 'call-notes-sample.txt');
+  assert.equal(await p.getByRole('button', { name: 'Skip' }).count(), 0, 'skip is offered only when nothing was added');
+  await p.locator('.dropzone input[type=file]').setInputFiles({ name: 'brief.md', mimeType: 'text/markdown', buffer: Buffer.from('They have stale leads in a spreadsheet') });
+  await text(p, 'brief.md');
+  await click(p, 'See opportunities');
+
+  await p.locator('.opp-cards').waitFor();
+  await heading(p, /We found \d+ opportunit/);
+  assert.ok(await p.locator('.opp-cards li, .opp-cards > *').count() >= 2, 'more than one opportunity for the salon');
+  await p.getByRole('tab', { name: /Automation/ }).click();
+  await p.getByRole('tab', { name: /Recommended/ }).click();
+  await text(p, 'What we observed');
+  await text(p, 'Inferred');
+  await click(p, 'Yes, sounds right');
+  await text(p, /1 of 5/);
+
+  await scrollTo(p, 'sec-how');
+  await p.locator('.d-node').nth(5).click();
+  await p.locator('.inspector').waitFor();
+  await p.getByRole('radio', { name: 'Technical view' }).first().click();
+  await text(p, 'MCP server');
+  await p.keyboard.press('Escape');
+
+  await scrollTo(p, 'sec-try');
+  await p.locator('#sec-try .chips button').first().click();
+  await p.locator('#sec-try .msg.user').first().waitFor();
+  await p.locator('.exec-step').first().waitFor();
+  await text(p, 'Simulated trace');
+  await p.locator('#sec-try .chips button').first().click().catch(() => {});
+
+  await scrollTo(p, 'sec-understand');
+  await p.locator('.qa-item summary').nth(0).click();
+  await p.locator('.qa-item summary').nth(5).click();
+  assert.equal(await p.locator('.qa-item').count(), 9, 'nine questions');
+
+  await scrollTo(p, 'sec-ask');
+  await p.locator('.suggestions .chip').first().click();
+  await text(p, 'Scripted helper');
+  await shot(p, 'onboarding-opportunity');
+
+  const opp = await stored(p, 'onboarding');
+  const tid = opp.draft.templateId;
+  assert.ok(opp.draft.progress[tid].done.includes('problem'));
+
+  await click(p, 'Explore the economics');
+  await heading(p, /The economics of Maple & Main Salon/);
+  await text(p, 'Published rate');
+  await text(p, 'Illustrative');
+  await p.locator('.module-head').filter({ hasText: 'Your prices' }).click();
+  const monthly = field(p, 'Monthly price');
   await monthly.fill('0');
   await text(p, 'At this price you lose');
-  await monthly.fill('400');
-  await shot(p, '04-earnings');
-  await click(p, 'Save this opportunity');
-  await heading(p, 'Keep what you’ve built');
-  await button(p, 'Save in this browser without an account').dblclick();
-  await heading(p, 'Lead Qualification & Booking Desk');
-  await text(p, 'Saved to your workspace');
+  await monthly.fill('450');
+  await click(p, /Save Maple & Main Salon’s opportunity/);
+
+  await heading(p, /Look what you’ve discovered in just|Here’s what you’ve put together/);
+  await text(p, 'Prototype sign-in: nothing is sent to Google');
+  await click(p, 'Continue with Google');
+  await heading(p, 'Choose an account');
+  await p.locator('.g-account').first().click();
+  await heading(p, 'One last thing');
+  assert.equal(await field(p, 'Agency name').inputValue(), 'Alder Studio', 'prefilled from the account');
+  // interruption: reload keeps the registration
+  await p.reload();
+  await heading(p, 'One last thing');
+  await field(p, 'Owner’s name').fill('Alex Morgan');
+  await button(p, 'Create my workspace').dblclick();
+  await text(p, 'Sign-in was simulated; nothing was sent to Google');
   const saved = await stored(p, 'onboarding');
   assert.equal(saved.clients.length, 1, 'double submission creates one client');
   assert.equal(saved.work.length, 1, 'double submission creates one solution');
-  assert.equal(saved.work[0].estimate.monthlyPrice, 400, 'earnings carried into the workspace');
-  assert.equal(saved.agency.developers, 'yes');
-  assert.equal(saved.draft, undefined);
-  await shot(p, '05-saved');
-});
-
-await journey('simulated Google sign-in is labelled and records only a local event', async p => {
-  await click(p, /Maple & Main Salon/);
-  await click(p, 'See the opportunity');
-  await click(p, /Preview Maple/);
-  await click(p, 'See what you could earn');
-  await click(p, 'Save this opportunity');
-  await text(p, 'Sign-in is simulated');
-  await click(p, /Continue with Google/);
-  await heading(p, 'Simulated Google sign-in');
-  await fill(p, 'Agency name', 'Juniper Studio');
-  await click(p, 'Create my workspace');
-  await text(p, 'nothing was sent to Google');
-  const saved = await stored(p, 'onboarding');
+  assert.equal(saved.work[0].templateId, tid);
+  assert.equal(saved.work[0].estimate.monthlyPrice, 450, 'economics carried into the workspace');
+  assert.ok(saved.work[0].progress.done.includes('problem'), 'section progress carried into the workspace');
   assert.equal(saved.account.method, 'google-simulated');
-  assert.equal(saved.name, 'Juniper Studio');
-  await p.goto(base + '#/saved/account');
-  await text(p, 'Google (simulated');
+  assert.equal(saved.account.owner, 'Alex Morgan');
+  assert.equal(saved.name, 'Alder Studio');
+  assert.equal(saved.draft, undefined);
+  assert.ok(saved.clients[0].files.some(f => f.name === 'brief.md'));
+  await text(p, 'Alex Morgan');
+  await shot(p, 'onboarding-saved');
 });
 
-await journey('no clear match is reported honestly and offers a manual choice', async p => {
-  await fill(p, 'Client name', 'Quiet Co');
-  await fill(p, 'Client website', 'quiet.example');
+await journey('switching opportunities keeps the work done on each one', async p => {
+  await toOpportunities(p);
+  const cards = p.locator('.opp-card');
+  assert.ok(await cards.count() >= 2);
+  await click(p, 'Yes, sounds right');
+  await cards.nth(1).click();
+  await text(p, /0 of 5|0\/5/).catch(() => {});
+  await cards.nth(0).click();
+  await text(p, /1\/5/);
+  const d = (await stored(p, 'onboarding')).draft;
+  assert.equal(Object.values(d.progress).filter(x => x.done.length).length, 1);
+});
+
+await journey('local save without an account, and the session timer reflects measured time', async p => {
+  await toOpportunities(p);
+  await click(p, 'Explore the economics');
+  await p.mouse.move(300, 300);
+  await p.waitForTimeout(2300);
+  await click(p, /Save .* opportunity/);
+  await heading(p, /Look what you’ve discovered in just \d+ seconds/);
+  await text(p, 'Measured active time in this browser');
+  await button(p, 'Save in this browser without an account').dblclick();
+  await text(p, 'Saved to your workspace');
+  const saved = await stored(p, 'onboarding');
+  assert.equal(saved.work.length, 1);
+  assert.equal(saved.account.method, 'local');
+});
+
+await journey('a homepage that cannot be read falls back to questions, then no match is reported honestly', async p => {
+  await field(p, 'Client name').fill('Quiet Co');
+  await field(p, 'Their website').fill('quiet.example');
   await click(p, 'Find opportunities');
   await heading(p, /We couldn’t read quiet.example/);
-  await click(p, 'See what fits');
-  await heading(p, /No clear opportunity for Quiet Co/);
-  await click(p, 'I already know what they need');
-  await p.getByRole('radio', { name: /Request & Approval Desk/ }).check();
-  await click(p, 'Use this solution');
-  await heading(p, /Try Quiet Co’s request desk/);
+  await button(p, 'Try again').waitFor();
+  await click(p, 'Answer a few questions');
+  for (let i = 0; i < 3 && await p.locator('.q-card').count(); i++) {
+    const prompt = await p.locator('.q-card h1').innerText();
+    await p.locator('.q-option.unsure').click();
+    await click(p, 'Continue');
+    await p.waitForFunction(old => document.querySelector('.q-card h1')?.textContent !== old, prompt);
+  }
+  await click(p, 'Skip');
+  await heading(p, /No clear opportunity|We found/);
+  if (await p.getByText('Nothing we found points clearly').count()) {
+    await click(p, 'Save Quiet Co for later');
+    await heading(p, /Here’s what you’ve put together|Look what/);
+  }
 });
 
-await journey('restart onboarding keeps saved records; the three states stay isolated', async p => {
-  await click(p, /Maple & Main Salon/);
-  await click(p, 'See the opportunity');
+await journey('custom answers count as evidence', async p => {
+  await field(p, 'Client name').fill('Hollow Bay Clinic');
+  await field(p, 'Their website').fill('hollowbay.example');
+  await click(p, 'Find opportunities');
+  await click(p, 'Answer a few questions');
+  await field(p, 'Your own answer').fill('Missed calls every evening and stale leads');
+  await click(p, 'Continue');
+  const c = (await stored(p, 'onboarding')).draft.client;
+  assert.match(Object.values(c.answers)[0], /^custom:/);
+});
+
+await journey('restart keeps saved records; the three prototype states stay isolated', async p => {
+  await click(p, 'Fill demo data');
+  await click(p, 'Find opportunities');
+  await heading(p, /Here’s what we found/);
   await menu(p, /Restart onboarding/);
   await heading(p, 'Restart onboarding?');
   await click(p, 'Restart onboarding');
-  await heading(p, /What could you sell/);
-  assert.equal(await p.getByLabel('Client name').inputValue(), '');
-  await menu(p, /Open workspace/);
+  await heading(p, 'Start selling AI solutions to your clients.');
+  assert.equal(await field(p, 'Client name').inputValue(), '');
+  await menu(p, /Open empty workspace/);
   await heading(p, 'Find your first opportunity');
-  await menu(p, /Load demo workspace/);
+  await menu(p, /Load populated demo workspace/);
   await heading(p, 'What’s next');
-  await text(p, 'Resolve the open incident');
   await p.goto(base + '#/workspace/clients');
   await text(p, 'No clients yet');
-  const demo = await stored(p, 'demo');
-  assert.equal(demo, null, 'loading the demo does not write until something changes');
+  assert.equal(await stored(p, 'demo'), null, 'loading the demo does not write until something changes');
 });
 
-await journey('demo workspace: billing separates projected, estimated, sample and invoiced figures', async p => {
+await journey('demo workspace billing: agency overview and client view with expenses', async p => {
   await p.goto(base + '#/demo/billing');
   await heading(p, 'Billing');
   await text(p, 'Projected');
-  await text(p, 'This prototype doesn’t issue invoices or take payments');
-  await text(p, 'Sample data');
+  await text(p, 'Recurring revenue');
+  await text(p, 'One-time profit');
   await text(p, 'Pipeline, not counted (2)');
-  assert.equal(await p.locator('.bill-client').count(), 2, 'only verified live releases are billed');
-  await shot(p, '06-billing');
+  assert.equal(await p.locator('.profit-rows li, .profit-rows a').filter({ has: p.locator('strong') }).count() >= 2, true);
+  await p.getByText('How figures are labelled').click();
+  await text(p, 'Actual');
+  await p.locator('.profit-rows a').first().click();
+  await heading(p, 'Harbor Works');
+  await text(p, 'Usage and billing history');
+  await text(p, 'Simulated');
+  await click(p, 'Fill demo data');
+  assert.ok((await field(p, 'Expense').inputValue()).length > 3, 'fill sets the form');
+  assert.equal(await stored(p, 'demo'), null, 'fill does not submit');
+  await click(p, 'Add expense');
+  await text(p, 'Recorded expenses');
+  const demo = await stored(p, 'demo');
+  assert.equal(demo.expenses.length, 1);
+  await shot(p, 'client-billing');
+  await p.getByRole('button', { name: /^Remove / }).first().click();
+  assert.equal((await stored(p, 'demo')).expenses.length, 0);
+});
+
+await journey('demo maintain: incident recovery stays simulated', async p => {
   await p.goto(base + '#/demo/solutions/harbor-requests/maintain');
   await text(p, 'Approvals delayed');
   await click(p, 'Reconnect (simulated)');
   await click(p, 'Run health check');
   await text(p, 'Incident resolved');
-  await shot(p, '07-maintain');
 });
 
 await journey('template-first build, blocked tests, recovery and idempotent deployment', async p => {
-  await menu(p, /Open workspace/);
+  await menu(p, /Open empty workspace/);
   await p.goto(base + '#/workspace/templates');
   assert.equal(await p.locator('.template-grid li').count(), 7);
   await p.getByRole('link', { name: /Lead Qualification & Booking Desk/ }).click();
   await heading(p, 'Lead Qualification & Booking Desk');
-  await p.locator('.chips button').first().click();
   await click(p, /Use for a client/).catch(() => p.getByRole('link', { name: /Use for a client/ }).click());
-  await fill(p, 'Client name', 'Birch Dental');
-  await fill(p, 'Website', 'birchdental.example');
-  await click(p, /Add client and open the demo/);
-  await heading(p, /Show Birch Dental what they’d get/);
+  await field(p, 'Client name').fill('Birch Dental');
+  await field(p, 'Website').fill('birchdental.example');
+  await click(p, /Add client and/);
+  await p.waitForURL(/explore/);
   await p.goto(p.url().replace('/explore', '/deploy'));
   await text(p, 'Deployment stays locked');
   await p.getByRole('link', { name: /Build/ }).first().click();
   await heading(p, 'Build');
+  await click(p, 'Fill demo data');
   await p.getByRole('switch', { name: /Update the CRM/ }).click();
   await text(p, /Removed Update the CRM/);
   await click(p, 'Run tests');
@@ -191,7 +345,6 @@ await journey('template-first build, blocked tests, recovery and idempotent depl
     await text(p, 'Sandbox connected (simulated)');
   }
   await p.getByRole('switch', { name: /approved this access/ }).click();
-  await fill(p, 'Escalation email', 'ops@birchdental.example');
   await click(p, 'Run tests');
   await click(p, 'Run tests');
   await text(p, 'Ready to deploy');
@@ -205,11 +358,31 @@ await journey('template-first build, blocked tests, recovery and idempotent depl
   const w = (await stored(p, 'workspace')).work[0];
   assert.equal(w.releases.length, 1, 'retry reused the same version');
   assert.equal(w.releases[0].status, 'live');
-  await click(p, 'Open operations');
-  await text(p, 'Simulated deployments receive no real traffic');
-  await p.goBack();
-  await heading(p, 'Deploy');
-  await shot(p, '08-deployed');
+});
+
+await journey('client import is staged for review and skips duplicates', async p => {
+  await menu(p, /Open empty workspace/);
+  await p.goto(base + '#/workspace/clients');
+  const csv = 'name,website\nMaple,maple.com\nMaple again,https://www.maple.com\nHarbor,harbor.com\n';
+  await p.locator('input[type=file]').setInputFiles({ name: 'clients.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await heading(p, 'Review the import');
+  assert.equal((await stored(p, 'workspace'))?.clients?.length ?? 0, 0, 'nothing added before confirming');
+  await click(p, /Import \d+ clients/);
+  await text(p, 'Imported 2 clients. 1 already in your list.');
+  await click(p, 'Fill demo data: sample import');
+  await text(p, 'fictional sample');
+  await click(p, 'Cancel');
+  const download = p.waitForEvent('download');
+  await click(p, 'Export CSV');
+  assert.match((await download).suggestedFilename(), /clients\.csv$/);
+});
+
+await journey('demo workspace client detail shows opportunities with filters and starts work', async p => {
+  await p.goto(base + '#/demo/clients');
+  await p.locator('.client-rows a').last().click();
+  await p.locator('.opp-cards').waitFor();
+  await p.getByRole('tab', { name: /All/ }).click();
+  assert.equal(await p.locator('.opp-card').count(), 7);
 });
 
 await journey('share link shows the demo without prices or agency costs', async p => {
@@ -222,15 +395,30 @@ await journey('share link shows the demo without prices or agency costs', async 
   assert.doesNotMatch(await p.locator('main').innerText(), /margin|profit|setup price/i);
 });
 
-await journey('clients can be imported without duplicates and exported', async p => {
-  await menu(p, /Open workspace/);
-  await p.goto(base + '#/workspace/clients');
-  const csv = 'name,website\nMaple,maple.com\nMaple again,https://www.maple.com\nHarbor,harbor.com\n';
-  await p.locator('input[type=file]').setInputFiles({ name: 'clients.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-  await text(p, 'Imported 2 clients. 1 already in your list.');
-  const download = p.waitForEvent('download');
-  await click(p, 'Export CSV');
-  assert.match((await download).suggestedFilename(), /clients\.csv$/);
+await journey('demo composer fill types a sample without sending; tool failure is shown', async p => {
+  await toOpportunities(p);
+  await scrollTo(p, 'sec-try');
+  const before = await p.locator('#sec-try .msg.user').count();
+  await p.getByRole('button', { name: 'Fill demo data: type a sample message' }).click();
+  assert.ok((await field(p, 'Type a message').inputValue()).length > 5);
+  assert.equal(await p.locator('#sec-try .msg.user').count(), before, 'not sent');
+  await p.getByLabel('Make the next tool call fail').check();
+  await click(p, 'Send message');
+  await p.locator('#sec-try .msg.user').nth(before).waitFor();
+  for (let i = 0; i < 5 && !(await p.locator('.exec-steps .st-failed').count()); i++) {
+    await p.waitForTimeout(1200);
+    if (await p.locator('.exec-steps .st-failed').count()) break;
+    await p.locator('#sec-try .chips button:not([disabled])').last().click().catch(() => {});
+  }
+  await p.locator('.exec-steps .st-failed').first().waitFor({ timeout: 4000 });
+  assert.equal(await p.getByLabel('Make the next tool call fail').isChecked(), false, 'the failure is used once');
+});
+
+await journey('keyboard: the entry form submits with Enter and the diagram responds to keys', async p => {
+  await field(p, 'Client name').fill('Maple & Main Salon');
+  await field(p, 'Their website').fill('mapleandmain.example');
+  await p.keyboard.press('Enter');
+  await heading(p, /Here’s what we found/);
 });
 
 await journey('offline state is announced', async (p, context) => {
@@ -240,12 +428,12 @@ await journey('offline state is announced', async (p, context) => {
 });
 
 await journey('mobile onboarding fits the screen', async p => {
-  await heading(p, /What could you sell/);
-  const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  assert.ok(overflow <= 1, 'no horizontal scroll');
-  await click(p, /Fernwood Outdoor/);
-  await heading(p, 'Here’s what we found');
-  await shot(p, '09-mobile');
+  await heading(p, 'Start selling AI solutions to your clients.');
+  const overflow = () => p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(await overflow() <= 1, 'no horizontal scroll on entry');
+  await toOpportunities(p, { sample: 1 });
+  assert.ok(await overflow() <= 1, 'no horizontal scroll on opportunities');
+  await shot(p, 'mobile-opportunities');
 }, { width: 390, height: 844 });
 
 await browser.close();

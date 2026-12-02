@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { blankDraft, demoWorkspace, emptyWorkspace, migrateV7, type Mode, type Workspace } from './model';
+import { blankDraft, demoWorkspace, emptyWorkspace, migrateV7, normalizeDraft, type Mode, type Workspace } from './model';
 
 const prefix = 'agency-kit-v8:';
 const previous = 'agency-kit-v7:';
@@ -33,6 +33,8 @@ export function load(mode: Mode): Workspace {
     }
   }
   const resolved = state ?? initial(mode);
+  if (resolved.draft) resolved.draft = normalizeDraft(resolved.draft);
+  resolved.expenses ??= [];
   cache.set(mode, resolved);
   return resolved;
 }

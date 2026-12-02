@@ -4,3 +4,7 @@ export * from '../src/product/discovery';
 export * from '../src/product/model';
 export * from '../src/product/conversation';
 export { csvParse, importRows } from '../src/product/tabular';
+export * from '../src/product/intake';
+export * from '../src/product/samples';
+export * from '../src/product/advisor';
+export * from '../src/product/billing';

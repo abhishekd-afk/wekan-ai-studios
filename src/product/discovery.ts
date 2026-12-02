@@ -7,10 +7,10 @@ export type SiteRead = {
   url?: string; title?: string; description?: string; siteName?: string; headings?: string[]; links?: string[]; excerpt?: string;
   tech?: Tech[]; products?: Product[]; productSource?: string; error?: string; at: string;
 };
-export type Evidence = { templateId: string; label: string; quote: string; source: 'site' | 'told' | 'note'; weight: number };
+export type Evidence = { templateId: string; label: string; quote: string; source: 'site' | 'told' | 'note' | 'answer' | 'file'; weight: number };
 export type Kind = 'beauty' | 'health' | 'home' | 'professional' | 'retail' | 'organization' | 'general';
 
-export type ClientFacts = { name: string; website: string; site?: SiteRead; told: string[]; note: string };
+export type ClientFacts = { name: string; website: string; site?: SiteRead; told: string[]; note: string; files?: { name: string; text?: string }[]; extra?: Evidence[] };
 
 type Signal = { template: string; label: string; pattern: RegExp; weight: number };
 
@@ -78,28 +78,40 @@ export function evidenceFor(facts: ClientFacts): Evidence[] {
     const need = needs.find(n => n.id === id);
     if (need) found.push({ templateId: need.template, label: need.label, quote: 'You told us', source: 'told', weight: 5 });
   }
-  const clauses = facts.note.split(/[.?!;\n]+/).filter(c => c.trim() && !negated.test(c));
-  const note = clauses.join('. ');
-  for (const s of signals) {
-    const match = s.pattern.exec(note);
-    if (match) found.push({ templateId: s.template, label: s.label, quote: '“' + quoteAround(note, match).replace(/^…|…$/g, '') + '”', source: 'note', weight: s.weight + 2 });
-  }
+  found.push(...textEvidence(facts.note, 'note'));
+  for (const f of facts.files ?? []) if (f.text) found.push(...textEvidence(f.text, 'file').map(e => ({ ...e, quote: e.quote + ' · ' + f.name })));
+  found.push(...(facts.extra ?? []));
   return found;
+}
+
+/** Signals in text the agency wrote or uploaded. Negated clauses are ignored. */
+export function textEvidence(text: string, source: 'note' | 'answer' | 'file'): Evidence[] {
+  const clauses = text.split(/[.?!;\n]+/).filter(c => c.trim() && !negated.test(c));
+  const clean = clauses.join('. ');
+  const out: Evidence[] = [];
+  for (const s of signals) {
+    const match = s.pattern.exec(clean);
+    if (match) out.push({ templateId: s.template, label: s.label, quote: '“' + quoteAround(clean, match).replace(/^…|…$/g, '') + '”', source, weight: s.weight + 2 });
+  }
+  return out;
 }
 
 export type Match = { template: Template; score: number; reasons: Evidence[]; confidence: 'strong' | 'possible' };
 
-export function discover(facts: ClientFacts): Match[] {
+/** Every template with its score, strongest first. Negative evidence lowers a score but is never shown as a reason. */
+export function rank(facts: ClientFacts): Match[] {
   const evidence = evidenceFor(facts);
   const shopifyConfirmed = evidence.some(e => e.templateId === 'shopify' && e.weight >= 4);
   return templates.map(template => {
-    const reasons = evidence.filter(e => e.templateId === template.id)
+    const mine = evidence.filter(e => e.templateId === template.id)
       .filter((e, i, all) => all.findIndex(x => x.label === e.label && x.source === e.source) === i);
-    let score = reasons.reduce((sum, e) => sum + e.weight, 0);
+    let score = mine.reduce((sum, e) => sum + e.weight, 0);
     if (template.id === 'shopify' && !shopifyConfirmed) score = Math.min(score, 1);
-    return { template, score, reasons, confidence: score >= 5 ? 'strong' as const : 'possible' as const };
-  }).filter(m => m.score >= 3).sort((a, b) => b.score - a.score || templates.indexOf(a.template) - templates.indexOf(b.template));
+    return { template, score, reasons: mine.filter(e => e.weight > 0), confidence: score >= 5 ? 'strong' as const : 'possible' as const };
+  }).sort((a, b) => b.score - a.score || templates.indexOf(a.template) - templates.indexOf(b.template));
 }
+
+export const discover = (facts: ClientFacts): Match[] => rank(facts).filter(m => m.score >= 3);
 
 const kinds: [Kind, RegExp][] = [
   ['beauty', /\b(salon|hair|barber|beauty|spa|nails?|lash|brow|stylist|massage)\b/i],
@@ -217,4 +229,7 @@ export async function readSite(website: string, signal?: AbortSignal): Promise<S
 }
 
 export const sourceLabel = (e: Evidence, site?: SiteRead) =>
-  e.source === 'told' ? 'You told us' : e.source === 'note' ? 'From your note' : site?.status === 'fictional' ? 'Fictional example site' : 'Read from their homepage';
+  e.source === 'told' ? 'You told us' : e.source === 'answer' ? 'Your answer' : e.source === 'note' ? 'From your note' : e.source === 'file' ? 'From your file'
+  : site?.status === 'fictional' ? 'Fictional example site' : 'Read from their homepage';
+
+export const isObserved = (e: Evidence) => e.source === 'site';

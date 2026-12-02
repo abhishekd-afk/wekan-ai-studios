@@ -1,14 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, Check, CirclePause, CirclePlay, Link2, Lock, RotateCcw, ShoppingBag } from 'lucide-react';
+import { ArrowUp, Check, CirclePause, CirclePlay, Link2, Lock, RotateCcw, ShoppingBag, WandSparkles } from 'lucide-react';
 import type { Template } from './catalogue';
 import { act, startDemo, tourFor, type Chip, type DemoClient, type DemoContext, type DemoState, type Msg, type Widget } from './conversation';
+import { ExecutionCanvas, type View } from './Diagram';
 import type { SiteRead } from './discovery';
+import { sampleMessages } from './samples';
 import { reduceMotion } from './ui';
 
 export type DemoProps = {
   t: Template; client: DemoClient; caps: string[]; assistantName: string; approval: boolean;
   variant?: 'stage' | 'compact'; site?: SiteRead; share?: string; onInteract?: () => void;
+  /** Shows the execution canvas beside the demo. */
+  canvas?: boolean; view?: View; onView?: (v: View) => void;
+  /** Keeps the conversation when the user switches away and back. */
+  memoryKey?: string;
+  /** Incrementing this number starts the guided walkthrough. */
+  play?: number; onTourDone?: () => void;
 };
+
+const memory = new Map<string, { key: string; state: DemoState }>();
 
 export function shareLink(t: Template, client: DemoClient, caps: string[], approval: boolean) {
   const q = new URLSearchParams({ n: client.name, h: client.host, k: client.kind, c: caps.join(','), a: approval ? '1' : '0' });
@@ -50,8 +60,10 @@ function Card({ w, spent, run }: { w: Widget; spent?: boolean; run: (c: Chip) =>
   }
 }
 
-function Chat({ ctx, state, shown, run, placeholder, compact, typing }: { ctx: DemoContext; state: DemoState; shown: number; run: (input: { action?: string; text?: string; label?: string }) => void; placeholder: string; compact?: boolean; typing: boolean }) {
+function Chat({ ctx, state, shown, run, placeholder, compact, typing, onInspect, inspected }: { ctx: DemoContext; state: DemoState; shown: number; run: (input: { action?: string; text?: string; label?: string }) => void; placeholder: string; compact?: boolean; typing: boolean; onInspect?: (id: number) => void; inspected?: number }) {
   const [text, setText] = useState('');
+  const fills = useRef(0);
+  const samples = sampleMessages[ctx.t.id] ?? [];
   const log = useRef<HTMLDivElement>(null);
   const visible = state.messages.slice(0, shown);
   const last = visible.at(-1);
@@ -68,19 +80,28 @@ function Chat({ ctx, state, shown, run, placeholder, compact, typing }: { ctx: D
       {visible.map(m => <div key={m.id} className={'msg ' + m.from}>
         {m.text && <p>{m.text}</p>}
         {m.widget && <Card w={m.widget} spent={m.spent || typing} run={c => run({ action: c.action, label: c.label })}/>}
+        {onInspect && m.trace && <button type="button" className={'how-link' + (inspected === m.trace.id ? ' on' : '')} onClick={() => onInspect(m.trace!.id)}>{inspected === m.trace.id ? 'Shown on the right' : 'How this worked'}</button>}
       </div>)}
       {typing && <div className="msg bot typing" aria-label="Assistant is typing"><span/><span/><span/></div>}
     </div>
     {!typing && last?.chips && <div className="chips">{last.chips.map(c => <button key={c.action + c.label} onClick={() => run({ action: c.action, label: c.label })}>{c.label}</button>)}</div>}
-    <form className="composer" onSubmit={submit}><input value={text} onChange={e => setText(e.target.value)} placeholder={placeholder} aria-label="Type a message"/><button aria-label="Send message" disabled={!text.trim() || typing}><ArrowUp size={16}/></button></form>
+    <form className="composer" onSubmit={submit}><input value={text} onChange={e => setText(e.target.value)} placeholder={placeholder} aria-label="Type a message"/>
+      {samples.length > 0 && <button type="button" className="fill-mini" title="Fill demo data" aria-label="Fill demo data: type a sample message" onClick={() => { setText(samples[fills.current++ % samples.length]); }}><WandSparkles size={15}/></button>}
+      <button aria-label="Send message" disabled={!text.trim() || typing}><ArrowUp size={16}/></button></form>
   </div>;
 }
 
-export function Demo({ t, client, caps, assistantName, approval, variant = 'stage', site, share, onInteract }: DemoProps) {
-  const ctx: DemoContext = useMemo(() => ({ t, client, caps, assistantName: assistantName.trim() || 'Assistant', approval }), [t, client, caps, assistantName, approval]);
-  const configKey = [t.id, client.name, client.kind, [...caps].sort().join(','), approval].join('|');
-  const [state, setState] = useState(() => startDemo(ctx));
-  const [shown, setShown] = useState(1);
+export function Demo({ t, client, caps, assistantName, approval, variant = 'stage', site, share, onInteract, canvas, view: viewProp, onView, memoryKey, play: playSignal, onTourDone }: DemoProps) {
+  const ctx: DemoContext = useMemo(() => ({ t, client, caps, assistantName: assistantName.trim() || 'Assistant', approval }), [t, client.name, client.kind, client.host, client.products?.length, caps.join(','), assistantName, approval]);
+  const configKey = [t.id, client.name, client.kind, [...caps].sort().join(','), approval, assistantName.trim()].join('|');
+  const remembered = memoryKey ? memory.get(memoryKey) : undefined;
+  const [state, setStateRaw] = useState(() => remembered?.key === configKey ? remembered.state : startDemo(ctx));
+  const setState = (next: DemoState) => { setStateRaw(next); if (memoryKey) memory.set(memoryKey, { key: configKey, state: next }); };
+  const [shown, setShown] = useState(() => remembered?.key === configKey ? remembered.state.messages.length : 1);
+  const [ownView, setOwnView] = useState<View>('business');
+  const view = viewProp ?? ownView;
+  const [failNext, setFailNext] = useState(false);
+  const [inspected, setInspected] = useState<number>();
   const [typing, setTyping] = useState(false);
   const [tour, setTour] = useState<{ playing: boolean; step: number } | null>(null);
   const [updated, setUpdated] = useState(false);
@@ -103,7 +124,9 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
     if (typing) return;
     if (!fromTour) setTour(null);
     onInteract?.();
-    const next = act(ctx, state, input);
+    const next = act(ctx, state, input, { fail: failNext });
+    if (failNext && next.traces.at(-1)?.failed) setFailNext(false);
+    setInspected(undefined);
     let userIndex = next.messages.length - 1;
     while (userIndex >= 0 && next.messages[userIndex].from !== 'user') userIndex--;
     setState(next);
@@ -115,7 +138,7 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
 
   useEffect(() => {
     if (!tour?.playing || typing) return;
-    if (tour.step >= steps.length) { setTour({ playing: false, step: tour.step }); return; }
+    if (tour.step >= steps.length) { setTour({ playing: false, step: tour.step }); onTourDone?.(); return; }
     const id = window.setTimeout(() => {
       const step = steps[tour.step];
       run({ action: step.action, label: labelFor(state.messages, step.action) ?? step.label }, true);
@@ -124,7 +147,9 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
     return () => clearTimeout(id);
   }, [tour, typing]);
 
-  function reset() { clearTimeout(timer.current); setState(startDemo(ctx)); setShown(1); setTyping(false); setTour(null); }
+  function reset() { clearTimeout(timer.current); setState(startDemo(ctx)); setShown(1); setTyping(false); setTour(null); setInspected(undefined); }
+  const lastPlay = useRef(playSignal);
+  useEffect(() => { if (playSignal !== undefined && playSignal !== lastPlay.current) { lastPlay.current = playSignal; play(); } }, [playSignal]);
   function play() {
     if (tour && !tour.playing && tour.step < steps.length && tour.step > 0) { setTour({ ...tour, playing: true }); return; }
     clearTimeout(timer.current); setState(startDemo(ctx)); setShown(1); setTyping(false); setTour({ playing: true, step: 0 });
@@ -137,7 +162,10 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
 
   const caption = tour && tour.step > 0 ? steps[Math.min(tour.step, steps.length) - 1]?.caption : '';
   const placeholder = t.surface === 'chatgpt' ? 'Ask ' + client.name + ' anything' : 'Type a message';
-  const chat = <Chat ctx={ctx} state={state} shown={shown} run={run} placeholder={placeholder} compact={variant === 'compact'} typing={typing}/>;
+  const visibleTraces = state.messages.slice(0, shown).filter(m => m.trace).map(m => m.trace!);
+  const trace = visibleTraces.find(x => x.id === inspected) ?? visibleTraces.at(-1);
+  const chat = <Chat ctx={ctx} state={state} shown={shown} run={run} placeholder={placeholder} compact={variant === 'compact'} typing={typing} onInspect={canvas ? setInspected : undefined} inspected={canvas ? trace?.id : undefined}/>;
+  const exec = canvas && <ExecutionCanvas t={t} trace={typing ? undefined : trace} view={view} onView={v => { setOwnView(v); onView?.(v); }} failNext={failNext} onFailNext={setFailNext} count={visibleTraces.length}/>;
   const controls = <div className="demo-controls">
     {tour?.playing ? <button className="btn-ghost sm" onClick={() => setTour({ ...tour, playing: false })}><CirclePause size={16}/> Pause</button>
       : <button className="btn-ghost sm" onClick={play}><CirclePlay size={16}/> {tour && tour.step >= steps.length ? 'Replay walkthrough' : tour && tour.step > 0 ? 'Resume walkthrough' : 'Play guided walkthrough'}</button>}
@@ -150,9 +178,9 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
   if (variant === 'compact') return <section className="demo compact" aria-label="Interactive demo" style={{ ['--hue' as string]: t.hue }}>{chat}{controls}{copied && <p className="copied" role="status">{copied}</p>}</section>;
 
   const hero = site && (site.status === 'read' || site.status === 'fictional') ? { title: site.description || site.title || client.name, note: site.status === 'fictional' ? 'Fictional example site' : 'Text from their homepage' } : undefined;
-  return <section className="demo" aria-label="Interactive demo" style={{ ['--hue' as string]: t.hue }}>
+  return <section className={'demo' + (canvas ? ' with-exec' : '')} aria-label="Interactive demo" style={{ ['--hue' as string]: t.hue }}>
     {controls}
-    <div className={'surface surface-' + t.surface}>
+    <div className="demo-split"><div className={'surface surface-' + t.surface}>
       {t.surface === 'website' && <>
         <div className="browser-bar"><span className="dots" aria-hidden="true"><i/><i/><i/></span><span className="address"><Lock size={11}/>{client.host || 'client-website.com'}</span></div>
         <div className="site">
@@ -169,7 +197,7 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
         <aside aria-hidden="true"><strong>{client.name}</strong><span className="active">{t.surface === 'console' ? 'Campaigns' : assistantName || 'Assistant'}</span><span>{t.surface === 'console' ? 'Contacts' : 'Policies'}</span><span>{t.surface === 'console' ? 'Results' : 'Requests'}</span></aside>
         {chat}
       </div>}
-    </div>
+    </div>{exec}</div>
     {copied && <p className="copied" role="status">{copied}</p>}
   </section>;
 }

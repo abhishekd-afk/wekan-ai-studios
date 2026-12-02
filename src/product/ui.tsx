@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, WandSparkles } from 'lucide-react';
 
 export function Field({ label, hint, children, error }: { label: string; hint?: string; error?: string; children: (id: string) => ReactNode }) {
   const id = useId();
@@ -82,6 +82,15 @@ export function NumberInput({ value, onChange, id, min = 0, max = 1e9, step = 'a
     }} onBlur={() => setText(String(value))} step={step}/>
     {suffix && <span className="affix">{suffix}</span>}
   </span>;
+}
+
+/** Fills the nearby inputs with fictional sample data. Never submits. Repeated clicks cycle through scenarios. */
+export function FillDemo({ onFill, count = 1, label = 'Fill demo data', className = '' }: { onFill: (i: number) => void; count?: number; label?: string; className?: string }) {
+  const n = useRef(0);
+  const [shown, setShown] = useState(0);
+  return <button type="button" className={'fill-demo ' + className} onClick={() => { onFill(n.current % count); n.current++; setShown(n.current); }}>
+    <WandSparkles size={14} aria-hidden="true"/>{label}{count > 1 && shown > 0 && <small>{(shown - 1) % count + 1}/{count}</small>}
+  </button>;
 }
 
 export const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

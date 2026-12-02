@@ -2,13 +2,15 @@ import { defaultCapabilities, enabledCapabilities, requiredIntegrations, templat
 import { discover, fictionalRead, fictionalSites, hostOf, kindOf, type SiteRead } from './discovery';
 import { defaultEstimate, type Builder, type Estimate, type ModelId } from './pricing';
 import type { DemoClient } from './conversation';
+import { answerEvidence, valueOverrides, type Answers } from './intake';
 
 export type Mode = 'onboarding' | 'workspace' | 'demo';
 export type AgencyFocus = 'web' | 'marketing' | 'ecommerce' | 'software' | 'automation';
 export type Developers = 'yes' | 'some' | 'no';
 export type Agency = { focus?: AgencyFocus; developers?: Developers };
 
-export type Client = { id: string; name: string; website: string; told: string[]; note: string; site?: SiteRead; createdAt: string; origin?: 'fictional' | 'imported' | 'earlier' };
+export type ClientFile = { name: string; size: number; type: string; text?: string; sample?: boolean };
+export type Client = { id: string; name: string; website: string; told: string[]; note: string; site?: SiteRead; createdAt: string; origin?: 'fictional' | 'imported' | 'earlier'; answers?: Answers; files?: ClientFile[] };
 
 export type Connection = 'none' | 'sandbox' | 'unavailable';
 export type Config = {
@@ -30,22 +32,44 @@ export type LogEntry = { at: string; text: string };
 export type Work = {
   id: string; clientId: string; templateId: string; createdAt: string; updatedAt: string; stage: Stage;
   config: Config; estimate: Estimate; tests?: TestRun; releases: Release[];
-  usage?: UsageRecord[]; usageIsSample?: boolean; incidents?: Incident[]; log?: LogEntry[];
+  usage?: UsageRecord[]; usageIsSample?: boolean; incidents?: Incident[]; log?: LogEntry[]; progress?: Progress;
 };
-export type DraftStage = 'client' | 'reading' | 'opportunity' | 'demo' | 'earnings' | 'save';
-export type Draft = { stage: DraftStage; client: Client; templateId: string; estimate?: Estimate; startedAt: string; updatedAt: string };
-export type Account = { method: 'google-simulated' | 'local'; name: string; email?: string; at: string };
-export type Workspace = { version: 8; name: string; agency: Agency; clients: Client[]; work: Work[]; draft?: Draft; ready?: boolean; account?: Account };
+export type DraftStage = 'client' | 'reading' | 'questions' | 'extra' | 'opportunities' | 'economics' | 'save';
+export type Section = 'problem' | 'how' | 'try' | 'understand' | 'ask';
+export type Progress = { viewed: Section[]; done: Section[]; opened?: string[]; interactions?: number };
+export type Registration = { step: 'account' | 'details'; name: string; email: string; agency: string; owner: string };
+export type Draft = {
+  stage: DraftStage; client: Client; templateId: string; startedAt: string; updatedAt: string;
+  /** Index of the intake question on screen. */
+  qStep: number;
+  estimates: Record<string, Estimate>; caps: Record<string, string[]>; progress: Record<string, Progress>;
+  /** Time measured while the tab was visible and in use. */
+  activeMs: number; firstValueMs?: number; economicsSeen?: boolean;
+  registration?: Registration;
+};
+export type Account = { method: 'google-simulated' | 'local'; name: string; email?: string; owner?: string; at: string };
+export type Expense = { id: string; clientId: string; workId?: string; label: string; amount: number; kind: 'one-time' | 'monthly'; at: string };
+export type Workspace = { version: 8; name: string; agency: Agency; clients: Client[]; work: Work[]; draft?: Draft; ready?: boolean; account?: Account; expenses?: Expense[] };
 
 export const stages: Stage[] = ['explore', 'earnings', 'build', 'test', 'deploy', 'maintain'];
-export const stageLabel: Record<Stage, string> = { explore: 'Explore', earnings: 'Earnings', build: 'Build', test: 'Test', deploy: 'Deploy', maintain: 'Maintain' };
+export const stageLabel: Record<Stage, string> = { explore: 'Explore', earnings: 'Economics', build: 'Build', test: 'Test', deploy: 'Deploy', maintain: 'Maintain' };
 export const deploySteps = ['Package the configuration', 'Provision hosting', 'Apply connections and secrets', 'Post-deployment health check'];
 
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
 
 export const blankClient = (): Client => ({ id: '', name: '', website: '', told: [], note: '', createdAt: now() });
-export const blankDraft = (): Draft => ({ stage: 'client', client: blankClient(), templateId: '', startedAt: now(), updatedAt: now() });
+export const blankDraft = (): Draft => ({ stage: 'client', client: blankClient(), templateId: '', startedAt: now(), updatedAt: now(), qStep: 0, estimates: {}, caps: {}, progress: {}, activeMs: 0 });
+
+const oldStages: Record<string, DraftStage> = { opportunity: 'opportunities', demo: 'opportunities', earnings: 'economics' };
+/** Brings a draft saved by an earlier build up to the current shape without losing the client or estimate. */
+export function normalizeDraft(d: Draft & { estimate?: Estimate }): Draft {
+  const out: Draft = { ...blankDraft(), ...d, client: { ...blankClient(), ...d.client } };
+  out.stage = oldStages[d.stage] ?? d.stage;
+  if (d.estimate && d.templateId && !out.estimates[d.templateId]) out.estimates = { ...out.estimates, [d.templateId]: d.estimate };
+  delete (out as { estimate?: Estimate }).estimate;
+  return out;
+}
 export const emptyWorkspace = (): Workspace => ({ version: 8, name: 'My agency', agency: {}, clients: [], work: [] });
 
 export const builderFor = (agency: Agency): Builder => agency.developers === 'no' ? 'implementation' : agency.developers === 'some' ? 'consultation' : 'team';
@@ -58,7 +82,14 @@ export function defaultConfig(t: Template, client?: Client): Config {
 }
 
 export function clientFacts(c: Client) {
-  return { name: c.name, website: c.website, site: c.site, told: c.told, note: c.note };
+  return { name: c.name, website: c.website, site: c.site, told: c.told, note: c.note, files: c.files, extra: answerEvidence(c, c.answers) };
+}
+export const baseFacts = (c: Client) => ({ ...clientFacts(c), extra: [] });
+
+/** Starting estimate for a client, using value assumptions their answers imply. */
+export function estimateFor(t: Template, c: Client, agency: Agency): Estimate {
+  const e = defaultEstimate(t, builderFor(agency));
+  return { ...e, value: { ...e.value, ...valueOverrides(c.answers, t.id) } };
 }
 export const matchesFor = (c: Client) => discover(clientFacts(c));
 export const clientKind = (c: Client) => kindOf(clientFacts(c));

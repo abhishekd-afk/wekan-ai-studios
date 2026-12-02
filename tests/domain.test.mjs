@@ -390,3 +390,185 @@ test('reader extracts only what the page says', () => {
   const products = parseProducts({ products: [{ title: 'Pack', variants: [{ price: '80.00', available: false }], images: [{ src: 'https://cdn.example/p.jpg' }] }] }, 'USD');
   assert.deepEqual(products[0], { title: 'Pack', price: 'USD 80.00', image: 'https://cdn.example/p.jpg', available: false, detail: undefined });
 });
+
+/* Adaptive intake (v9) */
+
+const siteFacts = (host, name) => ({ ...facts({ name, website: 'https://' + host }), site: k.fictionalRead(host) });
+const walk = (f, pick = (q, a) => k.demoAnswer(f, a, q)) => {
+  let a = {}; const asked = [];
+  for (let q = k.nextQuestion(f, a); q; q = k.nextQuestion(f, a)) { asked.push(q.id); a = { ...a, [q.id]: pick(q, a) }; }
+  return { a, asked };
+};
+
+test('intake always asks at least one and never more than three questions', () => {
+  for (const [host] of Object.entries(k.fictionalSites)) {
+    const f = siteFacts(host, 'Client');
+    assert.ok(k.nextQuestion(f, {}), host + ' asks a first question');
+    for (const pick of [undefined, q => q.options.find(o => o.unsure)?.id ?? q.options[0].id, q => q.options.at(-1).id]) {
+      const { asked } = walk(f, pick);
+      assert.ok(asked.length >= 1 && asked.length <= 3, `${host}: ${asked}`);
+      assert.equal(new Set(asked).size, asked.length, 'no question repeats');
+    }
+  }
+  const none = facts({ name: 'Unknown' });
+  assert.ok(walk(none).asked.length <= 3);
+});
+
+test('every question offers an unsure option and accepts custom answers', () => {
+  const f = siteFacts('mapleandmain.example', 'Maple & Main Salon');
+  let a = {};
+  for (let q = k.nextQuestion(f, a); q; q = k.nextQuestion(f, a)) {
+    assert.ok(q.options.some(o => o.unsure), q.id + ' has unsure');
+    assert.ok(q.options.length >= 2 && q.custom, q.id);
+    a = { ...a, [q.id]: k.demoAnswer(f, a, q) };
+  }
+});
+
+test('custom answers are read for the same signals as notes', () => {
+  const ev = k.answerEvidence({ name: 'X' }, { effort: 'custom:They have missed calls every weekend and stale leads in a spreadsheet' });
+  assert.ok(ev.length && ev.every(e => e.source === 'answer'));
+  assert.ok(ev.some(e => e.templateId === 'leads'));
+});
+
+test('changing an earlier answer drops the answers that depended on it', () => {
+  const a = { effort: 'enquiries', 'confirm-leads': 'yes', audience: 'customers' };
+  assert.deepEqual(k.answerAt(a, 0, 'effort', 'reports'), { effort: 'reports' });
+  assert.equal(k.answerAt(a, 1, 'confirm-leads', 'yes'), a, 'same answer keeps everything');
+  assert.deepEqual(Object.keys(k.answerAt(a, 2, 'audience', 'staff')), ['effort', 'confirm-leads', 'audience']);
+  const f = siteFacts('mapleandmain.example', 'Maple');
+  const first = k.questionAt(f, a, 0);
+  assert.equal(first.id, Object.keys(a)[0], 'question at a past step is rebuilt from earlier answers');
+});
+
+test('feedback describes only what the answer changed', () => {
+  const f = facts({ name: 'Blank' });
+  const q = k.nextQuestion(f, {});
+  const positive = q.options.find(o => o.boost && Object.values(o.boost).some(w => w > 0));
+  const msg = k.feedback(f, {}, { [q.id]: positive.id });
+  assert.match(msg, /points to|strengthens|Noted/);
+  assert.equal(k.feedback(f, {}, { [q.id]: 'unsure' }), 'Noted. We’ll keep looking.');
+});
+
+test('rank is ordered and negative answers reduce a template', () => {
+  const f = siteFacts('mapleandmain.example', 'Maple');
+  const r = k.rank(f);
+  for (let i = 1; i < r.length; i++) assert.ok(r[i - 1].score >= r[i].score);
+  const leadsBefore = r.find(m => m.template.id === 'leads').score;
+  const no = k.rank({ ...f, extra: k.answerEvidence(f, { 'confirm-leads': 'covered' }) }).find(m => m.template.id === 'leads').score;
+  assert.ok(no < leadsBefore, 'a “no” lowers the score');
+});
+
+/* Drafts and estimates */
+
+test('older drafts are brought up to date without losing the client or estimate', () => {
+  const tpl = t('leads');
+  const old = { stage: 'demo', client: { id: '', name: 'Old', website: 'old.example' }, templateId: 'leads', estimate: k.defaultEstimate(tpl, 'team'), startedAt: '', updatedAt: '' };
+  const d = k.normalizeDraft(old);
+  assert.equal(d.stage, 'opportunities');
+  assert.equal(d.client.name, 'Old');
+  assert.deepEqual(d.estimates.leads, old.estimate);
+  assert.equal('estimate' in d, false);
+  assert.equal(d.activeMs, 0); assert.deepEqual(d.progress, {}); assert.deepEqual(d.client.told, []);
+  assert.equal(k.normalizeDraft({ ...old, stage: 'earnings' }).stage, 'economics');
+});
+
+test('estimates use value assumptions implied by answers', () => {
+  const tpl = t('knowledge');
+  const c = { ...k.blankClient(), name: 'Big', answers: { 'confirm-knowledge': 'large' } };
+  const base = k.defaultEstimate(tpl, 'team');
+  const e = k.estimateFor(tpl, c, {});
+  const overrides = k.valueOverrides(c.answers, 'knowledge');
+  assert.equal(overrides.people, 250);
+  for (const [key, v] of Object.entries(overrides)) assert.equal(e.value[key], v);
+  assert.equal(e.volume, base.volume, 'answers never change usage silently');
+  assert.equal(k.estimateFor(tpl, c, { developers: 'no' }).builder, 'implementation');
+});
+
+/* Demo traces */
+
+test('every demo turn that calls tools records a simulated trace with estimated tokens', () => {
+  for (const tpl of k.templates) {
+    const ctx = { t: tpl, client: { name: 'Acme', host: 'acme.example', kind: 'general' }, caps: allCaps(tpl), assistantName: 'Acme assistant', approval: true };
+    let s = k.startDemo(ctx);
+    const chip = s.messages.at(-1).chips?.[0];
+    s = chip ? k.act(ctx, s, { action: chip.action, label: chip.label }) : k.act(ctx, s, { text: k.sampleMessages[tpl.id][0] });
+    for (const tr of s.traces) {
+      assert.ok(tr.request && tr.response, tpl.id);
+      assert.ok(tr.tokens.input > 0 && tr.tokens.output > 0, tpl.id + ' token estimate');
+      for (const st of tr.steps) assert.ok(['ok', 'held', 'skipped', 'failed', 'not-run'].includes(st.status));
+      assert.doesNotMatch(JSON.stringify(tr), /api[_-]?key|secret|password|Bearer /i, 'no credentials in traces');
+    }
+  }
+});
+
+test('a simulated tool failure is shown as failed and the reply says so', () => {
+  let failedSomewhere = false;
+  for (const tpl of k.templates) {
+    const ctx = { t: tpl, client: { name: 'Acme', host: 'acme.example', kind: 'general' }, caps: allCaps(tpl), assistantName: 'A', approval: true };
+    let s = k.startDemo(ctx);
+    for (const text of k.sampleMessages[tpl.id]) {
+      s = k.act(ctx, s, { text }, { fail: true });
+      const tr = s.traces.at(-1);
+      if (tr?.failed) {
+        failedSomewhere = true;
+        assert.ok(tr.steps.some(st => st.status === 'failed'), tpl.id);
+        assert.ok(!tr.steps.some((st, i) => i > tr.steps.findIndex(x => x.status === 'failed') && st.status === 'ok' && st.kind === 'tool'), tpl.id + ' no tool succeeds after a failure');
+        break;
+      }
+    }
+  }
+  assert.ok(failedSomewhere);
+});
+
+test('sample messages exist for every template and are understood by its demo', () => {
+  for (const tpl of k.templates) {
+    assert.ok(k.sampleMessages[tpl.id]?.length >= 2, tpl.id);
+    assert.ok(k.sampleMessages[tpl.id].some(m => k.intentFor(tpl.id, m)), tpl.id + ' understands at least one sample');
+  }
+});
+
+/* Advisor */
+
+test('the scripted advisor answers from the specification and offers reversible changes', () => {
+  const tpl = t('leads');
+  const ctx = { t: tpl, caps: allCaps(tpl), clientName: 'Maple', alternatives: k.rank(facts()).slice(1, 3), value: '$960/month' };
+  const cal = k.advise(ctx, 'What if they don’t use a calendar?');
+  assert.ok(cal.actions?.length && cal.actions.every(a => a.on === false));
+  assert.match(cal.text, /won’t work|not affected/);
+  const effort = k.advise(ctx, 'How long would it take to build?');
+  assert.match(effort.text, /hours/);
+  assert.equal(k.advise(ctx, 'what does it cost?').link, 'economics');
+  const unknown = k.advise(ctx, 'Tell me about the weather on Mars');
+  assert.match(unknown.text, /specification|can’t|only/i);
+  for (const q of k.sampleAdvisorQuestions) assert.ok(k.advise(ctx, q).text.length > 10, q);
+});
+
+/* Billing */
+
+test('billing counts only verified live releases and separates manual expenses', () => {
+  const w = k.demoWorkspace();
+  const p = k.portfolio(w);
+  assert.ok(p.live.length > 0 && p.pipeline.length > 0);
+  for (const x of p.live) assert.ok(k.liveRelease(x.w));
+  for (const c of w.clients) {
+    const l = k.clientLedger(w, c.id);
+    assert.ok(l.rows.every(x => x.live));
+    const close = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} ≈ ${b}`);
+    close(l.monthlyProfit, l.monthlyRevenue - l.monthlyCost);
+  }
+  const live = p.live[0];
+  const before = k.clientLedger(w, live.w.clientId);
+  w.expenses = [{ id: 'e1', clientId: live.w.clientId, label: 'Travel', amount: 120, kind: 'one-time', at: '' }, { id: 'e2', clientId: live.w.clientId, label: 'Tool', amount: 15, kind: 'monthly', at: '' }];
+  const after = k.clientLedger(w, live.w.clientId);
+  assert.ok(Math.abs(before.setupProfit - after.setupProfit - 120) < 0.01);
+  assert.ok(Math.abs(before.monthlyProfit - after.monthlyProfit - 15) < 0.01);
+  const other = w.clients.find(c => c.id !== live.w.clientId);
+  if (other) assert.deepEqual(k.clientLedger(w, other.id).expenses ?? [], []);
+});
+
+test('demo data samples are fictional and editable starting points', () => {
+  for (const c of k.sampleClients) assert.ok(k.isFictionalHost(k.hostOf(c.website)) || !c.website, c.name);
+  for (const a of k.sampleAccounts) assert.match(a.email, /\.example$/);
+  assert.equal(k.agencyFromEmail('sam@brightlane.example'), 'Brightlane');
+  assert.match(k.sampleImportCsv, /\.example/);
+});

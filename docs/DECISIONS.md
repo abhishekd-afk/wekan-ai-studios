@@ -64,3 +64,20 @@
 | Resumable, idempotent releases | Double-clicks, refreshes and retries never create duplicate versions. A live version stays live until its replacement passes. |
 | Hosting rates from per-app docs; model rates from the pricing page | The two published sources disagree on hosting. Logged as an approval item. |
 | Billing counts verified live releases only, with Projected / Estimated / Sample / Invoiced labels | Prevents pipeline estimates or sample usage from reading as revenue. |
+
+## v9 WeKan AI Kit experience (Dec 2, 2026)
+| Decision | Why |
+| --- | --- |
+| Brand is WeKan AI Kit; NitroStack named only as hosting and in pricing | Mandated. Founders buy the outcome; infrastructure appears where it explains cost or architecture. |
+| Agency questions removed from onboarding; builder defaults to "your team" and is editable in Economics | No agency questions before value is shown. |
+| Adaptive intake capped at three, stopping when evidence is sufficient | Relevance with the fewest questions. Every question has an unsure option; custom answers are read for the same signals as notes. |
+| "Possible fit" at score 2 with quoted evidence | One opportunity felt thin when the site had a real secondary signal (for example a loyalty club). Score-only matches without evidence stay hidden. |
+| One continuous opportunity page with five sections; viewed and done tracked separately | Progress is visible without a wizard. Done needs an action (confirm the problem, touch the diagram, two demo turns or the tour, open two answers, ask one question). |
+| Scripted helper instead of an LLM | No model credentials in a local prototype. Labelled "Scripted helper… It isn't a live AI model". Falls back to saying what it can answer. |
+| Walkthrough is a labelled placeholder that plays the guided tour | No recorded video exists; a fake thumbnail with a duration would mislead. |
+| Execution canvas shows business or technical detail, never reasoning or credentials | Inputs, outputs, status and estimated tokens are enough to explain MCP tool use. A checkbox simulates a single tool failure. |
+| "How to pitch it" talking points removed | Pitch content was out of scope; the demo and share link do the selling. |
+| Consultation and implementation assistance stay mutually exclusive | The cost model would otherwise double-count build hours. |
+| Celebration copy uses measured active time only, and only under 10 minutes | "Use measured time, not fabricated timing." Longer sessions get neutral copy. |
+| Registration step is persisted in the draft | An interrupted sign-in (reload, tab closed) resumes at the same step. |
+| `portfolio` and `clientLedger` moved to `billing.ts` | Testable domain logic, consistent with the module rule. |

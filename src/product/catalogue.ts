@@ -10,10 +10,15 @@ export type Capability = {
   calls: number;
   needs?: string;
   consequential?: boolean;
+  /** MCP tool name shown in the technical view. Capabilities with no platform calls run inside the model. */
+  tool: string;
   test: string;
 };
 
 export type Integration = { id: string; name: string; examples: string; scope: string };
+
+export type Category = 'automation' | 'cx' | 'revenue' | 'productivity';
+export const categoryLabel: Record<Category, string> = { cx: 'Customer experience', revenue: 'Revenue growth', automation: 'Automation', productivity: 'Internal productivity' };
 
 export type ValueInput = { key: string; label: string; value: number; unit?: '$' | '%' };
 
@@ -27,6 +32,9 @@ export type Template = {
   outcome: string;
   surface: Surface;
   surfaceLabel: string;
+  /** Who talks to the solution, in plain words. */
+  users: string;
+  categories: Category[];
   hue: string;
   capabilities: Capability[];
   integrations: Integration[];
@@ -51,14 +59,15 @@ export const templates: Template[] = [
     problem: 'Staff lose hours searching documents and asking colleagues routine questions, then switch tools to act on the answer.',
     outcome: 'Staff get a cited answer in seconds and can raise a ticket or book a meeting without leaving the conversation.',
     surface: 'internal', surfaceLabel: 'Internal assistant · optional ChatGPT app',
+    users: 'Staff', categories: ['productivity', 'automation'],
     hue: '#4f6bed',
     capabilities: [
-      { id: 'search', name: 'Permission-aware search', detail: 'Searches only the sources each person is allowed to see.', core: true, on: true, hours: 10, calls: 1, needs: 'docs', test: 'A user without access to HR files gets no HR content.' },
-      { id: 'cite', name: 'Answers with citations', detail: 'Every answer links to the passage it came from.', core: true, on: true, hours: 4, calls: 0, test: 'Each answer includes at least one source excerpt.' },
-      { id: 'tickets', name: 'Create tickets', detail: 'Prepares a ticket and files it after approval.', on: true, hours: 6, calls: 1, needs: 'ticketing', consequential: true, test: 'A ticket is filed only after the user approves it.' },
-      { id: 'meetings', name: 'Book meetings', detail: 'Finds a free slot and books after approval.', on: false, hours: 6, calls: 1, needs: 'calendar', consequential: true, test: 'A meeting is booked only after the user approves it.' },
-      { id: 'records', name: 'Update records', detail: 'Edits an approved field in a connected system.', on: false, hours: 8, calls: 1, needs: 'records', consequential: true, test: 'Record changes show a before-and-after for approval.' },
-      { id: 'chatgpt', name: 'ChatGPT app surface', detail: 'The same tools exposed as a ChatGPT app over MCP, where the client’s plan allows it.', on: false, hours: 8, calls: 0, test: 'The ChatGPT surface returns the same cited answer as the internal assistant.' },
+      { id: 'search', name: 'Permission-aware search', detail: 'Searches only the sources each person is allowed to see.', core: true, on: true, hours: 10, calls: 1, needs: 'docs', tool: 'search_documents', test: 'A user without access to HR files gets no HR content.' },
+      { id: 'cite', name: 'Answers with citations', detail: 'Every answer links to the passage it came from.', core: true, on: true, hours: 4, calls: 0, tool: 'cite_sources', test: 'Each answer includes at least one source excerpt.' },
+      { id: 'tickets', name: 'Create tickets', detail: 'Prepares a ticket and files it after approval.', on: true, hours: 6, calls: 1, needs: 'ticketing', consequential: true, tool: 'create_ticket', test: 'A ticket is filed only after the user approves it.' },
+      { id: 'meetings', name: 'Book meetings', detail: 'Finds a free slot and books after approval.', on: false, hours: 6, calls: 1, needs: 'calendar', consequential: true, tool: 'book_meeting', test: 'A meeting is booked only after the user approves it.' },
+      { id: 'records', name: 'Update records', detail: 'Edits an approved field in a connected system.', on: false, hours: 8, calls: 1, needs: 'records', consequential: true, tool: 'update_record', test: 'Record changes show a before-and-after for approval.' },
+      { id: 'chatgpt', name: 'ChatGPT app surface', detail: 'The same tools exposed as a ChatGPT app over MCP, where the client’s plan allows it.', on: false, hours: 8, calls: 0, tool: 'chatgpt_app', test: 'The ChatGPT surface returns the same cited answer as the internal assistant.' },
     ],
     integrations: [
       { id: 'docs', name: 'Knowledge sources', examples: 'Google Drive, SharePoint, Confluence', scope: 'Read access to approved folders, with per-user permissions' },
@@ -93,13 +102,14 @@ export const templates: Template[] = [
     problem: 'Enquiries arrive while the team is busy, go unanswered after hours, or reach sales without the details needed to act.',
     outcome: 'Every enquiry gets an immediate answer, qualified leads book themselves in, and the right person gets a complete record.',
     surface: 'website', surfaceLabel: 'Website assistant',
+    users: 'Website visitors', categories: ['cx', 'revenue'],
     hue: '#e0603a',
     capabilities: [
-      { id: 'respond', name: 'Instant replies', detail: 'Answers enquiries at any hour from approved business information.', core: true, on: true, hours: 4, calls: 0, test: 'An after-hours enquiry gets a reply within seconds.' },
-      { id: 'qualify', name: 'Qualify the lead', detail: 'Asks the client’s qualifying questions and scores the answers.', core: true, on: true, hours: 4, calls: 0, test: 'A lead missing required details is asked for them before booking.' },
-      { id: 'book', name: 'Book appointments', detail: 'Offers real availability and books the chosen slot.', on: true, hours: 6, calls: 2, needs: 'calendar', consequential: true, test: 'Only free slots are offered and the customer confirms before booking.' },
-      { id: 'route', name: 'Route to the right person', detail: 'Assigns the lead using the client’s routing rules.', on: true, hours: 3, calls: 0, test: 'A lead for each service reaches its named owner.' },
-      { id: 'crm', name: 'Update the CRM', detail: 'Creates or updates the contact with the conversation summary.', on: true, hours: 5, calls: 1, needs: 'crm', consequential: true, test: 'A contact record is created once, without duplicates.' },
+      { id: 'respond', name: 'Instant replies', detail: 'Answers enquiries at any hour from approved business information.', core: true, on: true, hours: 4, calls: 0, tool: 'answer_question', test: 'An after-hours enquiry gets a reply within seconds.' },
+      { id: 'qualify', name: 'Qualify the lead', detail: 'Asks the client’s qualifying questions and scores the answers.', core: true, on: true, hours: 4, calls: 0, tool: 'score_lead', test: 'A lead missing required details is asked for them before booking.' },
+      { id: 'book', name: 'Book appointments', detail: 'Offers real availability and books the chosen slot.', on: true, hours: 6, calls: 2, needs: 'calendar', consequential: true, tool: 'find_slots', test: 'Only free slots are offered and the customer confirms before booking.' },
+      { id: 'route', name: 'Route to the right person', detail: 'Assigns the lead using the client’s routing rules.', on: true, hours: 3, calls: 0, tool: 'assign_owner', test: 'A lead for each service reaches its named owner.' },
+      { id: 'crm', name: 'Update the CRM', detail: 'Creates or updates the contact with the conversation summary.', on: true, hours: 5, calls: 1, needs: 'crm', consequential: true, tool: 'upsert_contact', test: 'A contact record is created once, without duplicates.' },
     ],
     integrations: [
       { id: 'calendar', name: 'Booking calendar', examples: 'Google Calendar, Outlook, Calendly', scope: 'Read availability and create bookings' },
@@ -132,13 +142,14 @@ export const templates: Template[] = [
     problem: 'Past customers and old leads go quiet because nobody has time to work out who to contact and what to say.',
     outcome: 'Eligible contacts get relevant, personal follow-ups, opt-outs are respected and every reply is tracked.',
     surface: 'console', surfaceLabel: 'Campaign console',
+    users: 'Marketing team', categories: ['revenue', 'automation'],
     hue: '#c99a1e',
     capabilities: [
-      { id: 'segment', name: 'Find reactivation opportunities', detail: 'Segments contacts by last activity, purchase and interest.', core: true, on: true, hours: 6, calls: 1, needs: 'crm', test: 'Only contacts matching the segment rules are selected.' },
-      { id: 'consent', name: 'Respect consent', detail: 'Excludes unsubscribed and opted-out contacts before anything is drafted.', core: true, on: true, hours: 4, calls: 1, needs: 'email', test: 'An unsubscribed contact never enters a campaign.' },
-      { id: 'draft', name: 'Personalized follow-ups', detail: 'Drafts a message for each contact from their history.', core: true, on: true, hours: 4, calls: 0, test: 'Each draft references the contact’s own history.' },
-      { id: 'send', name: 'Automated outreach', detail: 'Sends approved batches through the client’s email provider.', on: true, hours: 5, calls: 1, needs: 'email', consequential: true, test: 'Nothing sends until a person approves the batch.' },
-      { id: 'track', name: 'Track replies and conversions', detail: 'Records replies, bookings and unsubscribes back in the CRM.', on: true, hours: 4, calls: 1, needs: 'crm', test: 'A reply updates the contact’s status once.' },
+      { id: 'segment', name: 'Find reactivation opportunities', detail: 'Segments contacts by last activity, purchase and interest.', core: true, on: true, hours: 6, calls: 1, needs: 'crm', tool: 'query_contacts', test: 'Only contacts matching the segment rules are selected.' },
+      { id: 'consent', name: 'Respect consent', detail: 'Excludes unsubscribed and opted-out contacts before anything is drafted.', core: true, on: true, hours: 4, calls: 1, needs: 'email', tool: 'check_consent', test: 'An unsubscribed contact never enters a campaign.' },
+      { id: 'draft', name: 'Personalized follow-ups', detail: 'Drafts a message for each contact from their history.', core: true, on: true, hours: 4, calls: 0, tool: 'draft_message', test: 'Each draft references the contact’s own history.' },
+      { id: 'send', name: 'Automated outreach', detail: 'Sends approved batches through the client’s email provider.', on: true, hours: 5, calls: 1, needs: 'email', consequential: true, tool: 'send_batch', test: 'Nothing sends until a person approves the batch.' },
+      { id: 'track', name: 'Track replies and conversions', detail: 'Records replies, bookings and unsubscribes back in the CRM.', on: true, hours: 4, calls: 1, needs: 'crm', tool: 'log_outcome', test: 'A reply updates the contact’s status once.' },
     ],
     integrations: [
       { id: 'crm', name: 'CRM or customer list', examples: 'HubSpot, Salesforce, Shopify customers', scope: 'Read contacts and history, write campaign status' },
@@ -171,14 +182,15 @@ export const templates: Template[] = [
     problem: 'New people stall because requirements, documents and owners are scattered across emails, and staff chase the same missing items repeatedly.',
     outcome: 'Each person sees exactly what is left, uploads documents in one place, and staff only step in when something needs a decision.',
     surface: 'website', surfaceLabel: 'Onboarding portal assistant',
+    users: 'New customers, staff or vendors', categories: ['cx', 'automation'],
     hue: '#8b5cc7',
     capabilities: [
-      { id: 'guide', name: 'Guided onboarding', detail: 'Walks each person through their checklist.', core: true, on: true, hours: 4, calls: 0, test: 'A new person sees their own checklist in order.' },
-      { id: 'collect', name: 'Collect information and documents', detail: 'Accepts uploads into approved storage.', core: true, on: true, hours: 6, calls: 1, needs: 'storage', test: 'Uploads land in the approved folder for that person.' },
-      { id: 'missing', name: 'Spot missing requirements', detail: 'Checks what is incomplete and explains what is needed.', core: true, on: true, hours: 3, calls: 0, test: 'A missing document is named with the reason it is needed.' },
-      { id: 'answer', name: 'Answer onboarding questions', detail: 'Answers from the client’s approved onboarding guide.', on: true, hours: 3, calls: 1, test: 'Questions outside the guide are passed to staff.' },
-      { id: 'track', name: 'Track completion', detail: 'Updates progress in the client’s case or HR system.', on: true, hours: 4, calls: 1, needs: 'tracker', test: 'Completion status updates once per step.' },
-      { id: 'escalate', name: 'Trigger human review', detail: 'Opens a case for staff when an exception needs a decision.', on: true, hours: 3, calls: 1, needs: 'tracker', consequential: true, test: 'Exceptions create one case with the full context.' },
+      { id: 'guide', name: 'Guided onboarding', detail: 'Walks each person through their checklist.', core: true, on: true, hours: 4, calls: 0, tool: 'get_checklist', test: 'A new person sees their own checklist in order.' },
+      { id: 'collect', name: 'Collect information and documents', detail: 'Accepts uploads into approved storage.', core: true, on: true, hours: 6, calls: 1, needs: 'storage', tool: 'store_document', test: 'Uploads land in the approved folder for that person.' },
+      { id: 'missing', name: 'Spot missing requirements', detail: 'Checks what is incomplete and explains what is needed.', core: true, on: true, hours: 3, calls: 0, tool: 'check_requirements', test: 'A missing document is named with the reason it is needed.' },
+      { id: 'answer', name: 'Answer onboarding questions', detail: 'Answers from the client’s approved onboarding guide.', on: true, hours: 3, calls: 1, tool: 'search_guide', test: 'Questions outside the guide are passed to staff.' },
+      { id: 'track', name: 'Track completion', detail: 'Updates progress in the client’s case or HR system.', on: true, hours: 4, calls: 1, needs: 'tracker', tool: 'update_progress', test: 'Completion status updates once per step.' },
+      { id: 'escalate', name: 'Trigger human review', detail: 'Opens a case for staff when an exception needs a decision.', on: true, hours: 3, calls: 1, needs: 'tracker', consequential: true, tool: 'open_case', test: 'Exceptions create one case with the full context.' },
     ],
     integrations: [
       { id: 'storage', name: 'Document storage', examples: 'Google Drive, SharePoint, Box', scope: 'Write to one onboarding folder per person' },
@@ -211,13 +223,14 @@ export const templates: Template[] = [
     problem: 'Leaders spend hours assembling reports from different tools and still miss the changes that need action.',
     outcome: 'Leaders get a short briefing with the numbers that moved, why it matters, and a link to the evidence.',
     surface: 'internal', surfaceLabel: 'Briefing assistant',
+    users: 'Owners and managers', categories: ['productivity'],
     hue: '#2f8f83',
     capabilities: [
-      { id: 'connect', name: 'Consolidate business systems', detail: 'Reads agreed metrics from connected systems.', core: true, on: true, hours: 8, calls: 2, needs: 'data', test: 'Every metric shows its source and timestamp.' },
-      { id: 'summary', name: 'Business summaries', detail: 'Writes a short summary of what changed.', core: true, on: true, hours: 4, calls: 0, test: 'Every claim in the summary links to a number.' },
-      { id: 'qa', name: 'Answer performance questions', detail: 'Answers follow-up questions about the data.', on: true, hours: 4, calls: 1, test: 'A question outside the data says so instead of guessing.' },
-      { id: 'anomalies', name: 'Highlight anomalies', detail: 'Flags unusual changes and trends for review.', on: true, hours: 5, calls: 1, test: 'A planted outlier is flagged with its evidence.' },
-      { id: 'schedule', name: 'Scheduled briefings', detail: 'Delivers the briefing by email or chat on a schedule.', on: true, hours: 3, calls: 1, needs: 'delivery', test: 'The briefing is delivered once per schedule.' },
+      { id: 'connect', name: 'Consolidate business systems', detail: 'Reads agreed metrics from connected systems.', core: true, on: true, hours: 8, calls: 2, needs: 'data', tool: 'read_metrics', test: 'Every metric shows its source and timestamp.' },
+      { id: 'summary', name: 'Business summaries', detail: 'Writes a short summary of what changed.', core: true, on: true, hours: 4, calls: 0, tool: 'write_summary', test: 'Every claim in the summary links to a number.' },
+      { id: 'qa', name: 'Answer performance questions', detail: 'Answers follow-up questions about the data.', on: true, hours: 4, calls: 1, tool: 'query_metrics', test: 'A question outside the data says so instead of guessing.' },
+      { id: 'anomalies', name: 'Highlight anomalies', detail: 'Flags unusual changes and trends for review.', on: true, hours: 5, calls: 1, tool: 'detect_anomalies', test: 'A planted outlier is flagged with its evidence.' },
+      { id: 'schedule', name: 'Scheduled briefings', detail: 'Delivers the briefing by email or chat on a schedule.', on: true, hours: 3, calls: 1, needs: 'delivery', tool: 'schedule_delivery', test: 'The briefing is delivered once per schedule.' },
     ],
     integrations: [
       { id: 'data', name: 'Reporting sources', examples: 'Google Sheets, QuickBooks, Shopify, a database', scope: 'Read-only access to agreed metrics' },
@@ -250,13 +263,14 @@ export const templates: Template[] = [
     problem: 'Requests arrive incomplete, go to the wrong person or skip approval, and requesters keep asking for status.',
     outcome: 'Requests arrive complete, follow the approval rules every time, and requesters can see where things stand.',
     surface: 'internal', surfaceLabel: 'Internal request assistant',
+    users: 'Employees and approvers', categories: ['automation', 'productivity'],
     hue: '#d0623f',
     capabilities: [
-      { id: 'intake', name: 'Structured requests', detail: 'Collects each request type with its required fields.', core: true, on: true, hours: 5, calls: 0, test: 'A request type asks for every required field.' },
-      { id: 'validate', name: 'Validate information', detail: 'Checks amounts, codes and attachments before submission.', core: true, on: true, hours: 3, calls: 0, test: 'An invalid cost centre is caught before submission.' },
-      { id: 'route', name: 'Approval routing', detail: 'Routes by amount, department and the client’s approval matrix.', core: true, on: true, hours: 5, calls: 1, needs: 'directory', test: 'A request above the threshold reaches the second approver.' },
-      { id: 'status', name: 'Status tracking', detail: 'Lets requesters check status in the conversation.', on: true, hours: 3, calls: 1, needs: 'system', test: 'Status reflects the system of record.' },
-      { id: 'execute', name: 'Execute approved actions', detail: 'Carries out the approved action, such as granting access.', on: false, hours: 8, calls: 1, needs: 'system', consequential: true, test: 'Nothing executes without a recorded approval.' },
+      { id: 'intake', name: 'Structured requests', detail: 'Collects each request type with its required fields.', core: true, on: true, hours: 5, calls: 0, tool: 'request_form', test: 'A request type asks for every required field.' },
+      { id: 'validate', name: 'Validate information', detail: 'Checks amounts, codes and attachments before submission.', core: true, on: true, hours: 3, calls: 0, tool: 'validate_request', test: 'An invalid cost centre is caught before submission.' },
+      { id: 'route', name: 'Approval routing', detail: 'Routes by amount, department and the client’s approval matrix.', core: true, on: true, hours: 5, calls: 1, needs: 'directory', tool: 'lookup_approver', test: 'A request above the threshold reaches the second approver.' },
+      { id: 'status', name: 'Status tracking', detail: 'Lets requesters check status in the conversation.', on: true, hours: 3, calls: 1, needs: 'system', tool: 'get_status', test: 'Status reflects the system of record.' },
+      { id: 'execute', name: 'Execute approved actions', detail: 'Carries out the approved action, such as granting access.', on: false, hours: 8, calls: 1, needs: 'system', consequential: true, tool: 'run_approved_action', test: 'Nothing executes without a recorded approval.' },
     ],
     integrations: [
       { id: 'directory', name: 'Identity directory', examples: 'Google Workspace, Microsoft Entra ID', scope: 'Read managers and roles' },
@@ -289,13 +303,14 @@ export const templates: Template[] = [
     problem: 'Shoppers increasingly ask AI assistants what to buy, and a store without an app there is absent from that conversation.',
     outcome: 'Shoppers discover the merchant’s products in ChatGPT, compare them with interactive widgets and continue to checkout.',
     surface: 'chatgpt', surfaceLabel: 'ChatGPT app',
+    users: 'Shoppers in ChatGPT', categories: ['revenue', 'cx'],
     hue: '#5a8a3a',
     capabilities: [
-      { id: 'discover', name: 'Conversational product discovery', detail: 'Searches the catalogue from a shopper’s description.', core: true, on: true, hours: 6, calls: 1, needs: 'catalog', test: 'A described need returns matching products only.' },
-      { id: 'recommend', name: 'Recommendations and comparisons', detail: 'Compares products on the attributes shoppers care about.', core: true, on: true, hours: 4, calls: 0, test: 'Comparisons use real catalogue attributes.' },
-      { id: 'widgets', name: 'Interactive product widgets', detail: 'Shows product cards with images and prices inside ChatGPT.', core: true, on: true, hours: 6, calls: 0, test: 'Product cards render with title, price and image.' },
-      { id: 'availability', name: 'Live availability', detail: 'Shows stock and variants from the store.', on: true, hours: 3, calls: 1, needs: 'catalog', test: 'Out-of-stock products are labelled correctly.' },
-      { id: 'cart', name: 'Cart handoff', detail: 'Builds a cart and hands the shopper to the store’s own checkout.', on: true, hours: 5, calls: 1, needs: 'cart', test: 'The cart opens on the merchant’s checkout with the right items.' },
+      { id: 'discover', name: 'Conversational product discovery', detail: 'Searches the catalogue from a shopper’s description.', core: true, on: true, hours: 6, calls: 1, needs: 'catalog', tool: 'search_products', test: 'A described need returns matching products only.' },
+      { id: 'recommend', name: 'Recommendations and comparisons', detail: 'Compares products on the attributes shoppers care about.', core: true, on: true, hours: 4, calls: 0, tool: 'compare_products', test: 'Comparisons use real catalogue attributes.' },
+      { id: 'widgets', name: 'Interactive product widgets', detail: 'Shows product cards with images and prices inside ChatGPT.', core: true, on: true, hours: 6, calls: 0, tool: 'render_product_cards', test: 'Product cards render with title, price and image.' },
+      { id: 'availability', name: 'Live availability', detail: 'Shows stock and variants from the store.', on: true, hours: 3, calls: 1, needs: 'catalog', tool: 'check_inventory', test: 'Out-of-stock products are labelled correctly.' },
+      { id: 'cart', name: 'Cart handoff', detail: 'Builds a cart and hands the shopper to the store’s own checkout.', on: true, hours: 5, calls: 1, needs: 'cart', tool: 'create_cart', test: 'The cart opens on the merchant’s checkout with the right items.' },
     ],
     integrations: [
       { id: 'catalog', name: 'Shopify catalogue', examples: 'Shopify Storefront API', scope: 'Read products, variants and availability' },
