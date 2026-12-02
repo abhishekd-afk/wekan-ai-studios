@@ -52,3 +52,15 @@
 | Evidence library limited to four verified sources with stance labels (Gartner 2024, Baymard, patient-booking surveys, Ship24) | No fabricated statistics; where no source exists the screen says so and invites the agency's own evidence. |
 | CSV + minimal XLSX reader (built-in DecompressionStream), CSV export | Lightweight import without a spreadsheet platform or new dependency. |
 | One local interactive demo reused in the deck, storyboard and demo link | Meaningful interaction for today's demo; no public URL or MCP endpoint is claimed. |
+
+## v8 product transformation (Dec 2, 2026)
+| Decision | Why |
+| --- | --- |
+| Replace proposal, agreement and negotiation stages with Explore → Earnings → Build → Test → Deploy → Maintain | Mandated. Sharing an interactive demo replaces the pitch; the founder records the client's yes with one action. |
+| Open into onboarding; sign-in last and simulated | Value before commitment; one task on the first screen. |
+| Server-side homepage reader (Vite plugin) with SSRF guards | Browser fetches are blocked by CORS, so the earlier "couldn't read" path was the norm. Reading on the server gives genuine, quotable observations. Needs approval for production (see review/v8). |
+| One template definition drives demo, economics, tests and deployment | Capability toggles change hours, tool calls, required connections, tests and price together, with no drift. |
+| Tests bound to a configuration fingerprint; price edits excluded | Pricing is a commercial decision and shouldn't force re-testing; capability, connection and approval changes must. |
+| Resumable, idempotent releases | Double-clicks, refreshes and retries never create duplicate versions. A live version stays live until its replacement passes. |
+| Hosting rates from per-app docs; model rates from the pricing page | The two published sources disagree on hosting. Logged as an approval item. |
+| Billing counts verified live releases only, with Projected / Estimated / Sample / Invoiced labels | Prevents pipeline estimates or sample usage from reading as revenue. |

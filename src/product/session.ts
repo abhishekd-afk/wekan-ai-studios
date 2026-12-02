@@ -1,23 +1,37 @@
 import { useSyncExternalStore } from 'react';
-import { blankDraft, demoWorkspace, empty, type Mode, type Workspace } from './model';
+import { blankDraft, demoWorkspace, emptyWorkspace, migrateV7, type Mode, type Workspace } from './model';
 
-const prefix = 'agency-kit-v7:';
+const prefix = 'agency-kit-v8:';
+const previous = 'agency-kit-v7:';
 const cache = new Map<Mode, Workspace>();
 const listeners = new Set<() => void>();
 
 function initial(mode: Mode): Workspace {
   if (mode === 'demo') return demoWorkspace();
-  if (mode === 'onboarding') return { ...empty(), draft: blankDraft() };
-  return empty();
+  if (mode === 'onboarding') return { ...emptyWorkspace(), draft: blankDraft() };
+  return { ...emptyWorkspace(), ready: true };
 }
-export function load(mode: Mode) {
-  const current = cache.get(mode);
-  if (current) return current;
-  let state;
+
+function read(key: string) {
   try {
-    const raw = localStorage.getItem(prefix + mode);
-    if (raw) state = JSON.parse(raw) as Workspace;
-  } catch { /* Leave the stored record intact and start an in-memory session. */ }
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : undefined;
+  } catch { return undefined; }
+}
+
+export function load(mode: Mode): Workspace {
+  const cached = cache.get(mode);
+  if (cached) return cached;
+  let state = read(prefix + mode) as Workspace | undefined;
+  if (state && state.version !== 8) state = undefined;
+  if (!state && mode !== 'demo') {
+    const old = read(previous + mode);
+    if (old && (old.clients?.length || old.work?.length || old.draft)) {
+      state = migrateV7(old);
+      if (mode === 'workspace') state.ready = true;
+      if (mode === 'onboarding' && !state.draft && !state.ready) state.draft = blankDraft();
+    }
+  }
   const resolved = state ?? initial(mode);
   cache.set(mode, resolved);
   return resolved;
@@ -33,16 +47,22 @@ export function update(mode: Mode, edit: (state: Workspace) => void) {
   return saved;
 }
 
+export function resetDemo() {
+  cache.delete('demo');
+  try { localStorage.removeItem(prefix + 'demo'); } catch { /* storage unavailable: the in-memory reset still applies */ }
+  listeners.forEach(listener => listener());
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   const storage = (event: StorageEvent) => {
-    const mode = event.key?.slice(prefix.length) as Mode;
     if (event.key?.startsWith(prefix)) {
-      cache.delete(mode);
+      cache.delete(event.key.slice(prefix.length) as Mode);
       listener();
     }
   };
   addEventListener('storage', storage);
   return () => { listeners.delete(listener); removeEventListener('storage', storage); };
 }
+
 export const useWorkspace = (mode: Mode) => useSyncExternalStore(subscribe, () => load(mode));

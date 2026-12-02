@@ -2,8 +2,10 @@
 
 The current application is a React and Vite local prototype. Start from [README](README.md) and the [product transformation notes](docs/PRODUCT_TRANSFORMATION.md).
 
-- Current entry and routes are in `src/product/App.tsx`. The prototype has three independent browser storage scopes. The onboarding scope carries its work into a saved workspace.
-- `src/product/catalogue.ts` is the seven-template source of truth. `src/product/model.ts` binds scope, assumptions, release readiness, and operational state. Preview, testing, and billing read this model.
-- Preserve separation between estimated, fictional sample, and production data. Access approval and passing local tests are required to stage a sample release. Only a verified sample release counts toward active billing projections.
-- Keep proposal, agreement and negotiation screens outside the served application. Earlier records remain in their original local stores. The older engineering and demo notes document the previous prototype.
-- Run `npm run typecheck`, `npm run build`, `npm test` and `npm run test:browser`. The browser suite requires the running dev server and an installed Chrome.
+- Entry and routes are in `src/product/App.tsx`. The app opens into onboarding. There are three isolated storage scopes (onboarding, clean workspace, demo), switched from the top-right Prototype menu. Onboarding saves into its own workspace at `#/saved`.
+- `src/product/catalogue.ts` is the source of truth for the seven templates. `pricing.ts` owns economics, `discovery.ts` recommendations, `conversation.ts` the demo scripts, and `model.ts` records, tests, deployment and health. UI screens read these modules and never duplicate their rules.
+- `server/site-reader.mjs` is the only network access. It is a Vite plugin for public homepages with SSRF guards, available under `npm run dev` and `npm run preview`.
+- Keep estimated, fictional sample and production data separate and labelled. Never present simulated sign-in, connections, tests, deployments, usage or invoices as real. Only published rates may be called published; everything else is illustrative.
+- Passing critical tests is required to deploy. Only verified live releases count in billing.
+- Proposals, agreements and negotiation stay out of the served app. Earlier prototype stores stay untouched; clients can be copied in.
+- Run `npm run typecheck`, `npm run build`, `npm test` and `npm run test:browser`. The browser suite needs the dev server and Chrome.

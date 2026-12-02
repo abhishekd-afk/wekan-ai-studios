@@ -1,38 +1,54 @@
-# Agency Kit transformation
+# Agency Kit transformation (v8)
 
-## Product decisions
+## Product shape
 
-- Put a working preview before identity. The first-time path asks for client name and website, requests business context when needed, and leads with a single supported match. The optional agency name and simulated Google action appear at save. A production Google sign-in would require an OAuth client and server-side token validation. The lower-commitment order is a design choice to test with founders. [Google Identity Services integration](https://developers.google.com/identity/siwg/integrate)
-- Use the preview as both the sales aid and the link between discovery and configuration. The seven templates expose a real sample interaction before choosing a client. The workspace shares the preview with economics, build, deployment and maintenance. The catalogue uses Lovable’s preview-and-reuse principle with an original visual design. [Lovable templates](https://lovable.dev/templates) · [Lovable preview toolbar](https://docs.lovable.dev/features/preview-toolbar)
-- Place assumptions and exceptions next to decisions. The main cost view shows one-time and monthly totals. Setup rates, usage sensitivity, prerequisites, sample failure controls and operational history sit behind disclosure controls. The value action is available at entry, and access checks appear when needed for delivery. These choices apply progressive disclosure and the Easy and Timely parts of EAST. Anytail could not be identified as a relevant product and was excluded. [Nielsen Norman Group](https://www.nngroup.com/articles/progressive-disclosure/) · [Behavioural Insights Team](https://www.bi.team/publications/east-four-simple-ways-to-apply-behavioural-insights/)
-- Use MCP as a potential integration layer for scoped resources and tools. It can serve the seven named surfaces through their respective permission and API requirements. Provider documentation verifies test cases and deployment as platform primitives. It does not establish that each template, calendar action, catalogue widget or integration is prebuilt and production-ready. The prototype runs locally without provider credentials. [MCP servers](https://modelcontextprotocol.io/docs/learn/server-concepts) · [Studio capabilities](https://docs.nitrostack.ai/docs/studio/overview) · [Shopify Storefront API](https://shopify.dev/docs/api/storefront/latest)
-- Use editable cost assumptions. The published provider Pro plan is $30 per organization per month with an included request allowance. A per-client allocation, model spend, integration cost and assistance quote depend on the deployment and agency. The prototype keeps them illustrative and assigns no official rate. [Published cloud pricing](https://nitrostack.ai/cloud/pricing)
+Everything serves five founder questions. Navigation follows them:
 
-## Architecture and failure prevention
+| Question | Where it's answered |
+| --- | --- |
+| What can I sell? | Onboarding opportunity, Clients, client detail (best fit with evidence) |
+| How can I sell it? | Interactive demo, guided walkthrough, share link, "How to pitch it" talking points |
+| How much can I make? | Earnings (per solution), Home and Billing (portfolio) |
+| How can I build it? | Build (capabilities, connections, approvals, who builds it), Test |
+| How can I ship it? | Deploy, Maintain |
 
-Client facts and provenance → template recommendation or agency selection → shared preview and configurable scope → estimate → required access and local tests → versioned release and verification → maintenance and projected billing.
+Proposals, pitch decks, agreements, negotiation and client decision stages are gone from the served app. The founder shares a demo, the client says yes outside the app, and the founder clicks "Client said yes: start building".
 
-- A hostname is rarely enough for a fit. Browser-readable excerpts, pasted context and known Shopify-owned hostnames are signals. Recommendations are deterministic and keyword-based. Missing/negative context can return no match.
-- Available preview actions and test expectations come from the same template definition. Tests bind to a scope fingerprint. An unsupported connection, missing access approval or failed test blocks staging. Recovery preserves configuration. An older verified version remains available while a draft changes.
-- Estimate changes recompute labour, assisted cost, model usage, gross profit and margin. One-time and monthly costs use different inputs. Each staged release snapshots the estimate and configuration. Billing uses verified releases. Sample usage stays distinct from forecasts.
-- Onboarding, empty workspace and demo use separate storage keys. Repeated selections reopen the existing solution for that client and template. Earlier records stay in separate storage. Import copies identifiable clients and can export old commercial and project history on request. The previous launcher, pitch, negotiation and agreements are absent from the served interface. Historical Git and browser records remain available.
+## Architecture
 
-## Review
+| Module | Role |
+| --- | --- |
+| `src/product/catalogue.ts` | The seven template definitions, the single source of truth: buyer, problem, outcome, capabilities (hours, tool calls, required integration, consequential flag, test expectation), integrations and scopes, usage, value model, prerequisites, limitations, build and maintenance steps. |
+| `src/product/pricing.ts` | Published rates, illustrative assumptions, assistance options and `economics()`. |
+| `src/product/discovery.ts` | Evidence signals, recommendations, fictional fixtures and the client for the homepage reader. |
+| `src/product/conversation.ts` | Demo engine: one script per template, a shared confirmation gate, guided tours. |
+| `src/product/model.ts` | Workspace types, records, test runner, fingerprinting, deployment state machine, health, demo workspace, v7 migration. |
+| `src/product/session.ts` | Three isolated localStorage scopes (`agency-kit-v8:onboarding`, `:workspace`, `:demo`). |
+| `server/site-reader.mjs` | Vite dev/preview plugin serving `/api/site`. |
+| `src/product/App.tsx` | Hash routes, prototype menu, onboarding save, share page. |
+| `Onboarding.tsx`, `Workspace.tsx`, `Solution.tsx`, `Demo.tsx`, `Earnings.tsx`, `ui.tsx` | Screens and primitives. |
 
-See the [before-and-after images](../review/transformation/README.md). The scripted browser review covers founder discovery and preview, technical/template-first use, the existing-requirement path, assistance estimates, failed test/deploy/verification recovery, returning state, mobile overflow, billing and import. This evidence represents simulated personas and browser automation. Time to value under human use, real agency purchasing behaviour, full keyboard/screen-reader accessibility and real integrations remain untested.
+Routes: `#/` and `#/start/<step>` (onboarding), `#/saved/...` (workspace created by onboarding), `#/workspace/...` (clean), `#/demo/...` (sample), `#/share/<template>?n=&h=&k=&c=&a=` (client-facing demo, no economics).
 
-No additional business or pricing decisions required approval in this iteration. Production authentication, externally shared previews, vendor rates and live infrastructure are separate future integrations. The workspace stores one active solution per client and template. Additional variants would require a label and an explicit duplicate action to avoid unintended releases.
+## Key rules
 
-### Verification outcomes
+- **Discovery.** Deterministic and evidence-based. Every reason quotes its source: homepage text, detected technology, what the agency told us, or the agency's note (negated clauses ignored). A score of 3 or more is a match, 5 or more is strong. Shopify needs confirmed evidence (platform detection, a myshopify address, or the agency saying so). No evidence means no recommendation.
+- **Homepage reader.** Resolves DNS and refuses private, loopback, link-local and reserved addresses. It also refuses explicit ports, credentials in the URL and non-HTTP schemes. Redirects are followed manually (at most 4 hops), re-checking each one. Requests time out after 6 s, responses are capped at 800 KB and results are cached for 10 minutes. Scripts and styles are stripped before text is used.
+- **Economics.** One-time cost is agency hours × rate + assistance fee + extras. Monthly cost is hosting + model tokens + maintenance hours × rate + extras. Implementation Assistance takes a share of build hours away from the agency, so no hour is counted twice. Margin is profit divided by price, with no margin shown when the price is zero. Suggested prices aim for 50% setup and 60% monthly margin until the agency types its own. Scenarios change usage only.
+- **Testing.** Results are bound to a fingerprint of capabilities, assistant name, escalation contact, approval setting, data-access approval, required connections and model. Any change invalidates them, but price edits do not. Every critical check must pass before Deploy unlocks. ChatGPT app review is reported but not blocking.
+- **Deployment.** A release snapshots the configuration. A failed or interrupted release with the same fingerprint resumes at its failed step under the same version. Re-deploying an unchanged live configuration does nothing. A new version supersedes the old one only after it passes its health check.
+- **Billing.** Counts only verified live releases. Labels figures as Projected (live), Estimated (pipeline, excluded), Sample data (fictional usage) and Invoiced (always empty).
 
-| Area | Result | Evidence |
-| --- | --- | --- |
-| First value and resume | PASS | Chrome used the Fernwood sample before the simulated Google action, then checked that client edits and the setup estimate persisted on refresh. |
-| Discovery and reuse | PASS | Chrome exercised a website fallback, an intercepted readable homepage, the no-fit path, both interactions in all seven demos, and client-first, template-first and known-requirement entry. |
-| Economics and billing | PASS | Domain checks independently calculated positive, negative and missing-revenue margins, high usage, scoped changes and assistance. Chrome verified dependent costs and client-level billing. |
-| Delivery | PASS | Chrome checked unsupported access, test failure, deployment failure, verification retry, a stale draft and an earlier verified release. Domain checks cover duplicate actions. |
-| Data retention | PASS | Browser tests cover isolated prototype states, CSV duplicate protection and export, and retrieval of earlier client records. |
-| Partial accessibility | PASS for exercised checks | Chrome checked focus entry and narrow-screen overflow. Visual inspection covered desktop and mobile. |
-| Real production and human outcomes | NOT TESTED | OAuth, paid assistance, real integration permissions, release health, invoices, real traffic, keyboard-only and screen-reader audits, and benchmark timing with people. |
+## Research basis
 
-The previous AWL QA report remains a historical record. The commands in the root README exercise the new application and preserved domain regressions.
+- **Value before commitment.** Sign-in moves to the save step, after the demo and estimate (Easy and Timely in the Behavioural Insights Team's [EAST framework](https://www.bi.team/publications/east-four-simple-ways-to-apply-behavioural-insights/)). Real Google sign-in would need an OAuth client and server-side token validation ([Google Identity Services](https://developers.google.com/identity/siwg/integrate)).
+- **Progressive disclosure.** Alternatives, prerequisites, the calculation breakdown, scenarios, release history and practice failures sit behind disclosures, with one primary action per screen ([Nielsen Norman Group](https://www.nngroup.com/articles/progressive-disclosure/)).
+- **Visual reference.** [Lovable](https://lovable.dev): one headline and one input as the first action, with example prompts underneath. Only the page text was inspected; the colour, glow and component styling are original.
+- **Rates.** Hosting uses the per-app plans in the provider's [app billing docs](https://docs.nitrostack.ai/docs/cloud/apps/billing): Free 500k requests; Pro $30/month with 5M requests and $0.05 per 10k extra, up to 10M extra. Model rates come from the [pricing page](https://nitrostack.ai/cloud/pricing). The pricing page lists different per-organization hosting figures, which is an open decision (see the completion report).
+- **Integration layer.** Templates run as MCP servers with scoped tools ([MCP server concepts](https://modelcontextprotocol.io/docs/learn/server-concepts)). This is described in each template's "How it's built" section without platform branding.
+
+No adoption statistics, testimonials or customer outcomes appear anywhere in the app.
+
+## Verification
+
+See the [completion report](../review/v8/README.md) for results, screenshots and limitations.

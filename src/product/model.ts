@@ -1,112 +1,367 @@
-import { recommend, sampleInteraction, solutionById, type Solution } from './catalogue';
-import { economics } from '../lib/economics';
+import { defaultCapabilities, enabledCapabilities, requiredIntegrations, templateById, type Template } from './catalogue';
+import { discover, fictionalRead, fictionalSites, hostOf, kindOf, type SiteRead } from './discovery';
+import { defaultEstimate, type Builder, type Estimate, type ModelId } from './pricing';
+import type { DemoClient } from './conversation';
 
 export type Mode = 'onboarding' | 'workspace' | 'demo';
-export type Client = { id: string; name: string; website: string; evidence: string; source?: string };
-export type Estimate = { volume: number; rate: number; hosting: number; modelRate: number; integration: number; fee: number; monthlyFee: number; support: number; assistanceCost: number };
-export type Config = { enhanced: boolean; contact: string; authorized: boolean; unsupported?: boolean; assistance: 'none' | 'consultation' | 'implementation' };
-export type Gate = { name: string; expected: string; actual: string; passed: boolean };
-export type Release = { version: number; fingerprint: string; date: string; status: 'failed' | 'staged' | 'verified'; config: Config; estimate: Estimate };
-export type Work = { id: string; clientId: string; templateId: string; config: Config; estimate: Estimate; stage: 'explore' | 'estimate' | 'build' | 'test' | 'deploy' | 'maintain'; tests?: { fingerprint: string; checks: Gate[] }; history: Release[]; sampleUsage?: number; incident?: boolean };
-export type Draft = { stage: 'entry' | 'client' | 'context' | 'match' | 'preview' | 'estimate' | 'save'; agency: string; client: Client; templateId: string; estimate?: Estimate };
-export type Workspace = { name: string; clients: Client[]; work: Work[]; draft?: Draft; ready?: boolean; signup?: { event: 'signup_demo'; method: 'google_simulated'; at: string } };
-export const blankClient = (): Client => ({ id: '', name: '', website: '', evidence: '' });
-export const blankDraft = (): Draft => ({ stage: 'entry', agency: '', client: blankClient(), templateId: '' });
-export const empty = (): Workspace => ({ name: 'My agency', clients: [], work: [] });
-export const defaults = (t: Solution): Estimate => ({ volume: t.volume, rate: 65, hosting: 30, modelRate: t.modelRate, integration: 0, fee: Math.round(t.hours * 115 / 100) * 100, monthlyFee: 250, support: 65, assistanceCost: 0 });
-export const configDefaults = (): Config => ({ enhanced: true, contact: '', authorized: false, assistance: 'none' });
-const nonnegative = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(n, 1e10)) : 0;
-export const suggestedAssistance = { none: 0, consultation: 300, implementation: 1200 };
-export function costs(t: Solution, c: Config, e: Estimate, volume = e.volume) {
-  const hours = t.hours + (c.enhanced ? 4 : 0);
-  const assistance = c.assistance === 'none' ? 0 : nonnegative(e.assistanceCost);
-  const setup = economics({ hours, hourlyCost: nonnegative(e.rate), directCosts: nonnegative(e.integration) + assistance,
-    price: nonnegative(e.fee), targetMargin: 40, presalesHours: 0, maintenanceHours: 0, maintenanceFee: 0, monthlyRunning: 0, value: {}, valueConfirmed: false });
-  const hosting = nonnegative(e.hosting);
-  const model = nonnegative(volume) / 1000 * nonnegative(e.modelRate) * (c.enhanced ? 1.15 : 1);
-  const monthly = hosting + model + nonnegative(e.support);
-  const monthlyFee = nonnegative(e.monthlyFee);
-  return { ...setup, hours, hosting, model, monthly, assistance, monthlyProfit: monthlyFee - monthly, monthlyMargin: monthlyFee ? (monthlyFee - monthly) / monthlyFee * 100 : null };
+export type AgencyFocus = 'web' | 'marketing' | 'ecommerce' | 'software' | 'automation';
+export type Developers = 'yes' | 'some' | 'no';
+export type Agency = { focus?: AgencyFocus; developers?: Developers };
+
+export type Client = { id: string; name: string; website: string; told: string[]; note: string; site?: SiteRead; createdAt: string; origin?: 'fictional' | 'imported' | 'earlier' };
+
+export type Connection = 'none' | 'sandbox' | 'unavailable';
+export type Config = {
+  capabilities: string[];
+  assistantName: string;
+  contact: string;
+  approval: boolean;
+  dataAccess: boolean;
+  connections: Record<string, Connection>;
+};
+export type Stage = 'explore' | 'earnings' | 'build' | 'test' | 'deploy' | 'maintain';
+export type TestResult = { id: string; group: string; name: string; expected: string; actual: string; passed: boolean; critical: boolean; why: string; fix?: string };
+export type TestRun = { fingerprint: string; at: string; results: TestResult[] };
+export type ReleaseStatus = 'deploying' | 'failed' | 'live' | 'superseded';
+export type Release = { version: number; fingerprint: string; config: Config; model: ModelId; status: ReleaseStatus; step: number; failedStep?: number; startedAt: string; finishedAt?: string };
+export type UsageRecord = { period: string; units: number; errors: number; availability: number };
+export type Incident = { id: string; title: string; detail: string; integration?: string; opened: string; reconnected?: boolean; resolved?: string };
+export type LogEntry = { at: string; text: string };
+export type Work = {
+  id: string; clientId: string; templateId: string; createdAt: string; updatedAt: string; stage: Stage;
+  config: Config; estimate: Estimate; tests?: TestRun; releases: Release[];
+  usage?: UsageRecord[]; usageIsSample?: boolean; incidents?: Incident[]; log?: LogEntry[];
+};
+export type DraftStage = 'client' | 'reading' | 'opportunity' | 'demo' | 'earnings' | 'save';
+export type Draft = { stage: DraftStage; client: Client; templateId: string; estimate?: Estimate; startedAt: string; updatedAt: string };
+export type Account = { method: 'google-simulated' | 'local'; name: string; email?: string; at: string };
+export type Workspace = { version: 8; name: string; agency: Agency; clients: Client[]; work: Work[]; draft?: Draft; ready?: boolean; account?: Account };
+
+export const stages: Stage[] = ['explore', 'earnings', 'build', 'test', 'deploy', 'maintain'];
+export const stageLabel: Record<Stage, string> = { explore: 'Explore', earnings: 'Earnings', build: 'Build', test: 'Test', deploy: 'Deploy', maintain: 'Maintain' };
+export const deploySteps = ['Package the configuration', 'Provision hosting', 'Apply connections and secrets', 'Post-deployment health check'];
+
+const now = () => new Date().toISOString();
+const id = () => crypto.randomUUID();
+
+export const blankClient = (): Client => ({ id: '', name: '', website: '', told: [], note: '', createdAt: now() });
+export const blankDraft = (): Draft => ({ stage: 'client', client: blankClient(), templateId: '', startedAt: now(), updatedAt: now() });
+export const emptyWorkspace = (): Workspace => ({ version: 8, name: 'My agency', agency: {}, clients: [], work: [] });
+
+export const builderFor = (agency: Agency): Builder => agency.developers === 'no' ? 'implementation' : agency.developers === 'some' ? 'consultation' : 'team';
+
+export function defaultConfig(t: Template, client?: Client): Config {
+  return {
+    capabilities: defaultCapabilities(t), assistantName: client?.name ? client.name + ' assistant' : 'Assistant',
+    contact: '', approval: true, dataAccess: false, connections: {},
+  };
 }
 
-export function websiteHost(raw: string) {
-  try {
-    const url = new URL(raw.includes('://') ? raw : 'https://' + raw);
-    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password && url.hostname.includes('.') ? url.hostname.toLowerCase() : '';
-  } catch { return ''; }
+export function clientFacts(c: Client) {
+  return { name: c.name, website: c.website, site: c.site, told: c.told, note: c.note };
 }
-export const matchClient = (c: Client) => recommend(c.evidence, websiteHost(c.website));
-export const clientLink = (raw: string) => websiteHost(raw) ? new URL(raw.includes('://') ? raw : 'https://' + raw).href : undefined;
+export const matchesFor = (c: Client) => discover(clientFacts(c));
+export const clientKind = (c: Client) => kindOf(clientFacts(c));
 
+export function findClient(state: Workspace, input: { name: string; website: string }) {
+  const host = hostOf(input.website);
+  return state.clients.find(c => host ? hostOf(c.website) === host : !hostOf(c.website) && c.name.trim().toLowerCase() === input.name.trim().toLowerCase());
+}
+
+/** Adds a client or updates the one with the same website. Never creates a duplicate. */
 export function upsertClient(state: Workspace, input: Client) {
-  const host = websiteHost(input.website);
-  const existing = state.clients.find(c => c.id === input.id || (host && websiteHost(c.website) === host)
-    || (!host && !c.website && c.name.toLowerCase() === input.name.trim().toLowerCase()));
-  const client = { ...existing, ...input, id: existing?.id || input.id || crypto.randomUUID(), name: input.name.trim() };
+  const existing = state.clients.find(c => c.id && c.id === input.id) ?? findClient(state, input);
+  const client: Client = { ...existing, ...input, id: existing?.id || input.id || id(), name: input.name.trim(), website: input.website.trim(), createdAt: existing?.createdAt ?? input.createdAt ?? now() };
   state.clients = existing ? state.clients.map(c => c.id === existing.id ? client : c) : [...state.clients, client];
   return client;
 }
-export function startWork(state: Workspace, clientId: string, template: Solution, estimate?: Estimate) {
-  const existing = state.work.find(w => w.clientId === clientId && w.templateId === template.id);
+
+/** One solution per client and template. Repeating the action reopens the existing one. */
+export function startWork(state: Workspace, clientId: string, t: Template, estimate?: Estimate) {
+  const existing = state.work.find(w => w.clientId === clientId && w.templateId === t.id);
   if (existing) return existing;
-  const work: Work = { id: crypto.randomUUID(), clientId, templateId: template.id, config: configDefaults(), estimate: estimate ?? defaults(template), stage: 'explore', history: [] };
+  const client = state.clients.find(c => c.id === clientId);
+  const work: Work = {
+    id: id(), clientId, templateId: t.id, createdAt: now(), updatedAt: now(), stage: 'explore',
+    config: defaultConfig(t, client), estimate: estimate ?? defaultEstimate(t, builderFor(state.agency)), releases: [],
+  };
   state.work = [...state.work, work];
   return work;
 }
 
-export const fingerprint = (w: Work) => JSON.stringify([w.templateId, w.config.enhanced, w.config.contact, w.config.authorized, Boolean(w.config.unsupported)]);
-export const latestVerified = (w: Work) => [...w.history].reverse().find(r => r.status === 'verified');
-export function runChecks(w: Work, t: Solution, injectFailure: boolean): Gate[] {
-  const result = [0, 1].every(index => {
-    const scene = sampleInteraction(t, index, w.config.enhanced);
-    return Boolean(scene?.result && scene.outcome);
-  });
-  const optional = sampleInteraction(t, t.optionScenario, w.config.enhanced);
-  const contact = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(w.config.contact);
-  return [
-    { name: 'User journey', expected: t.scenarios[0].result, actual: injectFailure ? 'Sample response timed out.' : t.scenarios[0].result, passed: result && !injectFailure },
-    { name: 'Integration access', expected: t.integrations.join(' and ') + ' permitted in the sandbox.', actual: w.config.unsupported ? 'A required connector has no confirmed support. Confirm a scoped implementation before testing it.' : w.config.authorized ? 'Agency recorded access approval for the sandbox.' : 'Access approval is missing.', passed: w.config.authorized && !w.config.unsupported },
-    { name: 'Permissions and failure handling', expected: 'Unapproved actions are refused and errors have an owner.', actual: contact ? 'Unauthorized request rejected in simulation. Escalation owner: ' + w.config.contact : 'Enter a valid escalation email in Build.', passed: contact },
-    { name: 'Configured behaviour', expected: t.option + (w.config.enhanced ? ' is available.' : ' is disabled.'), actual: optional?.actionAvailable ? 'Optional sample action is available.' : 'Optional sample action is disabled.', passed: Boolean(optional && optional.actionAvailable === w.config.enhanced) },
-  ];
-}
-export const deployable = (w: Work) => Boolean(w.tests && w.tests.fingerprint === fingerprint(w) && w.tests.checks.every(g => g.passed));
-export function deploy(w: Work, fail: boolean) {
-  if (!deployable(w)) return;
-  const current = w.history.at(-1);
-  if (current && current.status !== 'failed' && current.fingerprint === fingerprint(w)) return;
-  w.history.push({ version: (current?.version ?? 0) + 1, fingerprint: fingerprint(w), date: new Date().toISOString(), status: fail ? 'failed' : 'staged', config: { ...w.config }, estimate: { ...w.estimate } });
-}
-export function verify(w: Work, fail: boolean) {
-  const current = w.history.at(-1);
-  if (fail || !current || current.status !== 'staged' || current.fingerprint !== fingerprint(w) || !deployable(w)) return false;
-  current.status = 'verified';
+export function removeWork(state: Workspace, workId: string) {
+  const w = state.work.find(item => item.id === workId);
+  if (!w || liveRelease(w)) return false;
+  state.work = state.work.filter(item => item.id !== workId);
   return true;
 }
+
+export function fingerprint(w: Work) {
+  const c = w.config;
+  const t = templateById(w.templateId);
+  const caps = t ? enabledCapabilities(t, c.capabilities).map(x => x.id).sort() : [...c.capabilities].sort();
+  const needed = t ? requiredIntegrations(t, c.capabilities).map(i => [i.id, c.connections[i.id] ?? 'none']) : [];
+  return JSON.stringify([w.templateId, caps, c.assistantName.trim(), c.contact.trim().toLowerCase(), c.approval, c.dataAccess, needed, w.estimate.model]);
+}
+
+const validEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
+
+export function runTests(w: Work, t: Template, inject?: 'timeout'): TestResult[] {
+  const c = w.config;
+  const caps = enabledCapabilities(t, c.capabilities);
+  const conn = (needs?: string) => needs ? c.connections[needs] ?? 'none' : 'sandbox';
+  const integrationName = (needs?: string) => t.integrations.find(i => i.id === needs)?.name ?? '';
+  const results: TestResult[] = [];
+  caps.forEach((cap, index) => {
+    const state = conn(cap.needs);
+    const timeout = inject === 'timeout' && index === 0;
+    results.push({
+      id: 'journey-' + cap.id, group: 'User journeys', name: cap.name, expected: cap.test, critical: true,
+      passed: state === 'sandbox' && !timeout,
+      actual: timeout ? 'The sample conversation timed out after 10 seconds.'
+        : state === 'sandbox' ? 'Behaved as expected with sandbox data.'
+        : state === 'unavailable' ? integrationName(cap.needs) + ' isn’t available for this client, so this step can’t run.'
+        : 'Waiting for a sandbox connection to ' + integrationName(cap.needs) + '.',
+      why: timeout ? 'Slow responses lose customers. Re-run the test; if it repeats, reduce the tools called per conversation.' : 'Customers will hit this step in normal use.',
+      fix: timeout ? 'Run tests again' : state === 'none' ? 'Connect ' + integrationName(cap.needs) : state === 'unavailable' ? 'Remove ' + cap.name + ' or pick another system' : undefined,
+    });
+  });
+  for (const i of requiredIntegrations(t, c.capabilities)) {
+    const state = conn(i.id);
+    results.push({
+      id: 'integration-' + i.id, group: 'Integrations', name: i.name, expected: 'Connected in the sandbox with only this access: ' + i.scope.toLowerCase() + '.', critical: true,
+      passed: state === 'sandbox',
+      actual: state === 'sandbox' ? 'Sandbox connection responded with the expected scope.' : state === 'unavailable' ? 'Marked as not available for this client.' : 'Not connected yet.',
+      why: 'Every capability that depends on this system will fail without it.',
+      fix: state === 'sandbox' ? undefined : 'Connect ' + i.name,
+    });
+  }
+  results.push({
+    id: 'permissions', group: 'Permissions and data access', name: 'Client approved data access', critical: true,
+    expected: 'The client has approved the access listed for each connection.', passed: c.dataAccess,
+    actual: c.dataAccess ? 'Approval recorded by your agency.' : 'No approval recorded.',
+    why: 'Connecting client systems without written approval puts the relationship and their data at risk.', fix: c.dataAccess ? undefined : 'Record client approval',
+  });
+  results.push({
+    id: 'failure', group: 'Failure handling', name: 'Escalation when something goes wrong', critical: true,
+    expected: 'Errors and requests the assistant can’t handle reach a named person.', passed: validEmail(c.contact),
+    actual: validEmail(c.contact) ? 'A simulated failure was routed to ' + c.contact.trim() + '.' : 'No valid escalation email.',
+    why: 'Without an owner, failures go unnoticed until the client complains.', fix: validEmail(c.contact) ? undefined : 'Add an escalation email',
+  });
+  if (caps.some(x => x.consequential)) {
+    results.push({
+      id: 'approval', group: 'Human approval', name: 'Approval before consequential actions', critical: true,
+      expected: 'Bookings, sends, record changes and executed actions wait for a person to confirm.', passed: c.approval,
+      actual: c.approval ? 'An unconfirmed action was held until approved.' : 'Actions run without confirmation.',
+      why: 'An unconfirmed action can book, send or change something the client can’t undo.', fix: c.approval ? undefined : 'Turn approval back on',
+    });
+  }
+  if (t.id === 'shopify' || caps.some(x => x.id === 'chatgpt')) {
+    results.push({
+      id: 'review', group: 'Readiness', name: 'ChatGPT app review', critical: false, passed: false,
+      expected: 'The app is approved for listing in ChatGPT.', actual: 'Not testable locally. Submission happens after deployment.',
+      why: 'Shoppers can only find the app once review is complete. This doesn’t block deployment.',
+    });
+  }
+  return results;
+}
+
+export const blocking = (results: TestResult[]) => results.filter(r => r.critical && !r.passed);
+export const currentTests = (w: Work) => w.tests && w.tests.fingerprint === fingerprint(w) ? w.tests : undefined;
+export const deployable = (w: Work) => { const tests = currentTests(w); return Boolean(tests && blocking(tests.results).length === 0); };
+export const liveRelease = (w: Work) => [...w.releases].reverse().find(r => r.status === 'live');
+export const latestRelease = (w: Work) => w.releases.at(-1);
+
+export function recordTests(w: Work, t: Template, inject?: 'timeout') {
+  w.tests = { fingerprint: fingerprint(w), at: now(), results: runTests(w, t, inject) };
+  log(w, inject ? 'Ran tests with a simulated timeout.' : 'Ran tests: ' + (blocking(w.tests.results).length ? blocking(w.tests.results).length + ' blocking issue(s).' : 'ready to deploy.'));
+}
+
+export function log(w: Work, text: string) {
+  w.log = [...(w.log ?? []), { at: now(), text }].slice(-40);
+  w.updatedAt = now();
+}
+
+/** Starts a deployment, or resumes the failed or interrupted one for the same configuration. Returns undefined when nothing should start. */
+export function beginDeploy(w: Work) {
+  if (!deployable(w)) return undefined;
+  const fp = fingerprint(w);
+  const latest = latestRelease(w);
+  if (latest && latest.fingerprint === fp && latest.status === 'live') return undefined;
+  if (latest && latest.fingerprint === fp && (latest.status === 'failed' || latest.status === 'deploying')) {
+    latest.status = 'deploying';
+    latest.step = latest.failedStep ?? latest.step;
+    delete latest.failedStep;
+    log(w, 'Resumed deployment of version ' + latest.version + ' at “' + deploySteps[latest.step] + '”.');
+    return latest;
+  }
+  if (latest && (latest.status === 'deploying' || latest.status === 'failed')) latest.status = 'superseded';
+  const version = Math.max(0, ...w.releases.map(r => r.version)) + 1;
+  const release: Release = { version, fingerprint: fp, config: structuredClone(w.config), model: w.estimate.model, status: 'deploying', step: 0, startedAt: now() };
+  w.releases = [...w.releases, release];
+  log(w, 'Started deploying version ' + version + '.');
+  return release;
+}
+
+export function advanceDeploy(w: Work, version: number, fail: boolean) {
+  const release = w.releases.find(r => r.version === version);
+  if (!release || release.status !== 'deploying') return;
+  if (fail) {
+    release.status = 'failed';
+    release.failedStep = release.step;
+    log(w, 'Version ' + version + ' failed at “' + deploySteps[release.step] + '”. Configuration kept.');
+    return;
+  }
+  release.step += 1;
+  if (release.step >= deploySteps.length) {
+    for (const r of w.releases) if (r.status === 'live' && r.version !== version) r.status = 'superseded';
+    release.status = 'live';
+    release.finishedAt = now();
+    w.stage = 'maintain';
+    log(w, 'Version ' + version + ' passed its health check and is live in simulation.');
+  }
+}
+
+export function health(w: Work) {
+  const live = liveRelease(w);
+  if (!live) return { state: 'none' as const, label: 'Not deployed' };
+  if ((w.incidents ?? []).some(i => !i.resolved)) return { state: 'attention' as const, label: 'Needs attention' };
+  const current = w.usage?.at(-1);
+  if (current && current.units > w.estimate.volume * 1.25) return { state: 'usage' as const, label: 'Usage above estimate' };
+  return { state: 'ok' as const, label: 'Operational' };
+}
+
+export function nextStep(w: Work) {
+  const h = health(w);
+  if (h.state === 'attention') return 'Resolve the open incident';
+  if (h.state === 'usage') return 'Review pricing for higher usage';
+  if (h.state === 'ok') return fingerprint(w) !== liveRelease(w)?.fingerprint ? 'Deploy your draft changes' : 'Running smoothly';
+  const latest = latestRelease(w);
+  if (latest?.status === 'failed' || latest?.status === 'deploying') return 'Resume the deployment';
+  if (deployable(w)) return 'Deploy the solution';
+  if (w.tests) return 'Fix failing tests';
+  if (w.stage === 'build' || w.stage === 'test') return 'Finish configuration and run tests';
+  if (w.stage === 'earnings') return 'Confirm your pricing';
+  return 'Explore the solution';
+}
+
+export function simulateTraffic(w: Work) {
+  const period = new Date().toISOString().slice(0, 7);
+  const units = Math.round(w.estimate.volume * (0.2 + Math.random() * 0.1));
+  const record = w.usage?.find(u => u.period === period);
+  if (record) record.units += units; else w.usage = [...(w.usage ?? []), { period, units, errors: Math.round(units * 0.004), availability: 99.9 }];
+  w.usageIsSample = true;
+  log(w, 'Added a week of simulated sample traffic (' + units.toLocaleString() + ' ' + (templateById(w.templateId)?.usage.unit ?? 'units') + ').');
+}
+
+/** Fictional, internally consistent demo agency. */
 export function demoWorkspace(): Workspace {
-  const state = empty();
+  const state = emptyWorkspace();
   state.name = 'Alder Studio';
-  const rows = [
-    ['fern', 'Fernwood Outdoor', 'fernwood.example', 'Shopify merchant; shoppers ask for product comparisons.', 'shopify', 'maintain', 7200],
-    ['field', 'Fieldnote Studio', 'fieldnote.example', 'Inbound leads need qualification and booking.', 'leads', 'estimate', 0],
-    ['lark', 'Lark & Co.', 'lark.example', 'Vendor onboarding requires document collection.', 'onboarding', 'test', 0],
-    ['harbor', 'Harbor Works', 'harbor.example', 'Recurring approvals for access requests.', 'requests', 'maintain', 1300],
-  ] as const;
-  for (const [id, name, website, evidence, tid, stage, usage] of rows) {
-    const client = { id, name, website, evidence, source: 'Fictional demo client' };
+  state.agency = { focus: 'web', developers: 'some' };
+  state.account = { method: 'google-simulated', name: 'Alder Studio', email: 'founder@alder.example', at: '2026-09-01T09:00:00.000Z' };
+  state.ready = true;
+  const add = (host: string, told: string[] = []) => {
+    const site = fictionalRead(host)!;
+    const client: Client = { id: host.split('.')[0], name: fictionalSitesName(host), website: host, told, note: '', site, createdAt: '2026-09-02T09:00:00.000Z', origin: 'fictional' };
     state.clients.push(client);
-    const t = solutionById(tid)!;
-    const w = startWork(state, id, t);
-    w.id = id;
-    w.stage = stage;
-    w.config = { ...w.config, contact: 'ops@example.com', authorized: true };
-    if (usage) {
-      w.tests = { fingerprint: fingerprint(w), checks: runChecks(w, t, false) };
-      deploy(w, false);
-      verify(w, false);
-      w.sampleUsage = usage;
-      w.incident = id === 'harbor';
+    return client;
+  };
+  const months = (base: number, n: number) => Array.from({ length: n }, (_, i) => {
+    const d = new Date(Date.UTC(2026, 11 - (n - 1 - i), 1));
+    return { period: d.toISOString().slice(0, 7), units: Math.round(base * (0.8 + i * 0.25)), errors: Math.round(base * 0.003), availability: 99.95 - i * 0.02 };
+  });
+  const ready = (w: Work, t: Template) => {
+    w.config.contact = 'ops@alder.example';
+    w.config.dataAccess = true;
+    for (const i of t.integrations) w.config.connections[i.id] = 'sandbox';
+  };
+  const ship = (w: Work, t: Template, date: string) => {
+    ready(w, t);
+    recordTests(w, t);
+    const release = beginDeploy(w)!;
+    for (let i = 0; i < deploySteps.length; i++) advanceDeploy(w, release.version, false);
+    release.startedAt = date; release.finishedAt = date;
+    w.log = [{ at: date, text: 'Version 1 passed its health check and is live in simulation.' }];
+  };
+
+  const fern = add('fernwood.example');
+  const shop = templateById('shopify')!;
+  const fw = startWork(state, fern.id, shop);
+  fw.id = 'fernwood-shopify';
+  fw.estimate.setupPrice = 4800; fw.estimate.monthlyPrice = 450;
+  ship(fw, shop, '2026-09-20T10:00:00.000Z');
+  fw.usage = months(3000, 3).map((u, i) => i === 2 ? { ...u, units: 7200 } : u);
+  fw.usageIsSample = true;
+
+  const harbor = add('harbor.example');
+  const req = templateById('requests')!;
+  const hw = startWork(state, harbor.id, req);
+  hw.id = 'harbor-requests';
+  hw.estimate.setupPrice = 5200; hw.estimate.monthlyPrice = 600;
+  ship(hw, req, '2026-10-12T10:00:00.000Z');
+  hw.usage = months(850, 2);
+  hw.usageIsSample = true;
+  hw.incidents = [{ id: 'directory-token', title: 'Approvals delayed: directory connection expired', detail: 'Since 08:40, 6 requests waited for an approver because the identity directory token expired. Requests are queued, not lost.', integration: 'directory', opened: '2026-12-02T08:40:00.000Z' }];
+
+  const field = add('fieldnote.example');
+  const leads = templateById('leads')!;
+  const fl = startWork(state, field.id, leads);
+  fl.id = 'fieldnote-leads';
+  fl.stage = 'earnings';
+
+  const lark = add('lark.example');
+  const onboard = templateById('onboarding')!;
+  const lw = startWork(state, lark.id, onboard);
+  lw.id = 'lark-onboarding';
+  lw.stage = 'test';
+  lw.config.contact = 'ops@alder.example';
+  lw.config.dataAccess = true;
+  lw.config.connections = { storage: 'sandbox', tracker: 'none' };
+  recordTests(lw, onboard);
+
+  add('juniperdental.example');
+  add('northwind.example');
+  return state;
+}
+
+const fictionalSitesName = (host: string) => fictionalSites[host]?.name ?? host;
+
+type V7Work = { id: string; clientId: string; templateId: string; stage: string; config?: { contact?: string; authorized?: boolean; assistance?: string }; estimate?: { volume?: number; rate?: number; fee?: number; monthlyFee?: number }; history?: { version: number; status: string; date: string }[] };
+type V7Workspace = { name?: string; clients?: { id: string; name: string; website: string; evidence?: string; source?: string }[]; work?: V7Work[]; ready?: boolean; signup?: { at: string }; draft?: { client?: { name?: string; website?: string; evidence?: string } } };
+
+/** Carries a v7 record forward. Tests must be re-run; verified releases stay live. */
+export function migrateV7(old: V7Workspace): Workspace {
+  const state = emptyWorkspace();
+  state.name = old.name || state.name;
+  state.ready = old.ready;
+  if (old.signup) state.account = { method: 'google-simulated', name: state.name, at: old.signup.at };
+  state.clients = (old.clients ?? []).map(c => ({ id: c.id, name: c.name, website: c.website, told: [], note: c.evidence ?? '', createdAt: now(), origin: c.source === 'Fictional demo client' ? 'fictional' : undefined }));
+  for (const w of old.work ?? []) {
+    const t = templateById(w.templateId);
+    if (!t) continue;
+    const client = state.clients.find(c => c.id === w.clientId);
+    const builder: Builder = w.config?.assistance === 'implementation' ? 'implementation' : w.config?.assistance === 'consultation' ? 'consultation' : 'team';
+    const estimate = { ...defaultEstimate(t, builder), volume: w.estimate?.volume ?? t.usage.volume, rate: w.estimate?.rate ?? 60, setupPrice: w.estimate?.fee, monthlyPrice: w.estimate?.monthlyFee };
+    const work: Work = { id: w.id, clientId: w.clientId, templateId: t.id, createdAt: now(), updatedAt: now(), stage: w.stage === 'estimate' ? 'earnings' : (stages.includes(w.stage as Stage) ? w.stage as Stage : 'explore'), config: { ...defaultConfig(t, client), contact: w.config?.contact ?? '', dataAccess: Boolean(w.config?.authorized) }, estimate, releases: [] };
+    const verified = (w.history ?? []).filter(h => h.status === 'verified').at(-1);
+    if (verified) {
+      for (const i of requiredIntegrations(t, work.config.capabilities)) work.config.connections[i.id] = 'sandbox';
+      work.releases = [{ version: verified.version, fingerprint: fingerprint(work), config: structuredClone(work.config), model: estimate.model, status: 'live', step: deploySteps.length, startedAt: verified.date, finishedAt: verified.date }];
     }
+    log(work, 'Carried forward from the previous version of Agency Kit. Run tests again before the next deployment.');
+    state.work.push(work);
+  }
+  if (old.draft?.client?.name || old.draft?.client?.website) {
+    state.draft = { ...blankDraft(), client: { ...blankClient(), name: old.draft.client.name ?? '', website: old.draft.client.website ?? '', note: old.draft.client.evidence ?? '' } };
   }
   return state;
+}
+
+export const clientName = (state: Workspace, clientId: string) => state.clients.find(c => c.id === clientId)?.name ?? 'Client';
+export const isDraftEmpty = (d?: Draft) => !d || (d.stage === 'client' && !d.client.name.trim() && !d.client.website.trim());
+export const capabilityList = (t: Template, ids: string[]) => enabledCapabilities(t, ids);
+
+export function demoClientFor(c: Client): DemoClient {
+  return { name: c.name || 'Your client', host: hostOf(c.website), kind: clientKind(c), products: c.site?.products, productSource: c.site?.productSource };
 }

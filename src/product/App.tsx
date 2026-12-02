@@ -1,90 +1,174 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowRight, ChevronDown } from 'lucide-react';
-import { solutionById } from './catalogue';
-import { Onboard } from './Discovery';
-import { blankDraft, startWork, upsertClient, type Mode, type Workspace } from './model';
-import { Preview } from './Preview';
-import { update, useWorkspace } from './session';
+import { ChevronDown, FlaskConical, RotateCcw, Sparkles, SquareDashed, X } from 'lucide-react';
+import { defaultCapabilities, templateById } from './catalogue';
+import { Demo } from './Demo';
+import { kindLabel, type Kind } from './discovery';
+import { allowedStage, Onboarding } from './Onboarding';
+import { blankDraft, isDraftEmpty, startWork, upsertClient, type DraftStage, type Mode, type Workspace } from './model';
+import { load, resetDemo, update, useWorkspace } from './session';
+import { Dialog } from './ui';
 import { WorkspacePage } from './Workspace';
 
 function subscribe(listener: () => void) {
   addEventListener('hashchange', listener);
   return () => removeEventListener('hashchange', listener);
 }
-const route = () => location.hash;
-const options = [
-  ['restart', 'Restart onboarding'],
-  ['workspace', 'Open workspace'],
-  ['demo', 'Load demo workspace'],
-] as const;
+const draftStages: DraftStage[] = ['client', 'reading', 'opportunity', 'demo', 'earnings', 'save'];
+
+function useOnline() {
+  return useSyncExternalStore(fn => { addEventListener('online', fn); addEventListener('offline', fn); return () => { removeEventListener('online', fn); removeEventListener('offline', fn); }; }, () => navigator.onLine);
+}
 
 export function App() {
-  const hash = useSyncExternalStore(subscribe, route);
-  const [area, ...parts] = hash.replace(/^#\/?/, '').split('/');
+  const hash = useSyncExternalStore(subscribe, () => location.hash);
+  const [path, search = ''] = hash.replace(/^#\/?/, '').split('?');
+  const [area = '', ...parts] = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const query = new URLSearchParams(search);
   const mode: Mode = area === 'demo' ? 'demo' : area === 'workspace' ? 'workspace' : 'onboarding';
   const state = useWorkspace(mode);
+  const online = useOnline();
   const [status, setStatus] = useState('');
-  const [menu, setMenu] = useState(false);
-  const [restart, setRestart] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [dialog, setDialog] = useState<'' | 'restart' | 'workspace'>('');
+  useEffect(() => { document.title = 'Agency Kit'; }, []);
   useEffect(() => {
-    if (restart && !dialog.current?.open) dialog.current?.showModal();
-    if (!restart) dialog.current?.close();
-  }, [restart]);
-  function closeRestart() {
-    setRestart(false);
-    document.querySelector<HTMLButtonElement>('.mode-button')?.focus();
+    if (!status) return;
+    const id = window.setTimeout(() => setStatus(''), 7000);
+    return () => clearTimeout(id);
+  }, [status]);
+
+  const link = (p = '') => '#/' + (mode === 'onboarding' ? 'saved' : mode) + (p ? '/' + p : '');
+  function edit(fn: (s: Workspace) => void) {
+    if (!update(mode, fn)) setStatus('Browser storage is unavailable. Changes last only until you close this tab.');
   }
-  const link = (path = '') => '#/' + (mode === 'onboarding' ? 'saved' : mode) + (path ? '/' + path : '');
-  function edit(fn: (state: Workspace) => void) {
-    if (!update(mode, fn)) setStatus('Browser storage is unavailable. Changes can be lost when you close this tab.');
-  }
-  function reset() {
-    const saved = update('onboarding', draft => { draft.draft = blankDraft(); });
-    setRestart(false);
-    setStatus(saved ? 'Onboarding restarted. Saved workspace records were kept.' : 'Onboarding restarted in this tab only.');
+
+  function restart() {
+    update('onboarding', s => { s.draft = blankDraft(); });
+    setDialog('');
+    setStatus('Onboarding restarted. Anything you saved is still in your workspace.');
     location.hash = '#/';
   }
-  function select(option: typeof options[number][0]) {
-    setMenu(false);
-    if (option === 'restart') {
-      if (mode === 'onboarding' && !state.ready && (!state.draft || state.draft.stage === 'entry')) reset();
-      else setRestart(true);
-      return;
-    }
-    setStatus(option === 'demo' ? 'Demo workspace opened.' : 'Independent workspace opened.');
-    location.hash = '#/' + option;
+  function openWorkspace(clear: boolean) {
+    if (clear) update('workspace', s => { s.clients = []; s.work = []; s.name = 'My agency'; s.agency = {}; delete s.account; s.ready = true; });
+    setDialog('');
+    setStatus(clear ? 'Clean workspace opened.' : 'Workspace opened.');
+    location.hash = '#/workspace';
   }
-  useEffect(() => { document.title = 'Agency Kit'; }, []);
-  const publicTemplate = area === 'preview' && solutionById(parts[0]);
-  const validWorkspace = mode !== 'onboarding' || (area === 'saved' && state.ready) || (!area && state.ready && !state.draft);
-  const known = !area || ['saved', 'workspace', 'demo', 'preview'].includes(area);
-  return <>
-    <header className="topbar"><a className="wordmark" href={validWorkspace ? link() : '#/'}><span aria-hidden="true" className="wordmark-icon"><i/><i/><i/></span> Agency Kit</a>
-      {!publicTemplate && <div className="mode-wrap"><button className="secondary mode-button" aria-expanded={menu} onClick={() => setMenu(!menu)} onKeyDown={e => { if (e.key === 'Escape') setMenu(false); }}>Prototype states <ChevronDown size={15}/></button>
-        {menu && <div className="state-menu" onKeyDown={e => { if (e.key === 'Escape') { setMenu(false); document.querySelector<HTMLButtonElement>('.mode-button')?.focus(); } }}>{options.map(([key, label]) => <button key={key} onClick={() => select(key)}>{label}</button>)}</div>}</div>}
-    </header>
-    {status && <p className="app-notice" role="status">{status}{status.startsWith('Demo account created') && <a className="text-button" href="#/saved/activity">View local sign-up activity <ArrowRight size={15}/></a>}<button aria-label="Dismiss notice" onClick={() => setStatus('')}>×</button></p>}
-    {restart && <dialog ref={dialog} className="confirmation" role="alertdialog" aria-labelledby="restart-title" onCancel={closeRestart}><h2 id="restart-title">Restart onboarding?</h2><p>Your current onboarding draft will be cleared. Saved clients and solutions stay in their workspaces.</p><div className="inline-actions"><button className="primary" onClick={reset}>Restart onboarding</button><button className="secondary" autoFocus onClick={closeRestart}>Keep draft</button></div></dialog>}
-    {publicTemplate ? <main className="onboard wide"><h1>{publicTemplate.name}</h1><Preview key={publicTemplate.id} t={publicTemplate} enhanced={parts[1] !== 'base'} share={false}/></main>
-      : area === 'saved' && parts[0] === 'activity' && state.ready ? <main className="onboard signup-activity"><a className="text-button" href={link()}>Back to workspace</a><h1>Local sign-up activity</h1><p className="muted">This log stays in this browser. External sign-up analytics require a connected production integration.</p>{state.signup ? <dl className="evidence"><dt>Event</dt><dd><code>{state.signup.event}</code></dd><dt>Method</dt><dd>Google (simulated)</dd><dt>Recorded</dt><dd>{new Date(state.signup.at).toLocaleString()}</dd></dl> : <p>No demo sign-up recorded. Saving as a guest does not create a sign-up event.</p>}</main>
-      : validWorkspace ? <WorkspacePage key={mode} state={state} parts={!area ? [] : parts} link={link} edit={edit}/>
-      : <>{!known && <p className="app-notice">This older link has moved. <a href="#/">Start at onboarding <ArrowRight size={15}/></a></p>}
-        <Onboard draft={state.draft ?? blankDraft()} update={draft => edit(workspace => { workspace.draft = draft; })} save={(draft, estimate, simulated) => {
-          let destination = '';
-          const persisted = update('onboarding', workspace => {
-            const existing = workspace.clients.find(c => c.website.toLowerCase() === draft.client.website.toLowerCase());
-            const client = upsertClient(workspace, { ...draft.client, id: existing?.id ?? '' });
-            const t = solutionById(draft.templateId);
-            destination = t ? 'solutions/' + startWork(workspace, client.id, t, estimate).id : 'clients/' + client.id;
-            workspace.name = draft.agency.trim() || workspace.name;
-            workspace.ready = true;
-            if (simulated) workspace.signup ??= { event: 'signup_demo', method: 'google_simulated', at: new Date().toISOString() };
-            delete workspace.draft;
+  function choose(option: 'restart' | 'workspace' | 'demo') {
+    if (option === 'restart') { if (isDraftEmpty(load('onboarding').draft)) restart(); else setDialog('restart'); return; }
+    if (option === 'workspace') { const w = load('workspace'); if (w.clients.length || w.work.length) setDialog('workspace'); else openWorkspace(false); return; }
+    resetDemo();
+    setStatus('Demo workspace loaded with fresh fictional sample data.');
+    location.hash = '#/demo';
+  }
+
+  let page;
+  if (area === 'share') page = <SharePage id={parts[0]} query={query}/>;
+  else if (mode !== 'onboarding' || area === 'saved') {
+    if (mode === 'onboarding' && !state.ready) page = <Redirect to="#/"/>;
+    else page = <WorkspacePage key={mode} state={state} parts={parts} link={link} edit={edit} mode={mode} query={query}/>;
+  } else if (area !== '' && area !== 'start') page = <Redirect to="#/" notice="That link has moved. Starting at onboarding."/>;
+  else if (!state.draft) page = state.ready ? <Redirect to="#/saved"/> : <Redirect to="#/" fix={() => update('onboarding', s => { s.draft = blankDraft(); })}/>;
+  else {
+    const draft = state.draft;
+    const asked = draftStages.includes(parts[0] as DraftStage) ? parts[0] as DraftStage : area === 'start' ? draft.stage : 'client';
+    const stage = allowedStage(draft, asked) ? asked : allowedStage(draft, draft.stage) ? draft.stage : 'client';
+    const go = (s: DraftStage) => { update('onboarding', w => { if (w.draft) w.draft.stage = s; }); location.hash = s === 'client' ? '#/' : '#/start/' + s; };
+    page = <>
+      {asked !== stage && <Redirect to={stage === 'client' ? '#/' : '#/start/' + stage}/>}
+      <Onboarding key="onboarding" state={state} stage={stage} go={go}
+        setDraft={fn => edit(w => { w.draft = fn(w.draft ?? blankDraft()); })}
+        setAgency={a => edit(w => { w.agency = a; })}
+        save={(method, agencyName) => {
+          let dest = '';
+          const saved = update('onboarding', w => {
+            const d = w.draft;
+            if (!d) return;
+            const client = upsertClient(w, { ...d.client, id: '' });
+            const t = templateById(d.templateId);
+            dest = t ? 'solutions/' + startWork(w, client.id, t, d.estimate).id + '/explore?welcome' : 'clients/' + client.id;
+            if (agencyName.trim()) w.name = agencyName.trim();
+            if (method === 'google') w.account ??= { method: 'google-simulated', name: w.name, at: new Date().toISOString() };
+            else w.account ??= { method: 'local', name: w.name, at: new Date().toISOString() };
+            w.ready = true;
+            delete w.draft;
           });
-          setStatus(!persisted ? 'Changes are in this tab only. Browser storage is unavailable.' : simulated ? 'Demo account created. The sign-up was recorded locally.' : 'Saved to your workspace.');
-          location.hash = link(destination);
-        }}/></>}
-    {mode === 'onboarding' && validWorkspace && state.draft && <a className="resume-draft" href="#/">Resume onboarding draft <ArrowRight size={15}/></a>}
+          if (!saved) setStatus('Saved in this tab only. Browser storage is unavailable.');
+          else if (method === 'google') setStatus('Workspace created. Sign-in was simulated; nothing was sent to Google.');
+          location.hash = '#/saved/' + dest;
+        }}/>
+    </>;
+  }
+
+  const savedHasDraft = mode === 'onboarding' && area === 'saved' && state.draft && !isDraftEmpty(state.draft);
+  return <>
+    <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
+    <header className="topbar">
+      <a className="wordmark" href={mode === 'onboarding' ? (state.ready && area === 'saved' ? '#/saved' : '#/') : link()}><span className="mark" aria-hidden="true"/>Agency Kit</a>
+      <span className="spacer"/>
+      {savedHasDraft && <a className="btn-link sm" href="#/start">Resume onboarding</a>}
+      {area !== 'share' && <PrototypeMenu onChoose={choose}/>}
+    </header>
+    {!online && <p className="banner offline" role="status">You’re offline. Your work is saved in this browser; reading homepages needs a connection.</p>}
+    {status && <p className="banner" role="status">{status}<button className="icon-btn" aria-label="Dismiss" onClick={() => setStatus('')}><X size={15}/></button></p>}
+    {page}
+    <Dialog open={dialog === 'restart'} onClose={() => setDialog('')} title="Restart onboarding?">
+      <p className="muted">Your onboarding progress will be cleared. Clients and solutions you already saved stay in your workspace.</p>
+      <div className="actions"><button className="btn-primary" onClick={restart}>Restart onboarding</button><button className="btn-ghost" autoFocus onClick={() => setDialog('')}>Keep my progress</button></div>
+    </Dialog>
+    <Dialog open={dialog === 'workspace'} onClose={() => setDialog('')} title="Open the workspace">
+      <p className="muted">This workspace already has records from an earlier session. Continue with them, or clear it to start clean. Your onboarding workspace and the demo are not affected.</p>
+      <div className="actions"><button className="btn-primary" autoFocus onClick={() => openWorkspace(false)}>Continue where I left off</button><button className="btn-ghost" onClick={() => openWorkspace(true)}>Clear and start clean</button></div>
+    </Dialog>
   </>;
+}
+
+function Redirect({ to, notice, fix }: { to: string; notice?: string; fix?: () => void }) {
+  useEffect(() => { fix?.(); if (location.hash !== to) location.replace(to); }, [to]);
+  return notice ? <p className="banner" role="status">{notice}</p> : null;
+}
+
+function PrototypeMenu({ onChoose }: { onChoose: (o: 'restart' | 'workspace' | 'demo') => void }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    wrap.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const items = [
+    { id: 'restart' as const, label: 'Restart onboarding', detail: 'Start the first-run flow again', icon: RotateCcw },
+    { id: 'workspace' as const, label: 'Open workspace', detail: 'A separate workspace that starts empty', icon: SquareDashed },
+    { id: 'demo' as const, label: 'Load demo workspace', detail: 'Fresh fictional sample agency', icon: Sparkles },
+  ];
+  function key(e: React.KeyboardEvent) {
+    const all = [...(wrap.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
+    const i = all.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Escape') { setOpen(false); button.current?.focus(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); all[(i + 1) % all.length]?.focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); all[(i - 1 + all.length) % all.length]?.focus(); }
+  }
+  return <div className="proto" ref={wrap} onKeyDown={key}>
+    <button ref={button} className="proto-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><FlaskConical size={14} aria-hidden="true"/>Prototype<ChevronDown size={14} aria-hidden="true"/></button>
+    {open && <div className="proto-menu" role="menu" aria-label="Prototype states">{items.map(item => { const Icon = item.icon; return <button key={item.id} role="menuitem" onClick={() => { setOpen(false); onChoose(item.id); }}>
+      <Icon size={16} aria-hidden="true"/><span><strong>{item.label}</strong><small>{item.detail}</small></span></button>; })}</div>}
+  </div>;
+}
+
+function SharePage({ id, query }: { id?: string; query: URLSearchParams }) {
+  const t = templateById(id);
+  if (!t) return <main className="page narrow share-page" id="main" tabIndex={-1}><h1>This demo link isn’t valid</h1><p className="lede">Ask whoever sent it for a new link.</p></main>;
+  const kinds = Object.keys(kindLabel) as Kind[];
+  const kind = kinds.includes(query.get('k') as Kind) ? query.get('k') as Kind : 'general';
+  const name = (query.get('n') ?? '').slice(0, 80).trim() || 'Your business';
+  const host = (query.get('h') ?? '').slice(0, 120).replace(/[^\w.-]/g, '');
+  const requested = (query.get('c') ?? '').split(',');
+  const caps = query.get('c') !== null ? t.capabilities.filter(c => c.core || requested.includes(c.id)).map(c => c.id) : defaultCapabilities(t);
+  return <main className="share-page" id="main" tabIndex={-1} style={{ ['--hue' as string]: t.hue }}>
+    <div className="share-head"><p className="eyebrow">Interactive demo for {name}</p><h1>{t.name}</h1><p className="lede">{t.outcome}</p></div>
+    <Demo t={t} client={{ name, host, kind }} caps={caps} assistantName={name + ' assistant'} approval={query.get('a') !== '0'}/>
+    <p className="fine">A demonstration with sample data. Bookings, messages and orders are simulated; nothing reaches a real system.</p>
+  </main>;
 }
