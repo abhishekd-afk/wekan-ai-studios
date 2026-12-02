@@ -682,3 +682,42 @@ code.io { display: block; white-space: pre-wrap; background: rgba(0,0,0,.35); co
 @media (prefers-reduced-motion: reduce) {
   .orb, .floater, .marquee > div, .edges.flowing path { animation: none !important; }
 }
+
+/* v12 cleanup: subtraction-first refinements */
+.entry { padding-top: 12vh; }
+.entry .lede { margin-bottom: 40px; }
+
+.browser.scanning .browser-body { position: relative; overflow: hidden; }
+.browser.scanning .browser-body::after { content: ''; position: absolute; left: 0; right: 0; height: 64px; top: -64px; background: linear-gradient(180deg, transparent, color-mix(in srgb, #ff6a3d 18%, transparent), transparent); animation: scan 1.6s ease-in-out infinite; }
+@keyframes scan { to { top: 100%; } }
+.page-text .hit { background: color-mix(in srgb, #ff6a3d 12%, #fff); box-shadow: inset 3px 0 #ff6a3d; border-radius: 8px; padding-left: 10px; animation: mark .5s .25s ease-out both; }
+p.hit { padding: 6px 10px; margin-left: -10px; }
+@keyframes mark { from { background-color: transparent; box-shadow: inset 0 0 #ff6a3d; } }
+.reading-status { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 650; letter-spacing: -.02em; margin-top: 18px; }
+.found h1 { margin-bottom: 6px; }
+.found-kind { color: var(--muted); font-size: 16px; margin: 0 0 28px; }
+.found-kind em { font-style: normal; color: var(--faint); }
+.findings { list-style: none; padding: 0; margin: 0 0 36px; display: grid; gap: 18px; }
+.findings li { display: flex; gap: 14px; align-items: flex-start; animation: rise .4s ease-out both; animation-delay: calc(var(--i) * .12s); }
+.findings li > svg { flex: none; margin-top: 3px; padding: 4px; box-sizing: content-box; border-radius: 50%; background: var(--grad); color: #fff; }
+.findings strong { display: block; font-size: 17px; letter-spacing: -.015em; }
+.findings small { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: 14px; margin-top: 3px; line-height: 1.45; }
+
+.question-stage, .extra-stage { grid-template-columns: minmax(0, 680px); justify-content: center; }
+.extra-stage h1 { margin-bottom: 24px; }
+
+.opp-hero { padding: 48px 0 18px; }
+.hero-sub { color: var(--muted); font-size: 17px; margin: 0; }
+.sec-head { align-items: center; margin-bottom: 30px; }
+.sec-head h2 { margin: 0; }
+.opp-card { min-height: 112px; }
+.opp-card small { margin-top: auto; }
+
+.try-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: -10px 0 14px; }
+.try-bar .fine { margin: 0; }
+
+.advanced { margin-top: 18px; }
+.advanced > .disclosure-body { padding-top: 12px; }
+
+.summary-cards li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.save-cta { margin-top: 36px; }

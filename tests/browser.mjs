@@ -109,7 +109,6 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
   await p.locator('.q-card').waitFor();
   await click(p, 'Continue');
   await text(p, 'Question 2');
-  await p.locator('.q-feedback').waitFor();
   // go back to question 1 from the history, then return
   await p.locator('.q-history button').first().click();
   await text(p, 'Question 1');
@@ -145,6 +144,9 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
   await p.keyboard.press('Escape');
 
   await scrollTo(p, 'sec-try');
+  await text(p, 'Simulated with sample data');
+  assert.equal(await p.locator('.exec-step').count(), 0, 'steps hidden until asked for');
+  await p.getByRole('switch', { name: 'Show the steps behind each reply' }).click();
   await p.locator('#sec-try .chips button').first().click();
   await p.locator('#sec-try .msg.user').first().waitFor();
   await p.locator('.exec-step').first().waitFor();
@@ -167,9 +169,9 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
 
   await click(p, 'Explore the economics');
   await heading(p, /The economics of Maple & Main Salon/);
-  await text(p, 'Published rate');
   await text(p, 'Illustrative');
-  await p.locator('.module-head').filter({ hasText: 'Your prices' }).click();
+  await p.locator('summary').filter({ hasText: 'Advanced economics' }).click();
+  await text(p, 'Published rate');
   const monthly = field(p, 'Monthly price');
   await monthly.fill('0');
   await text(p, 'At this price you lose');
@@ -210,9 +212,9 @@ await journey('switching opportunities keeps the work done on each one', async p
   assert.ok(await cards.count() >= 2);
   await click(p, 'Yes, sounds right');
   await cards.nth(1).click();
-  await text(p, /0 of 5|0\/5/).catch(() => {});
+  await p.getByLabel('0 of 5 sections completed').waitFor();
   await cards.nth(0).click();
-  await text(p, /1\/5/);
+  await p.getByLabel('1 of 5 sections completed').waitFor();
   const d = (await stored(p, 'onboarding')).draft;
   assert.equal(Object.values(d.progress).filter(x => x.done.length).length, 1);
 });
@@ -402,6 +404,7 @@ await journey('demo composer fill types a sample without sending; tool failure i
   await p.getByRole('button', { name: 'Fill demo data: type a sample message' }).click();
   assert.ok((await field(p, 'Type a message').inputValue()).length > 5);
   assert.equal(await p.locator('#sec-try .msg.user').count(), before, 'not sent');
+  await p.getByRole('switch', { name: 'Show the steps behind each reply' }).click();
   await p.getByLabel('Make the next tool call fail').check();
   await click(p, 'Send message');
   await p.locator('#sec-try .msg.user').nth(before).waitFor();

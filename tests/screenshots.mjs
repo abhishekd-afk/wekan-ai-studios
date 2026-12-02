@@ -41,6 +41,9 @@ await step('try', async () => {
   await p.evaluate(() => document.getElementById('sec-try').scrollIntoView());
   await p.locator('#sec-try .chips button').first().click();
   await p.waitForTimeout(1600);
+  await shot('13a-demo');
+  await p.getByRole('switch', { name: 'Show the steps behind each reply' }).click();
+  await p.waitForTimeout(1600);
   await p.locator('#sec-try .chips button').first().click().catch(() => {});
   await p.waitForTimeout(1600);
   await p.evaluate(() => document.querySelector('#sec-try .demo').scrollIntoView());
@@ -48,7 +51,7 @@ await step('try', async () => {
 });
 await step('understand', async () => { await p.evaluate(() => document.getElementById('sec-understand').scrollIntoView()); await p.locator('.qa-item summary').nth(2).click(); await p.locator('.qa-item summary').nth(5).click(); await shot('14-understand'); });
 await step('ask', async () => { await p.evaluate(() => document.getElementById('sec-ask').scrollIntoView()); await p.locator('.suggestions .chip').first().click(); await p.locator('.suggestions .chip').nth(2).click(); await shot('15-ask'); });
-await step('econ', async () => { await btn('Explore the economics').click(); await p.getByRole('heading', { name: /economics of/ }).waitFor(); await shot('16-economics'); await p.locator('.module-head').nth(1).click(); await p.locator('.module-head').nth(6).click(); await shot('17-economics-open', true); });
+await step('econ', async () => { await btn('Explore the economics').click(); await p.getByRole('heading', { name: /economics of/ }).waitFor(); await shot('16-economics'); await p.locator('summary').filter({ hasText: 'Advanced economics' }).click(); await p.locator('.advanced .module-head').nth(1).click(); await shot('17-economics-open', true); });
 await step('save', async () => { await btn(/Save .* opportunity/).click(); await p.getByRole('heading', { name: /discovered|put together/ }).waitFor(); await p.waitForTimeout(900); await shot('18-save'); });
 await step('google', async () => { await btn('Continue with Google').click(); await shot('19-google'); await p.locator('.g-account').first().click(); await shot('20-details'); await btn('Create my workspace').click(); await p.waitForTimeout(500); await shot('21-workspace', false); });
 await step('billing', async () => {

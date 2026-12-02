@@ -117,11 +117,12 @@ export function Earnings({ t, caps, estimate, change, clientName, recommended, f
     {warnings.map(w => <p key={w} className="warning" role="alert"><AlertTriangle size={15}/>{w}</p>)}
     {editable && <div className="calc-tools">
       <FillDemo label="Fill demo data" count={sampleEconomics.length} onFill={fill}/>
-      <span className="muted small">Cycles through a small, typical and busy client</span>
       <span className="spacer"/>
       {changed && <button type="button" className="btn-link sm" onClick={reset}><RotateCcw size={14}/> Reset to starting values</button>}
     </div>}
 
+    {!full && <div className="modules">{prices(true)}</div>}
+    <Advanced full={full}>
     <div className="modules">
       <Module icon={<LayoutList size={17}/>} title="Solution" summary={<>{enabled.length} capabilities · {buildHours(t, caps)} h build</>}>
         {options && options.length > 1 && onTemplate && <div className="tpl-switch" role="radiogroup" aria-label="Solution">{options.map(o => <button key={o.id} type="button" role="radio" aria-checked={o.id === t.id} onClick={() => onTemplate(o.id)} style={{ ['--hue' as string]: o.hue }}><i/>{o.name}</button>)}</div>}
@@ -170,14 +171,7 @@ export function Earnings({ t, caps, estimate, change, clientName, recommended, f
         <p className="hint">{Math.round(r.agencyHours)} h of your team’s build time × {usd(estimate.rate)} = {usd(r.labour)}. Maintenance: {estimate.maintenanceHours} h × {usd(estimate.rate)} = {usd(r.maintenance)} a month.</p>
       </Module>
 
-      <Module icon={<Tag size={17}/>} title="Your prices" source={estimate.setupPrice === undefined && estimate.monthlyPrice === undefined ? 'illustrative' : 'yours'} summary={<>{usd(r.setupPrice)} + {usd(r.monthlyPrice)}/mo</>} open={full}>
-        {editable ? <div className="grid-fields">
-          <Slider label="Setup price" value={Math.round(r.setupPrice)} min={0} max={Math.max(r.suggestedSetup * 3, r.setupPrice, 500)} step={50} prefix="$" onChange={n => set({ setupPrice: n })} marker={r.suggestedSetup} markerLabel="suggested"/>
-          <Slider label="Monthly price" value={Math.round(r.monthlyPrice)} min={0} max={Math.max(r.suggestedMonthly * 3, r.monthlyPrice, 200)} step={10} prefix="$" onChange={n => set({ monthlyPrice: n })} marker={r.suggestedMonthly} markerLabel="suggested"/>
-        </div> : <p>{usd(r.setupPrice)} setup · {usd(r.monthlyPrice)} a month</p>}
-        <p className="hint">Suggested prices aim for a {illustrative.setupMargin}% setup and {illustrative.monthlyMargin}% monthly gross margin. Margin is profit divided by price.</p>
-        {editable && (estimate.setupPrice !== undefined || estimate.monthlyPrice !== undefined) && <button type="button" className="btn-ghost sm" onClick={() => set({ setupPrice: undefined, monthlyPrice: undefined })}>Use suggested prices</button>}
-      </Module>
+      {full && prices(true)}
 
       <Module icon={<TrendingUp size={17}/>} title={'Value to ' + clientName} source={t.value.inputs.every(i => value[i.key] === i.value) ? 'illustrative' : 'yours'} summary={<>≈ {usd(r.clientValue)}/mo</>}>
         <p>{t.value.sentence(value)}. Confirm these with {clientName}; they are assumptions, not a guaranteed return.</p>
@@ -191,5 +185,21 @@ export function Earnings({ t, caps, estimate, change, clientName, recommended, f
         <tbody>{scenarioTable(t, caps, estimate).map(s => <tr key={s.id}><th scope="row">{s.label}</th><td>{num(s.result.volume)}</td><td>{usdc(s.result.monthlyCost)}</td><td className={s.result.monthlyProfit < 0 ? 'neg' : ''}>{usdc(s.result.monthlyProfit)}</td><td>{pct(s.result.monthlyMargin)}</td></tr>)}</tbody></table>
       <p className="hint">Scenarios keep your monthly price fixed and change usage only.</p>
     </Disclosure>
+    </Advanced>
   </div>;
+
+  function prices(open: boolean) {
+    return <Module icon={<Tag size={17}/>} title="Your prices" source={estimate.setupPrice === undefined && estimate.monthlyPrice === undefined ? 'illustrative' : 'yours'} summary={<>{usd(r.setupPrice)} + {usd(r.monthlyPrice)}/mo</>} open={open}>
+      {editable ? <div className="grid-fields">
+        <Slider label="Setup price" value={Math.round(r.setupPrice)} min={0} max={Math.max(r.suggestedSetup * 3, r.setupPrice, 500)} step={50} prefix="$" onChange={n => set({ setupPrice: n })} marker={r.suggestedSetup} markerLabel="suggested"/>
+        <Slider label="Monthly price" value={Math.round(r.monthlyPrice)} min={0} max={Math.max(r.suggestedMonthly * 3, r.monthlyPrice, 200)} step={10} prefix="$" onChange={n => set({ monthlyPrice: n })} marker={r.suggestedMonthly} markerLabel="suggested"/>
+      </div> : <p>{usd(r.setupPrice)} setup · {usd(r.monthlyPrice)} a month</p>}
+      <p className="hint">Suggested prices aim for a {illustrative.setupMargin}% setup and {illustrative.monthlyMargin}% monthly gross margin. Margin is profit divided by price.</p>
+      {editable && (estimate.setupPrice !== undefined || estimate.monthlyPrice !== undefined) && <button type="button" className="btn-ghost sm" onClick={() => set({ setupPrice: undefined, monthlyPrice: undefined })}>Use suggested prices</button>}
+    </Module>;
+  }
+}
+
+function Advanced({ full, children }: { full?: boolean; children: ReactNode }) {
+  return full ? <>{children}</> : <Disclosure title="Advanced economics" className="advanced">{children}</Disclosure>;
 }

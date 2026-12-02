@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowRight, ArrowUp, Bot, Check, ChevronDown, Database, Eye, LayoutGrid, MessageCircleQuestion, Play, Server, Sparkles, ThumbsDown, ThumbsUp, User } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, Bot, Check, ChevronDown, Database, Eye, Server, Sparkles, ThumbsDown, ThumbsUp, User } from 'lucide-react';
 import { buildHours, categoryLabel, defaultValue, enabledCapabilities, requiredIntegrations, templateById, templates, type Category, type Template } from './catalogue';
 import { advise, type AdvisorReply } from './advisor';
 import { startersFor } from './conversation';
@@ -26,9 +26,9 @@ export function TemplatePicker({ onPick, current, label = 'Use this solution' }:
   </div>;
 }
 
-export type Filter = 'recommended' | Category;
-const filters: Filter[] = ['recommended', 'cx', 'revenue', 'automation', 'productivity'];
-const filterLabel = (f: Filter) => f === 'recommended' ? 'Recommended' : categoryLabel[f];
+export type Filter = 'recommended' | 'all' | Category;
+const filters: Filter[] = ['recommended', 'cx', 'revenue', 'automation', 'productivity', 'all'];
+const filterLabel = (f: Filter) => f === 'recommended' ? 'Recommended' : f === 'all' ? 'All' : categoryLabel[f];
 
 /** All seven templates ranked for a client; only those with enough evidence count as recommended. */
 export function rankedFor(c: Client) {
@@ -39,21 +39,17 @@ export function rankedFor(c: Client) {
 function OpportunityList({ client, selected, onSelect, filter, onFilter }: { client: Client; selected: string; onSelect: (id: string) => void; filter: Filter; onFilter: (f: Filter) => void }) {
   const { all, recommended } = useMemo(() => rankedFor(client), [client]);
   const rec = new Set(recommended.map(m => m.template.id));
-  const count = (f: Filter) => f === 'recommended' ? recommended.length : recommended.filter(m => m.template.categories.includes(f)).length;
-  const shown = filter === 'recommended' ? recommended : all.filter(m => m.template.categories.includes(filter));
-  const [browse, setBrowse] = useState(false);
-  const list = browse ? all : shown;
+  const list = filter === 'recommended' ? recommended : filter === 'all' ? all : all.filter(m => m.template.categories.includes(filter));
   return <div className="opp-list">
     <div className="filters" role="tablist" aria-label="Filter opportunities">
-      {filters.map(f => <button key={f} type="button" role="tab" aria-selected={!browse && filter === f} className="filter" onClick={() => { setBrowse(false); onFilter(f); }}>{filterLabel(f)}<span className="count">{count(f)}</span></button>)}
-      <button type="button" role="tab" aria-selected={browse} className="filter ghost" onClick={() => setBrowse(!browse)}><LayoutGrid size={14}/> All 7</button>
+      {filters.map(f => <button key={f} type="button" role="tab" aria-selected={filter === f} className="filter" onClick={() => onFilter(f)}>{filterLabel(f)}{f === 'recommended' && <span className="count">{recommended.length}</span>}</button>)}
     </div>
     {list.length === 0 && <p className="muted empty-filter">Nothing in {filterLabel(filter).toLowerCase()} fits {client.name} from what we found. <button className="btn-link" onClick={() => onFilter('recommended')}>Show recommended</button></p>}
     <div className="opp-cards">{list.map((m, i) => {
       const fit = rec.has(m.template.id);
       const best = fit && recommended[0]?.template.id === m.template.id;
       return <button key={m.template.id} type="button" className={'opp-card' + (selected === m.template.id ? ' selected' : '') + (fit ? '' : ' weak')} style={{ ['--hue' as string]: m.template.hue, animationDelay: reduceMotion() ? '0s' : i * 0.05 + 's' }} aria-pressed={selected === m.template.id} onClick={() => onSelect(m.template.id)}>
-        <span className="opp-tag">{best ? 'Best fit' : fit ? (m.confidence === 'strong' ? 'Strong fit' : 'Possible fit') : 'Less evidence'}</span>
+        {best && <span className="opp-tag">Best fit</span>}
         <strong>{m.template.name}</strong>
         <small>{fit && m.reasons[0] ? 'Because ' + lowerFirst(m.reasons[0].label) : m.template.tagline}</small>
         {selected === m.template.id && <span className="opp-viewing"><Eye size={13}/> Viewing</span>}
@@ -90,7 +86,7 @@ export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress,
   const match = all.find(m => m.template.id === t.id);
   const fits = recommended.some(m => m.template.id === t.id);
   const [view, setView] = useState<View>('business');
-  const [play, setPlay] = useState(0);
+  const [steps, setSteps] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimer = useRef<number>();
   const progressRef = useRef(progress);
@@ -134,17 +130,16 @@ export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress,
     const n = sections[i + 1];
     return n ? <button type="button" className={'next-btn' + (progress.done.includes(from) ? ' primary' : '')} onClick={() => go(n.id)}>{sections[i].next} <ArrowDown size={16}/></button> : null;
   };
-  const Head = ({ s, n, lead }: { s: Section; n: number; lead: ReactNode }) => <header className="sec-head">
+  const Head = ({ s, n }: { s: Section; n: number }) => <header className="sec-head">
     <span className={'sec-num' + (progress.done.includes(s) ? ' done' : '')}>{progress.done.includes(s) ? <Check size={14}/> : n}</span>
-    <div><h2>{sections[n - 1].title}</h2><p>{lead}</p></div>
+    <h2>{sections[n - 1].title}</h2>
   </header>;
   const register = (s: Section) => (el: HTMLElement | null) => { refs.current[s] = el; };
 
   return <div className="opp-detail" style={{ ['--hue' as string]: t.hue }}>
     {hero && <div className="opp-hero">
-      <p className="eyebrow">{fits ? (recommended[0]?.template.id === t.id ? 'Best opportunity for ' : 'Opportunity for ') + client.name : 'You chose this for ' + client.name}</p>
       <h1>{client.name}’s {noun}</h1>
-      <p className="lede">{t.name}. {t.outcome}</p>
+      <p className="hero-sub">{t.name}</p>
     </div>}
     <nav className="sec-nav" aria-label="Opportunity sections">
       <ol>{sections.map((s, i) => {
@@ -153,12 +148,11 @@ export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress,
           <span className="dot" aria-hidden="true">{done ? <Check size={11}/> : i + 1}</span>{s.label}</button></li>;
       })}</ol>
       <span className="sec-meter" aria-label={doneCount + ' of 5 sections completed'}><i style={{ width: doneCount * 20 + '%' }}/></span>
-      <span className="sec-count">{doneCount}/5</span>
       {toast && <span className="sec-toast" role="status"><Sparkles size={13}/>{toast}</span>}
     </nav>
 
     <section className="sec sec-problem" id="sec-problem" data-section="problem" ref={register('problem')}>
-      <Head s="problem" n={1} lead={'What we know about ' + client.name + ', and what that suggests.'}/>
+      <Head s="problem" n={1}/>
       <ProblemSection client={client} t={t} match={match} fits={fits} sentence={t.value.sentence(values)} worth={worth}/>
       <div className="confirm-row">
         <span>Does this sound like {client.name}?</span>
@@ -169,28 +163,31 @@ export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress,
     </section>
 
     <section className="sec sec-how" id="sec-how" data-section="how" ref={register('how')}>
-      <Head s="how" n={2} lead="Who uses it, what it’s allowed to do, and which systems it touches. Click anything to look closer."/>
+      <Head s="how" n={2}/>
       <SolutionDiagram t={t} caps={caps} clientName={client.name} view={view} onView={setView} onToggle={toggleCap} onInteract={() => markDone('how')}/>
       <Next from="how"/>
     </section>
 
     <section className="sec sec-try" id="sec-try" data-section="try" ref={register('try')}>
-      <Head s="try" n={3} lead={`This is ${client.name}’s ${noun} working with sample data. Talk to it, and watch each step on the right.`}/>
-      <Walkthrough t={t} clientName={client.name} noun={noun} onPlay={() => { setPlay(p => p + 1); }}/>
+      <Head s="try" n={3}/>
+      <div className="try-bar">
+        <span className="fine">Simulated with sample data</span>
+        <button type="button" role="switch" aria-checked={steps} className={'cap-switch' + (steps ? ' on' : '')} onClick={() => setSteps(!steps)}><span className="knob" aria-hidden="true"/>Show the steps behind each reply</button>
+      </div>
       <Demo key={t.id} t={t} client={demoClientFor(client)} caps={caps} assistantName={client.name + ' assistant'} approval site={client.site} share=""
-        canvas view={view} onView={setView} memoryKey={(client.id || client.website) + ':' + t.id} play={play} onInteract={interact} onTourDone={() => markDone('try')}/>
+        canvas={steps} view={view} onView={setView} memoryKey={(client.id || client.website) + ':' + t.id} onInteract={interact} onTourDone={() => markDone('try')}/>
       <Next from="try"/>
     </section>
 
     <section className="sec sec-understand" id="sec-understand" data-section="understand" ref={register('understand')}>
-      <Head s="understand" n={4} lead="Open what you’d want to know before suggesting it."/>
+      <Head s="understand" n={4}/>
       <Understand client={client} t={t} caps={caps} toggleCap={toggleCap} match={match} sentence={t.value.sentence(values)} opened={progress.opened ?? []}
         onOpen={id => { const opened = [...new Set([...(progressRef.current.opened ?? []), id])]; update(p => ({ ...p, opened })); if (opened.length >= 2) markDone('understand'); }}/>
       <Next from="understand"/>
     </section>
 
     <section className="sec sec-ask" id="sec-ask" data-section="ask" ref={register('ask')}>
-      <Head s="ask" n={5} lead="Question an assumption, look for alternatives or change the solution."/>
+      <Head s="ask" n={5}/>
       <Ask client={client} t={t} caps={caps} toggleCap={toggleCap} alternatives={recommended.filter(m => m.template.id !== t.id)} value={t.value.sentence(values)} onAsked={() => markDone('ask')} onAlternative={onAlternative} onEconomics={onEconomics}/>
     </section>
 
@@ -221,17 +218,6 @@ function ProblemSection({ client, t, match, fits, sentence, worth }: { client: C
 
 function EvidenceList({ client, items }: { client: Client; items: Evidence[] }) {
   return <ul className="evidence">{items.map((e, i) => <li key={i}><strong>{e.label}</strong>{(e.source === 'site' || e.source === 'note' || e.source === 'file') && e.quote && <q>{e.quote.replace(/^“|”$/g, '')}</q>}<small>{sourceLabel(e, client.site)}</small></li>)}</ul>;
-}
-
-function Walkthrough({ t, clientName, noun, onPlay }: { t: Template; clientName: string; noun: string; onPlay: () => void }) {
-  return <button type="button" className="walkthrough" onClick={onPlay} style={{ ['--hue' as string]: t.hue }} aria-label={'Play the guided walkthrough of ' + clientName + '’s ' + noun}>
-    <span className="thumb" aria-hidden="true">
-      <span className="thumb-ui"><i/><i/><i/></span>
-      <span className="play"><Play size={20} fill="currentColor"/></span>
-      <span className="dur">Guided</span>
-    </span>
-    <span className="wt-text"><strong>Watch it in action</strong><small>A recorded video isn’t available in this prototype. This plays a guided walkthrough in the live demo below.</small></span>
-  </button>;
 }
 
 type QA = { id: string; q: string; a: ReactNode };
@@ -274,7 +260,6 @@ function Ask({ client, t, caps, toggleCap, alternatives, value, onAsked, onAlter
   const submit = (e: FormEvent) => { e.preventDefault(); ask(text); };
   return <div className="ask">
     <div className="ask-log" aria-live="polite">
-      {!log.length && <p className="ask-empty"><MessageCircleQuestion size={18}/>Ask about {client.name}’s {surfaceNoun(t)}.</p>}
       {log.map((x, i) => <div key={i} className="ask-turn">
         <p className="ask-q">{x.q}</p>
         <div className="ask-a"><p>{x.r.text}</p>
