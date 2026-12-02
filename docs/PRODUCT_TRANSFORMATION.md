@@ -27,7 +27,8 @@ Proposals, pitch decks, agreements, negotiation and client decision stages are g
 | `server/site-reader.mjs` | Vite dev/preview plugin serving `/api/site`. |
 | `src/product/App.tsx` | Hash routes, prototype menu, onboarding save, share page. |
 | `src/product/intake.ts` | Adaptive questions (one to three), answer evidence, value overrides, back-navigation rules, honest feedback. |
-| `src/product/advisor.ts` | Scripted "Explore further" helper. Answers only from the template specification and client evidence. |
+| `src/product/advisor.ts` | Scripted "What if…?" helper. Answers only from the template specification and client evidence; suggests changes as proposals with `impactOf` and `applyChanges`, never applying them itself. |
+| `src/product/story.ts` | How each template is told: business problem headline, commercial role, customer journey (per capability, with fallbacks), the three layers, stack slots and environments. |
 | `src/product/billing.ts` | Portfolio and per-client ledgers (live releases only, manual expenses). |
 | `src/product/samples.ts` | Every Fill demo data value. All fictional, on reserved `.example` domains. |
 | `Onboarding.tsx`, `Opportunity.tsx`, `Diagram.tsx`, `Workspace.tsx`, `Solution.tsx`, `Demo.tsx`, `Earnings.tsx`, `ui.tsx`, `wekan.css` | Screens, the opportunity page, diagram and execution canvas, primitives and the WeKan visual layer. |

@@ -8,3 +8,4 @@ export * from '../src/product/intake';
 export * from '../src/product/samples';
 export * from '../src/product/advisor';
 export * from '../src/product/billing';
+export * from '../src/product/story';

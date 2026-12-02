@@ -81,3 +81,19 @@
 | Celebration copy uses measured active time only, and only under 10 minutes | "Use measured time, not fabricated timing." Longer sessions get neutral copy. |
 | Registration step is persisted in the draft | An interrupted sign-in (reload, tab closed) resumes at the same step. |
 | `portfolio` and `clientLedger` moved to `billing.ts` | Testable domain logic, consistent with the module rule. |
+
+## v11 UX refinement and guardrails (Dec 2, 2026)
+| Decision | Why |
+| --- | --- |
+| Removed the "Taking shape" panel, answer feedback pills, check lists, section intro sentences and the first-year result card | Each restated something shown elsewhere. Removing them was the first step before anything was added. |
+| Analysis shows at most four findings, each with its quote, and highlights the same phrases in the page preview | Only findings that change discovery. Seeded sites are labelled as fictional in both the preview and the heading line. |
+| One filter row; match strength shown by order and a single "Strongest match" card | The fit tags were a second classification system. Weak matches say "No evidence … yet" instead. |
+| Business view is a customer journey; technical view replays the guided tour through the demo engine | Two genuinely different pictures from one configuration. The technical view uses the same simulated traces as the demo, so diagram and demo cannot disagree. |
+| The old pan-and-zoom node map was removed | Its business view only renamed the technical nodes. |
+| Helper suggestions are proposals with an impact preview, Apply and Undo | "Do not silently modify the solution." Proposals hold changes, not a snapshot, so they apply to the current configuration. The capability switches under "What can be customized?" stay as direct, visible controls. |
+| The demo moved to the last section and the behind-the-scenes canvas is off by default | The demo is the finale and reflects every applied change; the canvas is for technical founders. |
+| Story data lives in `story.ts`, not `catalogue.ts` | It is presentation of a template (headline, journey, role), kept separate from the specification the economics and tests read. |
+| Commercial roles follow the mandate table; Request & Approval Desk carries a "validate first" caution | Market evidence is directional only. |
+| The final CTA is "Ship it to your client" and opens sign-in; "Save in this browser" moved into the dialog | One primary action. Copy under it says nothing is deployed yet; closing the dialog keeps all work and says so. The dialog no longer reopens by itself after a reload. |
+| Economics default inputs: setup price, monthly price, usage level, who builds it | These move the three answers most. Token counts, model, hosting plan, delivery costs, value inputs and scenarios are in Advanced economics. |
+| Layers, stack slots and environments are derived from the catalogue | The supplied template specification (configuration files, industry packs, risks) was not available in the repository or Downloads. No file names were invented. |

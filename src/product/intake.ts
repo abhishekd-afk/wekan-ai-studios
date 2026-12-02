@@ -81,7 +81,7 @@ function build(id: string, facts: ClientFacts, prior: Answers): Question | undef
       .filter(o => !o.kinds || o.kinds.includes(kind) || ranked.find(m => m.template.id === 'shopify')!.score >= 4)
       .sort((a, b) => score(b) - score(a) || (priors[kind].indexOf(a.id) + 1 || 9) - (priors[kind].indexOf(b.id) + 1 || 9))
       .slice(0, 6);
-    const lead = facts.site?.status === 'read' || facts.site?.status === 'fictional' ? `We read their website. A quick question or two about ${name} will sharpen this.` : `We couldn’t learn much from their website, so let’s start with what you know about ${name}.`;
+    const lead = facts.site?.status === 'read' || facts.site?.status === 'fictional' ? '' : `We couldn’t read their website, so let’s start with what you know.`;
     return { id, lead, prompt: `Where do you think ${name}’s team spends the most unnecessary manual effort?`, options: [...options, unsure], custom: true };
   }
   if (id === 'audience') return { id, ...audience, lead: 'No problem. This narrows it down just as well.', prompt: `Who would use an AI assistant at ${name} day to day?` };

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, Calendar, Check, CircleAlert, FileText, Globe, Paperclip, ShoppingBag, Sparkles, TrendingUp, Upload, X } from 'lucide-react';
-import { defaultCapabilities, templateById, templates, type Template } from './catalogue';
+import { ArrowLeft, ArrowRight, Calendar, Check, CircleAlert, ExternalLink, FileText, Globe, Play, ShoppingBag, Sparkles, TrendingUp, Upload, X } from 'lucide-react';
+import { defaultCapabilities, enabledCapabilities, requiredIntegrations, templateById, templates, type Template } from './catalogue';
+import { shareLink } from './Demo';
 import { hostOf, isObserved, kindLabel, kindOf, rank, readSite, type SiteRead } from './discovery';
 import { Earnings } from './Earnings';
-import { answerAt, answerEvidence, answerLabel, demoAnswer, feedback, questionAt, type Answers, type Option } from './intake';
-import { baseFacts, blankClient, builderFor, estimateFor, type Agency, type Client, type ClientFile, type Draft, type DraftStage, type Registration, type Workspace } from './model';
+import { answerAt, answerLabel, demoAnswer, questionAt, type Option } from './intake';
+import { baseFacts, blankClient, builderFor, demoClientFor, estimateFor, type Agency, type Client, type ClientFile, type Draft, type DraftStage, type Registration, type Workspace } from './model';
 import { emptyProgress, Opportunities, rankedFor, surfaceNoun } from './Opportunity';
-import { economics, pct, usd } from './pricing';
+import { economics, pct, usd, usdc } from './pricing';
+import { storyFor } from './story';
 import { agencyFromEmail, sampleAccounts, sampleClients, sampleExtra } from './samples';
 import { Dialog, FillDemo, reduceMotion } from './ui';
 
@@ -163,61 +165,45 @@ function ReadingStep({ draft, updateClient, next }: { draft: Draft; updateClient
   const signals = rank(facts).flatMap(m => m.reasons.filter(isObserved)).filter((e, i, all) => all.findIndex(x => x.label === e.label) === i);
   const kind = kindOf(facts);
   const s = c.site;
-  const checks = [
-    { label: 'Requested ' + host, done: true },
-    { label: failed ? 'Homepage couldn’t be read' : 'Homepage received', done: Boolean(s), failed },
-    ...(read ? [{ label: signals.length + ' signal' + (signals.length === 1 ? '' : 's') + ' found', done: true }, { label: 'Compared with 7 solutions', done: true }] : []),
-  ];
+  const fictional = s?.status === 'fictional';
+  const findings = [
+    ...signals.slice(0, 3).map(e => ({ label: e.label, quote: e.quote })),
+    ...(s?.tech?.length ? [{ label: 'Runs on ' + s.tech.map(t => t.name).join(' and '), quote: '' }] : []),
+  ].slice(0, 4);
+  const hit = (text: string) => signals.some(e => e.quote && (text.toLowerCase().includes(e.quote.toLowerCase()) || e.quote.toLowerCase().includes(text.toLowerCase())));
   return <section className="reading-stage">
-    <div className="browser" aria-hidden={!read}>
+    <div className={'browser' + (s ? '' : ' scanning')} aria-hidden={!read}>
       <div className="browser-bar"><i/><i/><i/><span className="url"><Globe size={12}/>{host}</span></div>
       <div className="browser-body">
-        {!s && <div className="skeleton"><i className="w60"/><i className="w90"/><i className="w75"/><i className="w40"/></div>}
+        {!s && <div className="skeleton"><i className="w60"/><i className="w90"/><i className="w75"/><i className="w40"/><i className="w60"/></div>}
         {read && <div className="page-text">
           <strong>{s!.title || s!.siteName || host}</strong>
-          {s!.description && <p>{s!.description}</p>}
-          {s!.headings?.slice(0, 4).map(h => <span key={h} className="h">{h}</span>)}
+          {s!.description && <p className={hit(s!.description) ? 'hit' : ''}>{s!.description}</p>}
+          {s!.headings?.slice(0, 5).map(h => <span key={h} className={'h' + (hit(h) ? ' hit' : '')}>{h}</span>)}
           {s!.products?.slice(0, 3).map(p => <span key={p.title} className="p"><ShoppingBag size={12}/>{p.title} · {p.price}</span>)}
         </div>}
         {failed && <div className="page-fail"><CircleAlert size={22}/><p>{s!.error}</p></div>}
       </div>
-      <p className="browser-note">{s?.status === 'fictional' ? 'Fictional example site, written for this demo' : read ? 'Text read from the public homepage, not a screenshot' : 'Only the public homepage is read'}</p>
+      <p className="browser-note">{fictional ? 'Fictional example site, written for this demo. Not a live website.' : read ? 'Text read from the public homepage just now' : 'Only the public homepage is read'}</p>
     </div>
 
     <div className="found" aria-live="polite">
-      <ol className="checks">{checks.map(x => <li key={x.label} className={x.failed ? 'failed' : x.done ? 'done' : ''}><span>{x.failed ? <X size={12}/> : x.done ? <Check size={12}/> : <i className="pulse"/>}</span>{x.label}</li>)}
-        {!s && <li><span><i className="pulse"/></span>Waiting for their website…</li>}</ol>
+      {!s && <p className="reading-status"><i className="pulse"/>Reading {host}…</p>}
       {read && <>
-        <h1>Here’s what we found about {c.name}</h1>
-        <div className="found-grid">
-          <div className="found-card"><small>Business <em>inferred</em></small><strong>{kindLabel[kind]}</strong></div>
-          {s!.description && <div className="found-card wide"><small>In their words</small><p>“{s!.description.slice(0, 180)}{s!.description.length > 180 ? '…' : ''}”</p></div>}
-          <div className="found-card wide"><small>Signals on the page</small>{signals.length ? <ul>{signals.slice(0, 4).map(e => <li key={e.label}><Check size={13}/>{e.label}</li>)}</ul> : <p className="muted">No clear signals. Your answers will matter more.</p>}</div>
-          {(s!.tech?.length ?? 0) > 0 && <div className="found-card"><small>Technology</small><strong>{s!.tech!.map(t => t.name).join(', ')}</strong></div>}
-          {(s!.products?.length ?? 0) > 0 && <div className="found-card"><small>Products</small><strong>{s!.products!.length} in the catalogue</strong></div>}
-        </div>
-        <div className="actions"><button className="btn-primary xl" onClick={next}>Continue <ArrowRight size={20}/></button><span className="muted">Next: up to three quick questions</span></div>
+        <h1>We’ve analyzed {c.name}</h1>
+        <p className="found-kind">{kindLabel[kind]} <em>· inferred{fictional ? ' from the fictional example site' : ' from their homepage'}</em></p>
+        {findings.length ? <ul className="findings">{findings.map((f, i) => <li key={f.label} style={{ ['--i' as string]: i }}><Check size={16}/><span><strong>{f.label}</strong>{f.quote && <small>“{f.quote}”</small>}</span></li>)}</ul>
+          : <p className="muted">Their homepage didn’t say much about how they work, so your answers will matter more.</p>}
+        <p className="transition">We have a good understanding of their business. Let’s clarify a few things to find the right opportunities.</p>
+        <div className="actions"><button className="btn-primary xl" onClick={next}>Continue <ArrowRight size={20}/></button></div>
       </>}
       {failed && <>
         <h1>We couldn’t read {host}</h1>
-        <p className="lede">That’s fine. We won’t guess. A few quick questions about {c.name} will do the job instead.</p>
-        <div className="actions"><button className="btn-primary xl" onClick={next}>Answer a few questions <ArrowRight size={20}/></button><button className="btn-ghost" onClick={() => { updateClient({ site: undefined }); setRetry(r => r + 1); }}>Try again</button></div>
+        <p className="lede">We won’t guess. A few quick questions about {c.name} will do the job instead.</p>
+        <div className="actions"><button className="btn-primary xl" onClick={next}>Continue <ArrowRight size={20}/></button><button className="btn-ghost" onClick={() => { updateClient({ site: undefined }); setRetry(r => r + 1); }}>Try again</button></div>
       </>}
     </div>
   </section>;
-}
-
-function Emerging({ facts, answers, title = 'Taking shape' }: { facts: ReturnType<typeof baseFacts>; answers: Answers; title?: string }) {
-  const ranked = rank({ ...facts, extra: [...(facts.extra ?? []), ...answerEvidence(facts, answers)] }).slice(0, 3);
-  const max = Math.max(10, ranked[0].score);
-  return <aside className="emerging" aria-label="Opportunities taking shape">
-    <small>{title}</small>
-    <ul>{ranked.map((m, i) => <li key={m.template.id} className={m.score >= 3 ? 'fit' : ''} style={{ ['--hue' as string]: m.template.hue }}>
-      <span className="em-name">{m.template.name}{i === 0 && m.score >= 3 && <em>Leading</em>}</span>
-      <span className="em-bar"><i style={{ width: Math.max(4, Math.max(0, m.score) / max * 100) + '%' }}/></span>
-    </li>)}</ul>
-    <p>Based on their website{Object.keys(answers).length ? ' and your answers' : ''}.</p>
-  </aside>;
 }
 
 function QuestionStep({ draft, update, done }: { draft: Draft; update: Update; done: () => void }) {
@@ -229,20 +215,16 @@ function QuestionStep({ draft, update, done }: { draft: Draft; update: Update; d
   const existing = q ? answers[q.id] : undefined;
   const [choice, setChoice] = useState(existing ?? '');
   const [custom, setCustom] = useState(existing?.startsWith('custom:') ? existing.slice(7) : '');
-  const [note, setNote] = useState('');
   const busy = useRef(false);
   useEffect(() => { setChoice(existing ?? ''); setCustom(existing?.startsWith('custom:') ? existing.slice(7) : ''); busy.current = false; }, [q?.id, step]);
   useEffect(() => { if (!q) done(); }, [q?.id]);
   if (!q) return null;
   const value = choice === 'custom' ? (custom.trim() ? 'custom:' + custom.trim() : '') : choice;
-  const preview = value ? answerAt(answers, step, q.id, value) : Object.fromEntries(Object.entries(answers).slice(0, step));
   const total = Math.max(step + 1, Math.min(3, Object.keys(answers).length));
   function submit() {
     if (!value || busy.current) return;
     busy.current = true;
     const nextAnswers = answerAt(answers, step, q!.id, value);
-    const before = Object.fromEntries(Object.entries(answers).slice(0, step));
-    setNote(feedback(facts, before, nextAnswers));
     const following = questionAt(facts, nextAnswers, step + 1);
     update(d => ({ client: { ...d.client, answers: nextAnswers }, qStep: following ? step + 1 : step }));
     if (!following) done();
@@ -251,9 +233,8 @@ function QuestionStep({ draft, update, done }: { draft: Draft; update: Update; d
   return <section className="question-stage">
     <div className="q-main">
       <div className="q-progress" aria-label={'Question ' + (step + 1) + ' of up to 3'}>{[0, 1, 2].map(i => <i key={i} className={i < step ? 'done' : i === step ? 'on' : i < total ? '' : 'maybe'}/>)}<span>Question {step + 1}{step === 0 ? ' · up to 3' : ''}</span></div>
-      {note && step > 0 && <p className="q-feedback" role="status"><Sparkles size={14}/>{note}</p>}
       <div className="q-card" key={q.id}>
-        <p className="q-lead">{q.lead}</p>
+        {q.lead && <p className="q-lead">{q.lead}</p>}
         <h1>{q.prompt}</h1>
         <div className="q-options" role="radiogroup" aria-label={q.prompt}>
           {q.options.map(o => <button key={o.id} type="button" role="radio" aria-checked={choice === o.id} className={'q-option' + (o.unsure ? ' unsure' : '')} onClick={() => pick(o)} onDoubleClick={() => { pick(o); }}>
@@ -273,7 +254,6 @@ function QuestionStep({ draft, update, done }: { draft: Draft; update: Update; d
       </div>
       {step > 0 && <ul className="q-history" aria-label="Your answers so far">{Object.keys(answers).slice(0, step).map((id, i) => { const asked = questionAt(facts, answers, i); return asked ? <li key={id}><button type="button" onClick={() => update({ qStep: i })}><small>{asked.prompt}</small><strong>{answerLabel(asked, answers[id])}</strong></button></li> : null; })}</ul>}
     </div>
-    <Emerging facts={facts} answers={preview}/>
   </section>;
 }
 
@@ -300,7 +280,6 @@ function ExtraStep({ draft, updateClient, next }: { draft: Draft; updateClient: 
     <div className="q-main">
       <p className="q-lead">Optional</p>
       <h1>Anything else we should know about {c.name}?</h1>
-      <p className="lede">Call notes, a brief or a sentence about what they struggle with. It sharpens the recommendations. Skip it if you like.</p>
       <label className="big-note"><span className="sr-only">Notes about {c.name}</span><textarea rows={4} maxLength={2000} value={c.note} onChange={e => updateClient({ note: e.target.value })} placeholder={`e.g. ${c.name} misses calls on busy days`}/></label>
       <div className={'dropzone' + (drag ? ' over' : '')} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={e => { e.preventDefault(); setDrag(false); add(e.dataTransfer.files); }}>
         <Upload size={18}/><span>Drop files here or <button type="button" className="btn-link" onClick={() => input.current?.click()}>choose files</button></span>
@@ -315,7 +294,6 @@ function ExtraStep({ draft, updateClient, next }: { draft: Draft; updateClient: 
         <FillDemo onFill={fill}/>
       </div>
     </div>
-    <Emerging facts={baseFacts(c)} answers={c.answers ?? {}} title="What we’ll show you"/>
   </section>;
 }
 
@@ -340,13 +318,11 @@ function EconomicsStep({ draft, agency, update, next }: { draft: Draft; agency: 
   const { recommended } = rankedFor(draft.client);
   const options = [...recommended.map(m => m.template), ...(recommended.some(m => m.template.id === t.id) ? [] : [t])];
   return <section className="econ-stage">
-    <p className="eyebrow">{draft.client.name} · {t.name}</p>
-    <h1>The economics of {draft.client.name}’s {surfaceNoun(t)}</h1>
-    <p className="lede">Starting values you can change. Everything recalculates as you go.</p>
+    <h1>The numbers for {draft.client.name}’s {surfaceNoun(t)}</h1>
     <Earnings t={t} caps={capsOf(draft, t)} onCaps={ids => update(d => ({ caps: { ...d.caps, [t.id]: ids } }))} estimate={estimateOf(draft, t, agency)}
       change={e => update(d => ({ estimates: { ...d.estimates, [t.id]: e } }))} clientName={draft.client.name} recommended={agency.developers ? builderFor(agency) : undefined}
       options={options} onTemplate={id => update({ templateId: id })}/>
-    <div className="actions"><button className="btn-primary xl" onClick={next}>Save {draft.client.name}’s opportunity <ArrowRight size={20}/></button></div>
+    <div className="actions"><button className="btn-primary xl" onClick={next}>Review what you’ve built <ArrowRight size={20}/></button></div>
   </section>;
 }
 
@@ -361,12 +337,17 @@ function SaveStep({ draft, agency, update, pending, save }: { draft: Draft; agen
   const t = templateById(draft.templateId);
   const c = draft.client;
   const reg = draft.registration;
-  const [open, setOpen] = useState(Boolean(reg));
+  const [open, setOpen] = useState(false);
+  const [closed, setClosed] = useState(false);
   const [busy, setBusy] = useState(false);
   const active = (draft.activeMs || 0) + pending;
-  const r = t ? economics(t, capsOf(draft, t), estimateOf(draft, t, agency)) : undefined;
+  const caps = t ? capsOf(draft, t) : [];
+  const r = t ? economics(t, caps, estimateOf(draft, t, agency)) : undefined;
   const progress = t ? draft.progress[t.id] : undefined;
   const { read } = siteSummary(c.site);
+  const answered = Object.keys(c.answers ?? {}).length;
+  const story = t ? storyFor(t) : undefined;
+  const integrations = t ? requiredIntegrations(t, caps) : [];
   const setReg = (patch: Partial<Registration>) => update(d => ({ registration: { step: 'account', name: '', email: '', agency: '', owner: '', ...d.registration, ...patch } }));
   function finish(method: 'google' | 'local') {
     if (busy) return;
@@ -377,28 +358,53 @@ function SaveStep({ draft, agency, update, pending, save }: { draft: Draft; agen
   const quick = active > 0 && active < 10 * 60_000;
   return <section className="save-stage">
     <div className="celebrate" aria-hidden="true">{Array.from({ length: reduceMotion() ? 0 : 14 }, (_, i) => <i key={i} style={{ ['--i' as string]: i }}/>)}</div>
-    <p className="eyebrow">{c.name}</p>
     <h1>{quick ? <>Look what you’ve discovered in just {formatDuration(active)}</> : <>Here’s what you’ve put together</>}</h1>
     {quick && <p className="measured">Measured active time in this browser. Time with the tab hidden or idle isn’t counted.</p>}
-    <ol className="summary-cards">
-      <li><span className="sc-num"><Check size={14}/></span><div><small>Client</small><strong>{c.name}</strong><span>{hostOf(c.website)} · {read ? (c.site?.status === 'fictional' ? 'fictional example site' : 'homepage read') : 'from your answers'}{Object.keys(c.answers ?? {}).length ? ' · ' + Object.keys(c.answers ?? {}).length + ' answer' + (Object.keys(c.answers ?? {}).length === 1 ? '' : 's') : ''}</span></div></li>
-      {t && <li><span className="sc-num"><Check size={14}/></span><div><small>Opportunity discovered</small><strong>{t.name}</strong><span>{rankedFor(c).recommended.length} relevant opportunit{rankedFor(c).recommended.length === 1 ? 'y' : 'ies'} found</span></div></li>}
-      {t && <li><span className="sc-num"><Check size={14}/></span><div><small>Solution preview</small><strong>{c.name}’s {surfaceNoun(t)}</strong><span>{progress?.done.length ?? 0} of 5 sections completed · demo ready to share</span></div></li>}
-      {r && draft.economicsSeen && <li><span className="sc-num"><Check size={14}/></span><div><small>Economics explored</small><strong>{usd(r.setupPrice)} setup · {usd(r.monthlyPrice)}/month</strong><span>{pct(r.monthlyMargin)} monthly margin · estimate</span></div></li>}
-      <li className="next"><span className="sc-num"><ArrowRight size={14}/></span><div><small>Next</small><strong>Configure, test and deploy</strong><span>When {c.name} says yes, pick up exactly here</span></div></li>
-    </ol>
-    <div className="save-cta">
-      <button className="btn-google xl" disabled={busy} onClick={() => { setOpen(true); if (!reg) setReg({ step: 'account' }); }}><GoogleMark/> Continue with Google</button>
-      <button className="btn-link" disabled={busy} onClick={() => finish('local')}>Save in this browser without an account</button>
-      <p className="fine">Prototype sign-in: nothing is sent to Google, and everything stays in this browser. A production version would use Google’s real sign-in.</p>
+
+    <div className="review">
+      {t && story && <a className="review-preview" href={shareLink(t, demoClientFor(c), caps, true)} target="_blank" rel="noreferrer" style={{ ['--hue' as string]: t.hue }}>
+        <span className="rp-screen" aria-hidden="true">
+          <span className="rp-bar"><i/><i/><i/></span>
+          <span className="rp-title">{c.name}</span>
+          {story.journey.slice(0, 2).map(s => s.ui.kind === 'say' ? <span key={s.title} className={'mu-bubble ' + s.ui.from}>{s.ui.text}</span> : null)}
+          <span className="play"><Play size={18} fill="currentColor"/></span>
+        </span>
+        <span className="rp-link">Open the demo <ExternalLink size={13}/></span>
+      </a>}
+      <dl className="review-facts">
+        <div><dt>Client</dt><dd><strong>{c.name}</strong><span>{hostOf(c.website)} · {read ? (c.site?.status === 'fictional' ? 'fictional example site' : 'homepage analyzed') : 'from your answers'}{answered ? ' · ' + answered + ' answer' + (answered === 1 ? '' : 's') : ''}</span></dd></div>
+        {t && story && <div><dt>Opportunity</dt><dd><strong>{story.headline}</strong><span>{c.name}’s {surfaceNoun(t)} · {t.name}</span></dd></div>}
+        {r && <div><dt>Commercial estimate</dt><dd><strong>{usd(r.setupPrice)} setup · {usd(r.monthlyPrice)} a month</strong><span>You keep {usdc(r.monthlyProfit)} a month ({pct(r.monthlyMargin)}) · estimate</span></dd></div>}
+      </dl>
     </div>
-    <Dialog open={open} onClose={() => setOpen(false)} title={reg?.step === 'details' ? 'One last thing' : 'Choose an account'}>
-      {reg?.step !== 'details' ? <Account reg={reg} setReg={setReg}/> : <Details reg={reg} setReg={setReg} busy={busy} finish={() => finish('google')}/>}
+
+    <ul className="milestones" aria-label="Completed">
+      <li className="done"><Check size={13}/>Client analyzed</li>
+      {t && <li className="done"><Check size={13}/>Opportunity chosen</li>}
+      {t && <li className={progress?.done.length ? 'done' : ''}>{progress?.done.length ? <Check size={13}/> : null}Solution explored · {progress?.done.length ?? 0} of 5</li>}
+      {t && <li className={draft.economicsSeen ? 'done' : ''}>{draft.economicsSeen ? <Check size={13}/> : null}Economics reviewed</li>}
+    </ul>
+
+    {t && <div className="remaining">
+      <small>What remains</small>
+      <ol>
+        <li><strong>Build</strong><span>{integrations.length ? 'Connect ' + integrations.map(i => i.name).join(' and ') : 'Configure the content'}</span></li>
+        <li><strong>Test</strong><span>Pass {enabledCapabilities(t, caps).length} critical tests</span></li>
+        <li><strong>Ship</strong><span>Go live for {c.name}</span></li>
+      </ol>
+    </div>}
+
+    <div className="save-cta">
+      <button className="btn-primary xl" disabled={busy} onClick={() => { setOpen(true); setClosed(false); if (!reg) setReg({ step: 'account' }); }}>{t ? 'Ship it to your client' : 'Save ' + c.name} <ArrowRight size={20}/></button>
+      <p className="fine">{closed ? 'Your work is kept in this browser. Pick up whenever you’re ready.' : t ? 'First you’ll create your workspace. Building, testing and shipping happen there. Nothing is deployed yet.' : 'You’ll create your workspace first.'}</p>
+    </div>
+    <Dialog open={open} onClose={() => { setOpen(false); setClosed(true); }} title={reg?.step === 'details' ? 'One last thing' : 'Choose an account'}>
+      {reg?.step !== 'details' ? <Account reg={reg} setReg={setReg} local={() => finish('local')} busy={busy}/> : <Details reg={reg} setReg={setReg} busy={busy} finish={() => finish('google')}/>}
     </Dialog>
   </section>;
 }
 
-function Account({ reg, setReg }: { reg?: Registration; setReg: (p: Partial<Registration>) => void }) {
+function Account({ reg, setReg, local, busy }: { reg?: Registration; setReg: (p: Partial<Registration>) => void; local: () => void; busy: boolean }) {
   const [other, setOther] = useState(Boolean(reg?.email && !sampleAccounts.some(a => a.email === reg.email)));
   const [error, setError] = useState('');
   const choose = (name: string, email: string, agency: string) => setReg({ step: 'details', name, email, owner: name, agency: agency || agencyFromEmail(email) });
@@ -421,6 +427,8 @@ function Account({ reg, setReg }: { reg?: Registration; setReg: (p: Partial<Regi
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="actions"><button className="btn-primary">Continue</button><FillDemo count={sampleAccounts.length} onFill={i => setReg({ name: sampleAccounts[i].name, email: sampleAccounts[i].email })}/><button type="button" className="btn-link" onClick={() => setOther(false)}>Back</button></div>
     </form>}
+    <p className="g-local"><button type="button" className="btn-link sm" disabled={busy} onClick={local}>Save in this browser without an account</button></p>
+    <p className="fine">Prototype sign-in: nothing is sent to Google and everything stays in this browser. A production version would use Google’s real sign-in.</p>
   </div>;
 }
 
