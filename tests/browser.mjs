@@ -23,7 +23,7 @@ async function journey(name, run, viewport = { width: 1440, height: 900 }) {
     console.log('PASS', name);
   } catch (error) {
     failures++;
-    console.error('FAIL', name, '\n  ', error.message.split('\n').slice(0, 4).join('\n   '));
+    console.error('FAIL', name, '\n  ', error.message.split('\n').slice(0, 12).join('\n   '));
   } finally {
     await context.close();
   }
@@ -63,7 +63,7 @@ async function toOpportunities(p, { sample = 0 } = {}) {
 await journey('entry: WeKan branding, name and website only, three prototype states', async p => {
   await heading(p, 'Start selling AI solutions to your clients.');
   assert.equal(await p.title(), 'WeKan AI Kit');
-  await text(p, 'WeKan');
+  await p.locator('.entry-brand', { hasText: 'WeKan AI Kit' }).waitFor();
   assert.equal(await p.locator('.entry-box input').count(), 2, 'name and website only');
   assert.equal(await p.locator('.entry .chip').count(), 0, 'no fictional-client chips');
   await click(p, 'Prototype');
@@ -234,7 +234,7 @@ await journey('local save without an account, and the session timer reflects mea
   await p.waitForTimeout(2300);
   await click(p, /Save .* opportunity/);
   await heading(p, /Look what you’ve discovered in just \d+ seconds/);
-  await text(p, 'Measured active time in this browser');
+  await text(p, 'Measured in this browser while the tab was open');
   await button(p, 'Save in this browser without an account').dblclick();
   await text(p, 'Saved to your workspace');
   const saved = await stored(p, 'onboarding');
@@ -244,7 +244,7 @@ await journey('local save without an account, and the session timer reflects mea
 
 await journey('a homepage that cannot be read falls back to questions, then no match is reported honestly', async p => {
   await field(p, 'Client name').fill('Quiet Co');
-  await field(p, 'Their website').fill('quiet.example');
+  await field(p, 'Client website').fill('quiet.example');
   await click(p, 'Find opportunities');
   await heading(p, /We couldn’t read quiet.example/);
   await button(p, 'Try again').waitFor();
@@ -265,7 +265,7 @@ await journey('a homepage that cannot be read falls back to questions, then no m
 
 await journey('custom answers count as evidence', async p => {
   await field(p, 'Client name').fill('Hollow Bay Clinic');
-  await field(p, 'Their website').fill('hollowbay.example');
+  await field(p, 'Client website').fill('hollowbay.example');
   await click(p, 'Find opportunities');
   await click(p, 'Answer a few questions');
   await field(p, 'Your own answer').fill('Missed calls every evening and stale leads');
@@ -335,7 +335,8 @@ await journey('template-first build, blocked tests, recovery and idempotent depl
   await menu(p, /Open empty workspace/);
   await p.goto(base + '#/workspace/templates');
   assert.equal(await p.locator('.template-grid li').count(), 7);
-  await p.getByRole('link', { name: /Lead Qualification & Booking Desk/ }).click();
+  await p.locator('.video-grid li', { hasText: 'Lead Qualification & Booking Desk' }).getByRole('link', { name: 'Explore template' }).click();
+  await p.waitForURL(/templates\/leads/);
   await heading(p, 'Lead Qualification & Booking Desk');
   await p.getByRole('link', { name: /Start building/ }).click();
   await field(p, 'Client name').fill('Birch Dental');
@@ -457,14 +458,18 @@ await journey('navigation: four destinations, solutions live under Clients, Home
   await heading(p, 'Clients');
 });
 
-await journey('template library: video thumbnails open a labelled walkthrough with Start building', async p => {
+await journey('template library: seven recorded walkthroughs play, with Start building and Explore template', async p => {
   await p.goto(base + '#/demo/templates');
-  assert.equal(await p.locator('.thumb').count(), 7);
-  assert.equal(await p.locator('.thumb-tag', { hasText: 'Video placeholder' }).count(), 7);
-  await p.getByRole('button', { name: /Play walkthrough: Lead Qualification/ }).click();
-  await text(p, 'Video placeholder · a recorded walkthrough will play here');
-  await p.locator('dialog .msg.user').first().waitFor();
-  await p.locator('dialog').getByRole('link', { name: /Start building/ }).click();
+  assert.equal(await p.locator('.video video').count(), 7);
+  assert.equal(await p.locator('.video-tag', { hasText: 'Recorded simulation · sample data' }).count(), 7);
+  await p.getByRole('button', { name: 'Play walkthrough: Lead Qualification & Booking Desk' }).click();
+  await p.waitForFunction(() => [...document.querySelectorAll('video')].some(v => !v.paused && v.currentTime > 0.5), null, { timeout: 15_000 });
+  const card = p.locator('.video-grid li', { hasText: 'Lead Qualification & Booking Desk' });
+  await card.getByRole('link', { name: 'Explore template' }).click();
+  await p.waitForURL(/templates\/leads/);
+  await p.locator('.demo').waitFor();
+  await p.goBack();
+  await p.locator('.video-grid li', { hasText: 'Lead Qualification & Booking Desk' }).getByRole('link', { name: /Start building/ }).click();
   await p.waitForURL(/clients\/new\/leads/);
   await heading(p, /Who is the Lead Qualification/);
 });
@@ -529,7 +534,7 @@ await journey('demo composer fill types a sample without sending; tool failure i
 
 await journey('keyboard: the entry form submits with Enter and the diagram responds to keys', async p => {
   await field(p, 'Client name').fill('Maple & Main Salon');
-  await field(p, 'Their website').fill('mapleandmain.example');
+  await field(p, 'Client website').fill('mapleandmain.example');
   await p.keyboard.press('Enter');
   await heading(p, /Here’s what we found/);
 });

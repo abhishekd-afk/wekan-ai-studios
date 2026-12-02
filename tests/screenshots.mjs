@@ -60,7 +60,7 @@ await step('delivery', async () => {
   await p.getByRole('heading', { name: 'What’s next' }).waitFor(); await shot('30-home');
   await p.goto(base + '#/demo/clients'); await shot('31-clients');
   await p.goto(base + '#/demo/templates'); await shot('32-templates');
-  await p.locator('.thumb').nth(1).click(); await p.waitForTimeout(2600); await shot('33-template-walkthrough');
+  await p.locator('.video-play').nth(1).click(); await p.waitForTimeout(5000); await shot('33-template-walkthrough');
   await p.keyboard.press('Escape');
   const sol = base + '#/demo/solutions/lark-onboarding/';
   await p.goto(sol + 'earnings'); await shot('34-economics');

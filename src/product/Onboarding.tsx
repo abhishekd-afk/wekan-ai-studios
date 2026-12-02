@@ -9,7 +9,7 @@ import { emptyProgress, Opportunities, rankedFor, surfaceNoun } from './Opportun
 import { Demo } from './Demo';
 import { economics, usd } from './pricing';
 import { agencyFromEmail, sampleAccounts, sampleClients, sampleExtra } from './samples';
-import { Dialog, Dock, FillDemo, reduceMotion } from './ui';
+import { Dialog, Dock, FillDemo, WeKanMark, reduceMotion } from './ui';
 
 export { surfaceNoun, TemplatePicker } from './Opportunity';
 
@@ -31,20 +31,19 @@ export type SaveDetails = { method: 'google' | 'local'; name: string; email: str
 type Update = (patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) => void;
 type Props = { state: Workspace; stage: DraftStage; setDraft: (fn: (d: Draft) => Draft) => void; go: (s: DraftStage) => void; save: (details: SaveDetails) => void };
 
-/** Counts time only while the tab is visible and the person has interacted in the last 30 seconds. */
-function useActiveTime(flush: (ms: number) => void, stage: DraftStage) {
-  const pending = useRef(0);
-  const last = useRef(Date.now());
+/** Measures elapsed time while this tab is visible, from timestamps. Hidden time isn't counted. */
+function useElapsedTime(flush: (ms: number) => void, stage: DraftStage) {
+  const since = useRef<number | null>(document.visibilityState === 'visible' ? Date.now() : null);
+  const take = () => { if (since.current === null) return 0; const t = Date.now(), ms = t - since.current; since.current = t; return ms; };
+  const pending = () => since.current === null ? 0 : Date.now() - since.current;
   useEffect(() => {
-    const touch = () => { last.current = Date.now(); };
-    const tick = window.setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - last.current < 30_000) pending.current += 1000; }, 1000);
-    const out = () => { if (pending.current) { flush(pending.current); pending.current = 0; } };
-    const vis = () => { if (document.visibilityState === 'hidden') out(); else touch(); };
-    for (const e of ['pointerdown', 'keydown', 'scroll', 'pointermove']) addEventListener(e, touch, { passive: true });
+    const out = () => { const ms = take(); if (ms) flush(ms); };
+    const vis = () => { if (document.visibilityState === 'hidden') { out(); since.current = null; } else since.current = Date.now(); };
     addEventListener('visibilitychange', vis); addEventListener('pagehide', out);
-    return () => { clearInterval(tick); for (const e of ['pointerdown', 'keydown', 'scroll', 'pointermove']) removeEventListener(e, touch); removeEventListener('visibilitychange', vis); removeEventListener('pagehide', out); out(); };
+    return () => { removeEventListener('visibilitychange', vis); removeEventListener('pagehide', out); };
   }, []);
-  useEffect(() => { if (pending.current) { flush(pending.current); pending.current = 0; } }, [stage]);
+  const shown = useRef(stage);
+  useEffect(() => { if (shown.current === stage) return; shown.current = stage; const ms = take(); if (ms) flush(ms); }, [stage]);
   return pending;
 }
 
@@ -52,14 +51,14 @@ export function Onboarding({ state, stage, setDraft, go, save }: Props) {
   const draft = state.draft!;
   const heading = useRef<HTMLDivElement>(null);
   const update: Update = patch => setDraft(d => ({ ...d, ...(typeof patch === 'function' ? patch(d) : patch), updatedAt: new Date().toISOString() }));
-  const pending = useActiveTime(ms => setDraft(d => ({ ...d, activeMs: (d.activeMs || 0) + ms })), stage);
+  const pending = useElapsedTime(ms => setDraft(d => ({ ...d, activeMs: (d.activeMs || 0) + ms })), stage);
   useEffect(() => {
     const h = heading.current?.querySelector('h1');
     if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
     window.scrollTo({ top: 0 });
   }, [stage, stage === 'questions' ? draft.qStep : 0]);
   useEffect(() => {
-    if (stage === 'opportunities' && draft.firstValueMs === undefined) update(d => ({ firstValueMs: (d.activeMs || 0) + pending.current }));
+    if (stage === 'opportunities' && draft.firstValueMs === undefined) update(d => ({ firstValueMs: (d.activeMs || 0) + pending() }));
     if (stage === 'economics' && !draft.economicsSeen) update({ economicsSeen: true });
   }, [stage]);
   const current = steps.findIndex(s => s.stage.includes(stage));
@@ -88,7 +87,7 @@ export function Onboarding({ state, stage, setDraft, go, save }: Props) {
     {stage === 'opportunities' && <OpportunitiesStep draft={draft} agency={state.agency} update={update} next={() => go('try')} later={() => { update({ templateId: '' }); go('save'); }} economicsNow={() => go('economics')}/>}
     {stage === 'try' && <TryStep draft={draft} update={update} next={() => go('economics')}/>}
     {stage === 'economics' && <EconomicsStep draft={draft} agency={state.agency} update={update} next={() => go('save')}/>}
-    {stage === 'save' && <SaveStep draft={draft} agency={state.agency} update={update} pending={pending.current} save={save}/>}
+    {stage === 'save' && <SaveStep draft={draft} agency={state.agency} update={update} pending={pending()} save={save}/>}
   </main>;
 }
 
@@ -113,18 +112,19 @@ function ClientStep({ draft, update, go }: { draft: Draft; update: Update; go: (
   }
   const fill = (i: number) => { const s = sampleClients[i]; setName(s.name); setWebsite(s.website); setError(''); persist(s.name, s.website); };
   return <section className="entry">
+    <div className="entry-bg" aria-hidden="true"><i className="orb a"/><i className="orb b"/><i className="orb c"/><i className="orb d"/></div>
+    <div className="entry-brand"><WeKanMark size={30}/><span>WeKan <b>AI Kit</b></span></div>
     <div className="entry-copy">
       <h1>Start selling AI solutions to your clients.</h1>
-      <p className="lede">Add a client. See what you could sell them.</p>
+      <p className="lede">Add a client and see what you could sell them.</p>
     </div>
     <form className="entry-box" onSubmit={submit} noValidate>
-      <div className="entry-fields">
-        <label><span>Client name</span><input value={name} maxLength={100} autoComplete="off" placeholder="Maple & Main Salon" onChange={e => { setName(e.target.value); setError(''); persist(e.target.value, website); }}/></label>
-        <label><span>Their website</span><input value={website} maxLength={300} inputMode="url" autoComplete="off" placeholder="mapleandmain.com" onChange={e => { setWebsite(e.target.value); setError(''); persist(name, e.target.value); }}/></label>
-      </div>
-      <button className="btn-primary xl">Find opportunities <ArrowRight size={20}/></button>
+      <label className="input-field"><span>Client name</span><input value={name} maxLength={100} autoComplete="off" placeholder="Maple & Main Salon" aria-invalid={Boolean(error) && !name.trim()} onChange={e => { setName(e.target.value); setError(''); persist(e.target.value, website); }}/></label>
+      <label className="input-field"><span>Client website</span><input value={website} maxLength={300} inputMode="url" autoComplete="off" placeholder="mapleandmain.com" aria-invalid={Boolean(error) && !hostOf(website)} onChange={e => { setWebsite(e.target.value); setError(''); persist(name, e.target.value); }}/></label>
+      {error && <p className="field-error" role="alert">{error}</p>}
+      <button className="btn-primary xl block">Find opportunities <ArrowRight size={20}/></button>
+      <p className="entry-assure">Only the public homepage is read. Nothing is sent to your client.</p>
     </form>
-    {error && <p className="field-error center" role="alert">{error}</p>}
     <div className="entry-foot">
       <FillDemo count={sampleClients.length} onFill={fill}/>
       {resumed && <span className="resume-note">Your progress is saved in this browser.</span>}
@@ -362,7 +362,7 @@ function SaveStep({ draft, agency, update, pending, save }: { draft: Draft; agen
   return <section className="save-stage">
     <div className="celebrate" aria-hidden="true">{Array.from({ length: reduceMotion() ? 0 : 14 }, (_, i) => <i key={i} style={{ ['--i' as string]: i }}/>)}</div>
     <h1>{quick ? <>Look what you’ve discovered in just {formatDuration(active)}</> : <>Here’s what you’ve put together</>}</h1>
-    {quick && <p className="measured">Measured active time in this browser. Time with the tab hidden or idle isn’t counted.</p>}
+    {quick && <p className="measured">Measured in this browser while the tab was open.</p>}
     <ol className="milestones">
       {milestones.map((m, i) => <li key={m.title} className={m.done ? 'done' : 'remaining'} style={{ ['--i' as string]: i }}>
         <span className="ms-mark" aria-hidden="true">{m.done ? <Check size={16}/> : i + 1}</span>

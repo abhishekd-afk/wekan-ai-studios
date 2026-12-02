@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Download, ExternalLink, FileUp, Globe, Home as HomeIcon, LayoutGrid, Loader2, Play, Plus, Receipt, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, ExternalLink, FileUp, Globe, Home as HomeIcon, LayoutGrid, Loader2, Play, Plus, Receipt, RotateCcw, Trash2, Users } from 'lucide-react';
 import { defaultCapabilities, templateById, templates, type Template } from './catalogue';
 import { Demo } from './Demo';
-import { act, startDemo, tourFor, type DemoClient } from './conversation';
+import type { DemoClient } from './conversation';
+import { walkthroughs } from './walkthroughs';
 import { hostOf, needs, readSite, type SiteRead } from './discovery';
 import { olderWorkspaces } from './legacy';
 import {
@@ -313,43 +314,40 @@ function ClientDetail({ state, link, edit, id }: Ctx & { id: string }) {
 
 const sampleClient = (t: Template): DemoClient => ({ name: t.id === 'shopify' ? 'Sample store' : 'Sample business', host: '', kind: t.id === 'shopify' ? 'retail' : t.id === 'leads' ? 'beauty' : 'general' });
 
-function Snippet({ t }: { t: Template }) {
-  const lines = useMemo(() => {
-    const ctx = { t, client: sampleClient(t), caps: defaultCapabilities(t), assistantName: 'Assistant', approval: true };
-    const first = tourFor(t.id)[0];
-    const s = first ? act(ctx, startDemo(ctx), { action: first.action, label: first.label }) : startDemo(ctx);
-    const user = [...s.messages].reverse().find(m => m.from === 'user');
-    return { user: user?.text, bot: s.messages.at(-1)?.text };
-  }, [t]);
-  return <div className="snippet" aria-hidden="true">{lines.user && <p className="u">{lines.user}</p>}{lines.bot && <p className="b">{lines.bot}</p>}</div>;
-}
-
-function Walkthrough({ t, link, onClose }: { t: Template; link: Ctx['link']; onClose: () => void }) {
-  const [play, setPlay] = useState(0);
-  useEffect(() => { const id = window.setTimeout(() => setPlay(1), 50); return () => clearTimeout(id); }, []);
-  return <>
-    <p className="video-note">Video placeholder · a recorded walkthrough will play here. For now, the template’s interactive walkthrough runs on sample data.</p>
-    <Demo t={t} client={sampleClient(t)} caps={defaultCapabilities(t)} assistantName="Assistant" approval variant="compact" play={play}/>
-    <div className="actions"><a className="btn-primary lg" href={link('clients/new/' + t.id)} onClick={onClose}>Start building <ArrowRight size={18}/></a><a className="btn-link sm" href={link('templates/' + t.id)} onClick={onClose}>Template details</a></div>
-  </>;
+/** A recording of the template's guided walkthrough, captured from the simulated demo. */
+function WalkthroughVideo({ t }: { t: Template }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [state, setState] = useState<'idle' | 'playing' | 'paused' | 'ended'>('idle');
+  const clip = walkthroughs[t.id];
+  function play() {
+    const v = ref.current;
+    if (!v || !clip) return;
+    if (state !== 'paused') v.currentTime = clip.start;
+    v.play().catch(() => setState('idle'));
+  }
+  return <div className={'video ' + state}>
+    <video ref={ref} src={'walkthroughs/' + t.id + '.webm'} poster={'walkthroughs/' + t.id + '.jpg'} muted playsInline preload="none"
+      aria-label={'Walkthrough of ' + t.name} controls={state === 'playing' || state === 'paused'}
+      onPlay={() => setState('playing')} onPause={e => { if (!e.currentTarget.ended) setState('paused'); }} onEnded={() => setState('ended')}/>
+    {state !== 'playing' && state !== 'paused' && <button type="button" className="video-play" onClick={play} aria-label={(state === 'ended' ? 'Replay walkthrough: ' : 'Play walkthrough: ') + t.name}>
+      <span className="play-disc" aria-hidden="true">{state === 'ended' ? <RotateCcw size={22}/> : <Play size={24} fill="currentColor"/>}</span>
+      {clip && <span className="video-len">{clip.length}s</span>}
+    </button>}
+    <span className="video-tag">Recorded simulation · sample data</span>
+  </div>;
 }
 
 function Templates({ link }: Ctx) {
-  const [open, setOpen] = useState<Template>();
   return <section className="page">
     <div className="page-head"><div><h1>Templates</h1></div></div>
     <ul className="template-grid video-grid">{templates.map(t => <li key={t.id} style={{ ['--hue' as string]: t.hue }}>
-      <button type="button" className="thumb" onClick={() => setOpen(t)} aria-label={'Play walkthrough: ' + t.name}>
-        <Snippet t={t}/>
-        <span className="play" aria-hidden="true"><Play size={26} fill="currentColor"/></span>
-        <span className="thumb-tag">Video placeholder</span>
-        <span className="thumb-len">{tourFor(t.id).length} steps</span>
-      </button>
-      <a className="tpl-title" href={link('templates/' + t.id)}><strong>{t.name}</strong><small>{t.tagline}</small></a>
+      <WalkthroughVideo t={t}/>
+      <div className="tpl-body">
+        <h2>{t.name}</h2>
+        <p>{t.tagline}</p>
+        <div className="tpl-actions"><a className="btn-primary" href={link('clients/new/' + t.id)}>Start building <ArrowRight size={16}/></a><a className="btn-ghost" href={link('templates/' + t.id)}>Explore template</a></div>
+      </div>
     </li>)}</ul>
-    <Dialog open={Boolean(open)} onClose={() => setOpen(undefined)} title={open?.name ?? ''}>
-      {open && <Walkthrough key={open.id} t={open} link={link} onClose={() => setOpen(undefined)}/>}
-    </Dialog>
   </section>;
 }
 
@@ -371,7 +369,7 @@ function TemplateDetail({ state, link, id, clientId }: Ctx & { id: string; clien
         : <a className="btn-primary" href={link('clients/' + client.id)}>See the fit for {client.name} <ArrowRight size={16}/></a>
         : <a className="btn-primary" href={link('clients/new/' + t.id)}>Start building <ArrowRight size={16}/></a>}
     </div>
-    <Demo key={forClient} t={t} client={client ? demoClientFor(client) : sampleClient(t)} caps={caps} assistantName={client ? client.name + ' assistant' : 'Assistant'} approval site={client?.site} share=""/>
+    <Demo key={forClient} t={t} client={client ? demoClientFor(client) : sampleClient(t)} caps={caps} assistantName={client ? client.name + ' assistant' : 'Assistant'} approval site={client?.site} share="" canvas/>
     <div className="facts-grid">
       <div><h3>Who buys it</h3><p>{t.buyer}</p></div>
       <div><h3>The problem</h3><p>{t.problem}</p></div>
