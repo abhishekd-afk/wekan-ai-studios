@@ -115,7 +115,7 @@ function ClientStep({ draft, update, go }: { draft: Draft; update: Update; go: (
     <FloatingPreviews/>
     <div className="entry-copy">
       <p className="entry-kicker"><Sparkles size={14}/> No AI expertise required</p>
-      <h1>Start selling AI solutions to <em>your clients.</em></h1>
+      <h1>Start selling AI solutions to your clients.</h1>
       <p className="lede">Add a client you already work with. Discover what AI could do for them, try a working solution and see the economics. No sign-up until you’re ready to save.</p>
     </div>
     <form className="entry-box" onSubmit={submit} noValidate>
@@ -378,7 +378,7 @@ function SaveStep({ draft, agency, update, pending, save }: { draft: Draft; agen
   return <section className="save-stage">
     <div className="celebrate" aria-hidden="true">{Array.from({ length: reduceMotion() ? 0 : 14 }, (_, i) => <i key={i} style={{ ['--i' as string]: i }}/>)}</div>
     <p className="eyebrow">{c.name}</p>
-    <h1>{quick ? <>Look what you’ve discovered in just <em>{formatDuration(active)}</em></> : <>Here’s what you’ve put together</>}</h1>
+    <h1>{quick ? <>Look what you’ve discovered in just {formatDuration(active)}</> : <>Here’s what you’ve put together</>}</h1>
     {quick && <p className="measured">Measured active time in this browser. Time with the tab hidden or idle isn’t counted.</p>}
     <ol className="summary-cards">
       <li><span className="sc-num"><Check size={14}/></span><div><small>Client</small><strong>{c.name}</strong><span>{hostOf(c.website)} · {read ? (c.site?.status === 'fictional' ? 'fictional example site' : 'homepage read') : 'from your answers'}{Object.keys(c.answers ?? {}).length ? ' · ' + Object.keys(c.answers ?? {}).length + ' answer' + (Object.keys(c.answers ?? {}).length === 1 ? '' : 's') : ''}</span></div></li>
