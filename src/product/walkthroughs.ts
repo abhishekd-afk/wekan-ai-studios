@@ -23,8 +23,8 @@ export const walkthroughs: Record<string, { start: number; length: number }> = {
     "length": 11
   },
   "requests": {
-    "start": 0.7,
-    "length": 11
+    "start": 0.8,
+    "length": 10
   },
   "shopify": {
     "start": 0.7,

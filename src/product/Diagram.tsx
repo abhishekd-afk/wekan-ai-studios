@@ -17,7 +17,7 @@ const surfaceShort = (t: Template) => ({ website: 'Website chat', chatgpt: 'Chat
 
 type Node = { id: string; col: number; title: string; sub: string; icon: typeof User; dim?: boolean; detail: { label: string; value: string }[]; capability?: string; optional?: boolean };
 
-const W = 184, H = 66, GAP_X = 46, GAP_Y = 12, PAD = 28;
+const W = 172, H = 118, TILE = 60, GAP_X = 60, GAP_Y = 14, PAD = 32, HEAD = 38, GX = 16;
 
 /** Static architecture of a configured template, drawn on a pannable, zoomable canvas. */
 export function SolutionDiagram({ t, caps, clientName, view, onView, onToggle, onInteract }: { t: Template; caps: string[]; clientName: string; view: View; onView: (v: View) => void; onToggle?: (capability: string, on: boolean) => void; onInteract?: () => void }) {
@@ -44,12 +44,13 @@ export function SolutionDiagram({ t, caps, clientName, view, onView, onToggle, o
 
   const columns = [0, 1, 2, 3, 4, 5].map(col => nodes.filter(n => n.col === col));
   const tallest = Math.max(...columns.map(c => c.length));
-  const height = PAD * 2 + tallest * H + (tallest - 1) * GAP_Y;
+  const span = tallest * H + (tallest - 1) * GAP_Y;
+  const height = PAD * 2 + HEAD + span + 8;
   const width = PAD * 2 + 6 * W + 5 * GAP_X;
   const pos = new Map<string, { x: number; y: number }>();
   columns.forEach((col, ci) => {
     const total = col.length * H + (col.length - 1) * GAP_Y;
-    col.forEach((n, i) => pos.set(n.id, { x: PAD + ci * (W + GAP_X), y: (height - total) / 2 + i * (H + GAP_Y) }));
+    col.forEach((n, i) => pos.set(n.id, { x: PAD + ci * (W + GAP_X), y: PAD + HEAD + (span - total) / 2 + i * (H + GAP_Y) }));
   });
   const edges: [string, string][] = [['people', 'channel'], ['channel', 'assistant'], ['assistant', 'mcp']];
   for (const c of t.capabilities) { edges.push(['mcp', 'cap-' + c.id]); if (c.needs) edges.push(['cap-' + c.id, 'sys-' + c.needs]); }
@@ -63,7 +64,7 @@ export function SolutionDiagram({ t, caps, clientName, view, onView, onToggle, o
   const fit = () => {
     const el = box.current;
     if (!el) return;
-    const k = Math.min(1.1, (el.clientWidth - 24) / width, (el.clientHeight - 24) / height);
+    const k = Math.min(1.1, (el.clientWidth - 24) / width, (el.clientHeight - 128) / height);
     setCam({ k, x: (el.clientWidth - width * k) / 2, y: (el.clientHeight - height * k) / 2 });
   };
   useEffect(() => { fit(); const r = new ResizeObserver(fit); if (box.current) r.observe(box.current); return () => r.disconnect(); }, [width, height]);
@@ -118,7 +119,7 @@ export function SolutionDiagram({ t, caps, clientName, view, onView, onToggle, o
   };
   const sel = nodes.find(n => n.id === selected);
   const selCap = sel?.capability ? t.capabilities.find(c => c.id === sel.capability) : undefined;
-  const heads = tech ? ['Users', 'Client surface', 'LLM client', 'MCP server', 'Tools', 'Systems'] : ['People', 'Where', 'Assistant', 'Guardrails', 'What it does', 'Their systems'];
+  const heads = tech ? ['End users', 'Client surface', 'LLM client', 'MCP server', 'MCP tools', 'Connected systems'] : ['People', 'Channel', 'Assistant', 'Guardrails', 'What it does', 'Their systems'];
 
   return <div className={'canvas diagram' + (tool === 'hand' ? ' hand' : '')}>
     <div className="canvas-bar">
@@ -137,18 +138,23 @@ export function SolutionDiagram({ t, caps, clientName, view, onView, onToggle, o
     </div>
     <div className="canvas-stage" ref={box} tabIndex={0} aria-label={'Solution map for ' + t.name + '. Use arrow keys to pan, plus and minus to zoom, 0 to fit.'} onKeyDown={key} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <div className="canvas-world" style={{ width, height, transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})` }}>
-        {heads.map((h, i) => <span key={h} className="col-head" style={{ left: PAD + i * (W + GAP_X), top: 4 }}>{h}</span>)}
+        {columns.map((col, ci) => {
+          if (!col.length) return null;
+          const top = pos.get(col[0].id)!.y - HEAD, bottom = pos.get(col[col.length - 1].id)!.y + H;
+          return <div key={ci} className={'d-group g-' + ci} style={{ left: PAD + ci * (W + GAP_X) - GX, top, width: W + GX * 2, height: bottom - top + 8 }}><span>{heads[ci]}</span></div>;
+        })}
         <svg width={width} height={height} className={'edges' + (flowing ? ' flowing' : '')} aria-hidden="true">
+          <defs><marker id="d-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z"/></marker></defs>
           {edges.map(([a, b]) => {
             const p = pos.get(a)!, q = pos.get(b)!;
-            const x1 = p.x + W, y1 = p.y + H / 2, x2 = q.x, y2 = q.y + H / 2, mx = (x1 + x2) / 2;
+            const x1 = p.x + (W + TILE) / 2 + 5, y1 = p.y + TILE / 2, x2 = q.x + (W - TILE) / 2 - 6, y2 = q.y + TILE / 2, mx = (x1 + x2) / 2;
             const dim = nodes.find(n => n.id === b)?.dim || nodes.find(n => n.id === a)?.dim;
-            return <path key={a + b} d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`} className={(dim ? 'dim ' : '') + (active(a) && active(b) ? 'on' : 'off')}/>;
+            return <path key={a + b} d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`} markerEnd="url(#d-arrow)" className={(dim ? 'dim ' : '') + (active(a) && active(b) ? 'on' : 'off')}/>;
           })}
         </svg>
         {nodes.map(n => { const p = pos.get(n.id)!; const Icon = n.icon; return <button key={n.id} type="button" className={'d-node col-' + n.col + (n.dim ? ' dim' : '') + (selected === n.id ? ' selected' : '') + (active(n.id) ? '' : ' faded')} style={{ left: p.x, top: p.y, width: W, height: H }}
           onClick={() => { setSelected(selected === n.id ? '' : n.id); onInteract?.(); }} aria-pressed={selected === n.id}>
-          <span className="d-icon" aria-hidden="true"><Icon size={14}/></span><span className="d-text"><strong>{n.title}</strong><small>{n.sub}</small></span>
+          <span className="d-tile" aria-hidden="true"><i className="port in"/><Icon size={24} strokeWidth={1.75}/><i className="port out"/></span><span className="d-text"><strong>{n.title}</strong><small>{n.sub}</small></span>
         </button>; })}
       </div>
       {!selected && <p className="canvas-hint" aria-hidden="true">Click any box to see what it does · drag to move · ⌘ + scroll to zoom</p>}

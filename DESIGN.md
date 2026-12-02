@@ -22,6 +22,11 @@ Every frontend change follows these rules. Tokens live in the `v16` and `v17` de
 - Depth comes from soft borders and restrained shadows (`--shadow-soft`). Avoid cards inside cards.
 - The opening screen sits over slowly flowing warm orbs (peach, coral, orange, soft rose). They're atmospheric: low opacity, blurred, behind a frosted form, with text contrast unaffected.
 
+## Workflow canvases
+- The solution diagram and the execution trace share one look (the `v18` block): a light hatched board, pastel group notes with a short role label, white 60px tiles with a coloured icon and connection ports, the label beneath, and thin grey connectors with arrowheads.
+- Controls float on the board: the view toggle top-left, zoom tools bottom-left, the hint bottom-right. Fit-to-screen leaves room for them.
+- Business and technical views keep the same layout; only labels change.
+
 ## Hierarchy and copy
 - One idea, one focal point and one primary action per screen.
 - No heading that repeats navigation. Stage pages state their objective in one line.
