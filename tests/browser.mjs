@@ -39,51 +39,79 @@ const shot = async (p, name) => {
 };
 
 try {
-  await journey('Founder sees personalized value before choosing Google and carries the estimate forward', async p => {
-    const start = Date.now();
-    await shot(p, 'after-entry');
+  const fillDemo = (page, field) => click(page, 'Fill demo data for ' + field);
+  async function bookingExample(p) {
     await click(p, 'Find a client opportunity');
-    await click(p, 'Try a sample client');
-    await heading(p, 'An opportunity for Fernwood Outdoor');
-    await click(p, 'Try the interactive preview');
-    await heading(p, 'Try what you could sell');
-    await click(p, 'Find a lightweight bag for day trips');
-    await click(p, 'Add Trail 16 to sample cart');
-    await text(p, 'Trail 16 × 1 added');
-    console.log('  Time to interact in scripted Chrome journey:', Math.round((Date.now() - start) / 1000), 'seconds');
+    await fillDemo(p, 'Client name');
+    assert.equal(await p.getByLabel('Client name', { exact: true }).inputValue(), 'Maple & Main Salon');
+    assert.equal(await p.getByLabel('Client website', { exact: true }).inputValue(), '');
+    await fillDemo(p, 'Client website');
+    assert.equal(await p.getByLabel('Client website', { exact: true }).inputValue(), 'mapleandmain.example');
+    assert.equal(await p.getByLabel('Client name', { exact: true }).inputValue(), 'Maple & Main Salon');
+    await shot(p, p.viewportSize()?.width === 390 ? 'after-mobile-fields' : 'after-fields');
+    await click(p, 'Find opportunities');
+    await heading(p, 'Book a haircut online');
+  }
+
+  await journey('Salon example and per-field demo fill lead to a locally recorded sign-up', async p => {
+    await shot(p, 'after-entry');
+    await bookingExample(p);
+    await click(p, 'Can I book a haircut on Saturday?');
+    await click(p, 'Book Saturday at 10:30');
+    await text(p, 'Sample booking confirmed');
     await shot(p, 'after-preview');
-    await click(p, 'See what you could earn');
-    await p.getByLabel('Client setup fee ($)').fill('4000');
-    await p.getByLabel('Monthly requests').fill('15000');
+    await click(p, 'See the estimate');
+    await p.getByText('Cost breakdown and usage scenarios', { exact: true }).click();
+    await p.getByLabel('Monthly requests', { exact: true }).fill('500');
+    await p.getByLabel('Client setup fee ($)', { exact: true }).fill('4000');
+    await fillDemo(p, 'Client setup fee ($)');
+    assert.equal(await p.getByLabel('Client setup fee ($)', { exact: true }).inputValue(), '2800');
+    assert.equal(await p.getByLabel('Monthly requests', { exact: true }).inputValue(), '500');
+    await p.getByLabel('Client setup fee ($)', { exact: true }).fill('4000');
     await shot(p, 'after-economics');
     await p.reload();
-    assert.equal(await p.getByLabel('Monthly requests').inputValue(), '15000');
-    await click(p, 'Save Fernwood Outdoor to your workspace');
-    await p.getByLabel('Agency name (optional)').fill('Maple Studio');
-    await click(p, 'Simulate Google sign-in');
-    await text(p, 'Google sign-in simulated');
+    await p.getByText('Cost breakdown and usage scenarios', { exact: true }).click();
+    assert.equal(await p.getByLabel('Monthly requests', { exact: true }).inputValue(), '500');
+    await click(p, 'Save and set up your workspace');
+    await heading(p, 'Create your workspace');
+    await fillDemo(p, 'Agency name (optional)');
+    assert.equal(await p.getByLabel('Agency name (optional)', { exact: true }).inputValue(), 'Juniper Studio');
+    await shot(p, 'after-signup');
+    await click(p, 'Sign up with Google Demo');
+    await text(p, 'Demo account created');
+    await link(p, 'View local sign-up activity');
+    await heading(p, 'Local sign-up activity');
+    await text(p, 'signup_demo');
+    await p.reload();
+    await text(p, 'Google (simulated)');
+    await link(p, 'Back to workspace');
+    await p.locator('.row-list a').first().click();
     await click(p, 'Economics');
-    assert.equal(await p.getByLabel('Client setup fee ($)').inputValue(), '4000');
+    assert.equal(await p.getByLabel('Client setup fee ($)', { exact: true }).inputValue(), '4000');
     await p.reload();
     await heading(p, 'Check the economics');
-    await text(p, 'Maple Studio');
+    await text(p, 'Juniper Studio');
   });
 
   await journey('Unknown website, no reliable match, back and saved client', async p => {
     await click(p, 'Find a client opportunity');
-    await p.getByLabel('Client name').fill('Orchid');
-    await p.getByLabel('Client website').fill('invalid');
+    await p.getByLabel('Client name', { exact: true }).fill('Orchid');
+    await p.getByLabel('Client website', { exact: true }).fill('invalid');
     await click(p, 'Find opportunities');
     await p.getByRole('alert').waitFor();
-    await p.getByLabel('Client website').fill('orchid.example');
+    await p.getByLabel('Client website', { exact: true }).fill('orchid.example');
     await click(p, 'Find opportunities');
     await text(p, 'no verified reading');
-    await p.getByLabel('Business context').fill('They sell lamps from a physical store.');
+    await fillDemo(p, 'Business context');
+    assert.equal(await p.getByLabel('Business context', { exact: true }).inputValue(), 'They miss requests while serving customers and want visitors to book an appointment online.');
+    await p.getByLabel('Business context', { exact: true }).fill('They sell lamps from a physical store.');
     await click(p, 'Find the best fit');
     await heading(p, 'No supported match yet');
     await click(p, 'Save client for later');
-    await click(p, 'Save and open workspace');
+    await click(p, 'Save locally as a guest');
     await heading(p, 'Orchid');
+    await p.goto(base + '#/saved/activity');
+    await text(p, 'No demo sign-up recorded');
   });
 
   await journey('Exactly three entries, isolated draft, clean workspace and populated demo', async p => {
@@ -107,11 +135,11 @@ try {
     await heading(p, 'Clients');
     assert.equal(await p.locator('.row-list a').count(), 0);
     await p.goto(base);
-    await heading(p, 'Who do you already work with?');
+    await heading(p, 'Add a client');
     await mode(p, 'Restart onboarding');
     await p.getByRole('alertdialog').getByRole('button', { name: 'Restart onboarding' }).click();
     await click(p, 'Find a client opportunity');
-    assert.equal(await p.getByLabel('Client name').inputValue(), '');
+    assert.equal(await p.getByLabel('Client name', { exact: true }).inputValue(), '');
     await mode(p, 'Load demo workspace');
     await link(p, 'Clients');
     await heading(p, 'Clients');
@@ -150,29 +178,30 @@ try {
     await link(p, 'Templates');
     await p.locator('.template').filter({ hasText: 'Knowledge & Action Assistant' }).click();
     await link(p, 'Add a client');
-    await p.getByLabel('Client name').fill('North Labs');
-    await p.getByLabel('Client website').fill('north.example');
+    await p.getByLabel('Client name', { exact: true }).fill('North Labs');
+    await p.getByLabel('Client website', { exact: true }).fill('north.example');
     await click(p, 'Find opportunities');
     await heading(p, 'Explore the solution');
     await click(p, 'Deploy');
     await text(p, 'Current configuration needs passing tests');
     assert.equal(await p.getByRole('button', { name: 'Deploy sample release' }).count(), 0);
     await click(p, 'Build');
-    await p.getByLabel('Escalation email').fill('ops@north.example');
-    await p.getByLabel('Record access approval for the sandbox').check();
-    await p.getByLabel('A required connection is unsupported').check();
+    await fillDemo(p, 'Escalation email');
+    assert.equal(await p.getByLabel('Escalation email', { exact: true }).inputValue(), 'frontdesk@example.com');
+    await p.getByLabel('Record access approval for the sandbox', { exact: true }).check();
+    await p.getByLabel('A required connection is unsupported', { exact: true }).check();
     await click(p, 'Test');
     await click(p, 'Run local tests');
     await text(p, 'A required connector has no confirmed support');
     await click(p, 'Build');
-    await p.getByLabel('A required connection is unsupported').uncheck();
+    await p.getByLabel('A required connection is unsupported', { exact: true }).uncheck();
     await p.getByLabel('Optional assistance').selectOption('implementation');
     await text(p, '$3,410.00');
     await p.getByLabel('Optional assistance').selectOption('consultation');
     await text(p, '$2,510.00');
     await p.getByLabel('Optional assistance').selectOption('none');
     await text(p, '$2,210.00');
-    await p.getByLabel('Approval for ticket or calendar actions').uncheck();
+    await p.getByLabel('Approval for ticket or calendar actions', { exact: true }).uncheck();
     await text(p, '$1,950.00');
     await click(p, 'Review test requirements');
     await p.getByText('Practice test recovery', { exact: true }).click();
@@ -191,7 +220,7 @@ try {
     await heading(p, 'Operational status');
     await text(p, 'Version 2');
     await click(p, 'Build');
-    await p.getByLabel('Approval for ticket or calendar actions').check();
+    await p.getByLabel('Approval for ticket or calendar actions', { exact: true }).check();
     await click(p, 'Deploy');
     await text(p, 'Current configuration needs passing tests');
     await click(p, 'Maintain');
@@ -214,16 +243,17 @@ try {
       body: '<main>Our team qualifies inbound leads and books appointments. <script>Shopify marketing</script></main>',
     }));
     await click(p, 'Find a client opportunity');
-    await p.getByLabel('Client name').fill('Hawthorn');
-    await p.getByLabel('Client website').fill('studio.example.org');
+    await p.getByLabel('Client name', { exact: true }).fill('Hawthorn');
+    await p.getByLabel('Client website', { exact: true }).fill('studio.example.org');
     await p.reload();
-    assert.equal(await p.getByLabel('Client name').inputValue(), 'Hawthorn');
+    assert.equal(await p.getByLabel('Client name', { exact: true }).inputValue(), 'Hawthorn');
     await click(p, 'Find opportunities');
     await click(p, 'Try reading the public homepage');
     await text(p, 'Homepage excerpt added');
     await click(p, 'Find the best fit');
-    await heading(p, 'Lead Qualification & Booking Desk');
-    await text(p, 'Public homepage excerpt');
+    await heading(p, 'Appointment booking');
+    await p.getByText('Why this fits', { exact: true }).click();
+    await text(p, 'qualifies inbound leads and books appointments');
     await click(p, 'Back');
     await p.unroute('https://studio.example.org/');
     await p.route('https://studio.example.org/', route => route.abort());
@@ -236,7 +266,10 @@ try {
     await link(p, 'Clients');
     await heading(p, 'Clients');
     await p.getByText('Import or export clients', { exact: true }).click();
-    await p.getByLabel('CSV or XLSX file').setInputFiles({ name: 'clients.csv', mimeType: 'text/csv', buffer: Buffer.from('Client name,Website,Business context\nDelta,delta.example,Inbound leads\nDelta duplicate,delta.example,') });
+    await fillDemo(p, 'CSV or XLSX file');
+    await text(p, 'sample-clients.csv · 1 valid rows');
+    assert.equal(await p.locator('.row-list a').count(), 0);
+    await p.getByLabel('CSV or XLSX file', { exact: true }).setInputFiles({ name: 'clients.csv', mimeType: 'text/csv', buffer: Buffer.from('Client name,Website,Business context\nDelta,delta.example,Inbound leads\nDelta duplicate,delta.example,') });
     await click(p, 'Import valid clients');
     await text(p, '1 duplicate rows skipped');
     const download = p.waitForEvent('download');
@@ -267,14 +300,12 @@ try {
     assert.equal(await p.locator('.row-list a').count(), 0);
   });
 
-  await journey('Mobile layout, keyboard entry and checkout simulation', async p => {
+  await journey('Mobile layout, keyboard entry and appointment preview', async p => {
     await p.keyboard.press('Tab');
     assert.equal(await p.evaluate(() => document.activeElement?.textContent?.trim()), 'Agency Kit');
     const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     assert.ok(await fits());
-    await click(p, 'Find a client opportunity');
-    await click(p, 'Try a sample client');
-    await click(p, 'Try the interactive preview');
+    await bookingExample(p);
     assert.ok(await fits());
     await shot(p, 'after-mobile');
   }, { width: 390, height: 844 });

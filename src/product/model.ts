@@ -9,7 +9,7 @@ export type Gate = { name: string; expected: string; actual: string; passed: boo
 export type Release = { version: number; fingerprint: string; date: string; status: 'failed' | 'staged' | 'verified'; config: Config; estimate: Estimate };
 export type Work = { id: string; clientId: string; templateId: string; config: Config; estimate: Estimate; stage: 'explore' | 'estimate' | 'build' | 'test' | 'deploy' | 'maintain'; tests?: { fingerprint: string; checks: Gate[] }; history: Release[]; sampleUsage?: number; incident?: boolean };
 export type Draft = { stage: 'entry' | 'client' | 'context' | 'match' | 'preview' | 'estimate' | 'save'; agency: string; client: Client; templateId: string; estimate?: Estimate };
-export type Workspace = { name: string; clients: Client[]; work: Work[]; draft?: Draft; ready?: boolean };
+export type Workspace = { name: string; clients: Client[]; work: Work[]; draft?: Draft; ready?: boolean; signup?: { event: 'signup_demo'; method: 'google_simulated'; at: string } };
 export const blankClient = (): Client => ({ id: '', name: '', website: '', evidence: '' });
 export const blankDraft = (): Draft => ({ stage: 'entry', agency: '', client: blankClient(), templateId: '' });
 export const empty = (): Workspace => ({ name: 'My agency', clients: [], work: [] });

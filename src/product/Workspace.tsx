@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Blocks, Building2, CircleDollarSign, Compass, Rocket, Upload } from 'lucide-react';
 import { csvParse, xlsxRows } from '../lib/tabular';
 import { solutions, solutionById, type Solution } from './catalogue';
+import { DemoField } from './DemoField';
 import { ClientContext, ClientForm, Match } from './Discovery';
 import { Delivery } from './Delivery';
 import { usd, percent } from './Economics';
@@ -77,6 +78,10 @@ function ClientList({ state, link, edit }: { state: Workspace; link: Link; edit:
   const [selected, setSelected] = useState('');
   const earlier = legacy.find(item => item.id === selected);
   const [legacyStatus, setLegacyStatus] = useState('');
+  function sampleFile() {
+    const csv = 'Client name,Website,Business context\nMaple & Main Salon,mapleandmain.example,Visitors want to book a haircut online.\n';
+    void load(new File([csv], 'sample-clients.csv', { type: 'text/csv' }));
+  }
   async function load(file: File) {
     setNotice('');
     setPending(null);
@@ -89,7 +94,7 @@ function ClientList({ state, link, edit }: { state: Workspace; link: Link; edit:
       if (name < 0 || website < 0) throw new Error();
       const valid = rows.filter(r => r[name]?.trim() && websiteHost(r[website]?.trim() ?? '')).map(r => ({ id: '', name: r[name].trim(), website: r[website].trim(), evidence: r[evidence]?.trim() ?? '', source: 'Imported context' }));
       setPending(valid);
-      setNotice(`${valid.length} valid rows · ${rows.length - valid.length} skipped. Rows with an existing website will be skipped on import.`);
+      setNotice(`${file.name} · ${valid.length} valid rows · ${rows.length - valid.length} skipped. Rows with an existing website will be skipped on import.`);
     } catch {
       setNotice('Use a CSV or XLSX under 2 MB with Client name and Website columns.');
     }
@@ -98,7 +103,7 @@ function ClientList({ state, link, edit }: { state: Workspace; link: Link; edit:
     <div className="row-list">{state.clients.map(c => <a key={c.id} href={link('clients/' + c.id)}><div><strong>{c.name}</strong><small>{websiteHost(c.website) || 'Website not entered'}</small></div><ArrowUpRight size={17}/></a>)}</div>
     {!state.clients.length && <p className="muted">Add or import the businesses you already work with.</p>}
     <details className="section-space"><summary><Upload size={16}/> Import or export clients</summary>
-      <div className="form-stack"><label>CSV or XLSX file<input type="file" accept=".csv,.xlsx" onChange={e => { const file = e.target.files?.[0]; if (file) void load(file); e.target.value = ''; }}/></label>
+      <div className="form-stack"><DemoField label="CSV or XLSX file" fill={sampleFile}><input type="file" accept=".csv,.xlsx" onChange={e => { const file = e.target.files?.[0]; if (file) void load(file); e.target.value = ''; }}/></DemoField>
         {notice && <p role="status">{notice}</p>}
         {!!pending?.length && <button className="secondary" onClick={() => {
           let created = 0;
@@ -221,7 +226,7 @@ export function WorkspacePage({ state, parts, link, edit }: { state: Workspace; 
     page = <><Title title="That page has moved"/><a className="primary" href={link('')}>Open opportunities <ArrowRight size={17}/></a></>;
   }
   return <div className="workspace">
-    <aside className="sidebar"><div className="agency-name">{state.name}</div><nav aria-label="Workspace">{nav.map(([path, text, Icon]) => <a key={text} href={link(path)} aria-current={section === path ? 'page' : undefined}><Icon size={18}/>{text}</a>)}</nav></aside>
+    <aside className="sidebar"><div className="agency-name">{state.name}</div><nav aria-label="Workspace">{nav.map(([path, text, Icon]) => <a key={text} href={link(path)} aria-current={section === path ? 'page' : undefined}><Icon size={18}/>{text}</a>)}</nav>{state.signup && <a className="sidebar-account" href={link('activity')}>Local sign-up activity <ArrowUpRight size={14}/></a>}</aside>
     <main className="workspace-main">{page}</main>
   </div>;
 }

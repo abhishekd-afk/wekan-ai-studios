@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, Check, CircleAlert } from 'lucide-react';
 import type { Solution } from './catalogue';
+import { DemoField } from './DemoField';
 import { Economics, usd } from './Economics';
 import { costs, deploy, deployable, fingerprint, latestVerified, runChecks, suggestedAssistance, verify, type Client, type Work } from './model';
 import { Preview, previewHref } from './Preview';
@@ -42,7 +43,7 @@ export function Delivery({ w, t, client, change, billing }: { w: Work; t: Soluti
       {stage === 'build' && <><h2>Configure the solution</h2><p className="muted">Changes save to your draft. Check the preview before running tests.</p>
         <div className="form-stack">
           <label className="check"><input type="checkbox" checked={w.config.enhanced} onChange={e => change(work => { work.config.enhanced = e.target.checked; })}/>{t.option}</label>
-          <label>Escalation email<input type="email" value={w.config.contact} onChange={e => change(work => { work.config.contact = e.target.value; })} placeholder="operations@example.com"/></label>
+          <DemoField label="Escalation email" fill={() => change(work => { work.config.contact = 'frontdesk@example.com'; })}><input type="email" value={w.config.contact} onChange={e => change(work => { work.config.contact = e.target.value; })} placeholder="operations@example.com"/></DemoField>
           <div className="evidence"><strong>Required access</strong><p>{t.integrations.join(' · ')}</p><p>{t.prerequisite}</p><label className="check"><input type="checkbox" checked={w.config.authorized} onChange={e => change(work => { work.config.authorized = e.target.checked; })}/> Record access approval for the sandbox</label><label className="check"><input type="checkbox" checked={w.config.unsupported ?? false} onChange={e => change(work => { work.config.unsupported = e.target.checked; })}/> A required connection is unsupported</label>{w.config.unsupported && <p>Confirm an approved connector or scope the work with technical help. The release stays blocked while this is selected.</p>}</div>
           <details><summary>Implementation instructions</summary><ol><li>Map approved sources and actions to scoped tools.</li><li>Configure one test account and sample data for each required system.</li><li>Verify permissions and escalation before connecting any real system.</li></ol><p>{t.limitation}</p></details>
           <label>Optional assistance<select value={w.config.assistance} onChange={e => {

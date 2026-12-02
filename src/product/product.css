@@ -196,3 +196,41 @@ dd { margin:0; font-weight:620; overflow-wrap:anywhere; }
   .fields, .money-grid { grid-template-columns:1fr; }
   .row-list a { gap:.55rem; }
 }
+
+.four-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 30px; }
+.demo-field {
+  width: min(100%, 500px);
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .45rem;
+  align-items: end;
+}
+.demo-field label { width: 100%; }
+.fill-demo {
+  border: 1px solid var(--line);
+  min-height: 44px;
+  border-radius: 8px;
+  background: transparent;
+  padding: .55rem .65rem;
+  color: #793824;
+  font-size: .79rem;
+  font-weight: 600;
+}
+.fill-demo:hover { background: var(--soft); }
+.fill-demo:disabled { opacity: .55; cursor: default; }
+.fields .demo-field { grid-template-columns: minmax(0, 1fr); align-content: start; }
+.fields .fill-demo { min-height: 32px; justify-self: start; }
+.sample-simple .sample-mark { display: none; }
+.sample-simple .sample-body { background: var(--paper); }
+.sample-simple .sample-head { background: var(--preview); border-radius: 13px 13px 0 0; }
+.welcome-visual .sample-simple .sample-body { padding-block: 30px; }
+.signup-form { margin-top: 1.4rem; }
+.signup-form .primary { min-height: 48px; }
+.demo-tag { border: 1px solid #fffc; border-radius: 4px; padding: .12rem .35rem; font-size: .7rem; }
+.signup-activity dl { display: grid; grid-template-columns: max-content 1fr; gap: .65rem 1rem; }
+.app-notice { flex-wrap: wrap; }
+.app-notice .text-button { min-height: 32px; }
+.preview-intro { max-width: 52ch; }
+.sidebar .sidebar-account { margin-top: 1rem; font-size: .8rem; color: var(--muted); }
+.demo-control { display: grid; min-width: 0; gap: .45rem; }

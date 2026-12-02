@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open [Agency Kit](http://127.0.0.1:5173/). Select **Find a client opportunity**, enter a client or try Fernwood Outdoor, and interact with the preview before saving.
+Open [Agency Kit](http://127.0.0.1:5173/). Select **Find a client opportunity**, then use **Fill demo data** beside the client name and website to try booking a haircut for Maple & Main Salon. The path is Client → Try it → Estimate → Sign up. At **Create your workspace**, choose the Google demo or save as a guest. The Google demo records one browser-local `signup_demo` event, visible through **View local sign-up activity** after saving. It sends no external analytics.
 
 The **Prototype states** dropdown has three options.
 

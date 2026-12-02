@@ -23,14 +23,14 @@ export const solutions: Solution[] = [
     id: 'leads', name: 'Lead Qualification & Booking Desk', audience: 'Businesses receiving inbound enquiries',
     promise: 'Turn an enquiry into a qualified conversation.', problem: 'Incomplete enquiries and slow follow-up make it harder to book the right conversations.',
     value: 'Measure time to first response and completed bookings.',
-    signal: /lead qualif|inbound (lead|enquir)|book(ing)? (a |an )?(call|appointment)|sales enquir|consultation request/i,
+    signal: /lead qualif|inbound (lead|enquir)|book(ing)? (a |an )?(call|appointment)|sales enquir|consultation request|haircut appointments/i,
     integrations: ['CRM', 'Scheduling calendar'], option: 'Calendar booking', optionScenario: 0,
     prerequisite: 'Client-approved qualification questions, routing rules and calendar access.',
     limitation: 'A real booking requires current availability and calendar authorization.',
     scenarios: [
-      { prompt: 'I’d like to discuss a new project', result: 'I can route this to a specialist. Your sample intake lists a team of 15 and a start date next month.', next: 'Reserve a sample slot', outcome: 'Tuesday at 10:30 is reserved in this preview. No invitation was sent.' },
-      { prompt: 'Where should an existing customer go?', result: 'Support can help existing customers. This enquiry belongs outside the new-business queue.', next: 'Preview the handoff', outcome: 'The sample enquiry is assigned to Customer Support.' },
-    ], hours: 24, volume: 1200, modelRate: 2.4, surface: 'Customer-facing intake with calendar and CRM tools',
+      { prompt: 'Can I book a haircut on Saturday?', result: 'There’s a 30-minute cut available this Saturday at 10:30 with Maya.', next: 'Book Saturday at 10:30', outcome: 'Sample booking confirmed: haircut with Maya, Saturday at 10:30. No real appointment was made.' },
+      { prompt: 'Can I change an existing booking?', result: 'The front desk can help move your appointment.', next: 'Send to the front desk', outcome: 'The sample request is in the front desk queue. No message was sent.' },
+    ], hours: 24, volume: 250, modelRate: 2.4, surface: 'Customer-facing intake with calendar and CRM tools',
   },
   {
     id: 'reactivation', name: 'Follow-up & Reactivation Engine', audience: 'Teams with opted-in contacts and dormant leads',

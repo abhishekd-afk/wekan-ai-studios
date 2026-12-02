@@ -64,9 +64,10 @@ export function App() {
       {!publicTemplate && <div className="mode-wrap"><button className="secondary mode-button" aria-expanded={menu} onClick={() => setMenu(!menu)} onKeyDown={e => { if (e.key === 'Escape') setMenu(false); }}>Prototype states <ChevronDown size={15}/></button>
         {menu && <div className="state-menu" onKeyDown={e => { if (e.key === 'Escape') { setMenu(false); document.querySelector<HTMLButtonElement>('.mode-button')?.focus(); } }}>{options.map(([key, label]) => <button key={key} onClick={() => select(key)}>{label}</button>)}</div>}</div>}
     </header>
-    {status && <p className="app-notice" role="status">{status}<button aria-label="Dismiss notice" onClick={() => setStatus('')}>×</button></p>}
+    {status && <p className="app-notice" role="status">{status}{status.startsWith('Demo account created') && <a className="text-button" href="#/saved/activity">View local sign-up activity <ArrowRight size={15}/></a>}<button aria-label="Dismiss notice" onClick={() => setStatus('')}>×</button></p>}
     {restart && <dialog ref={dialog} className="confirmation" role="alertdialog" aria-labelledby="restart-title" onCancel={closeRestart}><h2 id="restart-title">Restart onboarding?</h2><p>Your current onboarding draft will be cleared. Saved clients and solutions stay in their workspaces.</p><div className="inline-actions"><button className="primary" onClick={reset}>Restart onboarding</button><button className="secondary" autoFocus onClick={closeRestart}>Keep draft</button></div></dialog>}
     {publicTemplate ? <main className="onboard wide"><h1>{publicTemplate.name}</h1><Preview key={publicTemplate.id} t={publicTemplate} enhanced={parts[1] !== 'base'} share={false}/></main>
+      : area === 'saved' && parts[0] === 'activity' && state.ready ? <main className="onboard signup-activity"><a className="text-button" href={link()}>Back to workspace</a><h1>Local sign-up activity</h1><p className="muted">This log stays in this browser. External sign-up analytics require a connected production integration.</p>{state.signup ? <dl className="evidence"><dt>Event</dt><dd><code>{state.signup.event}</code></dd><dt>Method</dt><dd>Google (simulated)</dd><dt>Recorded</dt><dd>{new Date(state.signup.at).toLocaleString()}</dd></dl> : <p>No demo sign-up recorded. Saving as a guest does not create a sign-up event.</p>}</main>
       : validWorkspace ? <WorkspacePage key={mode} state={state} parts={!area ? [] : parts} link={link} edit={edit}/>
       : <>{!known && <p className="app-notice">This older link has moved. <a href="#/">Start at onboarding <ArrowRight size={15}/></a></p>}
         <Onboard draft={state.draft ?? blankDraft()} update={draft => edit(workspace => { workspace.draft = draft; })} save={(draft, estimate, simulated) => {
@@ -78,9 +79,10 @@ export function App() {
             destination = t ? 'solutions/' + startWork(workspace, client.id, t, estimate).id : 'clients/' + client.id;
             workspace.name = draft.agency.trim() || workspace.name;
             workspace.ready = true;
+            if (simulated) workspace.signup ??= { event: 'signup_demo', method: 'google_simulated', at: new Date().toISOString() };
             delete workspace.draft;
           });
-          setStatus(!persisted ? 'Changes are in this tab only. Browser storage is unavailable.' : simulated ? 'Google sign-in simulated. Your local workspace is ready.' : 'Saved to your workspace.');
+          setStatus(!persisted ? 'Changes are in this tab only. Browser storage is unavailable.' : simulated ? 'Demo account created. The sign-up was recorded locally.' : 'Saved to your workspace.');
           location.hash = link(destination);
         }}/></>}
     {mode === 'onboarding' && validWorkspace && state.draft && <a className="resume-draft" href="#/">Resume onboarding draft <ArrowRight size={15}/></a>}
