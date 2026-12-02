@@ -81,3 +81,12 @@
 | Celebration copy uses measured active time only, and only under 10 minutes | "Use measured time, not fabricated timing." Longer sessions get neutral copy. |
 | Registration step is persisted in the draft | An interrupted sign-in (reload, tab closed) resumes at the same step. |
 | `portfolio` and `clientLedger` moved to `billing.ts` | Testable domain logic, consistent with the module rule. |
+
+## wekan.ai visual alignment (Dec 2, 2026)
+| Decision | Why |
+| --- | --- |
+| Adopt the wekan.ai design system: ground #0A0F0D with a 64px mint grid, accent #3BD69C/#5FE8B4, Newsreader display with italic mint emphasis, Geist body, Geist Mono uppercase labels, mint pill buttons, translucent hairline panels | Requested. Tokens and component rules were read from the live site with REA (`inspect-web-page`, `capture-web-screenshot` over CDP) and its `site.css`. |
+| Fonts self-hosted in `public/fonts` | Geist, Geist Mono and Newsreader are SIL OFL 1.1; licence files sit beside them. |
+| Light coral stylesheets migrated by `scripts/retheme.py`, then `site-theme.css` loaded last | Context-aware remap (backgrounds, text, borders, coral → mint) kept every component; the theme file owns tokens, typography and buttons. |
+| Serif "WeKan.ai" wordmark with an "AI Kit" mono chip replaces the coral SVG mark | Matches the site header. |
+| Template hues kept | They distinguish the seven solutions in diagrams, bars and demos, as wekan.ai uses distinct hues per engine. |
