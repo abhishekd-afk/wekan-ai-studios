@@ -335,3 +335,62 @@ test('reviewer regressions: carrier is not a shop; typo fails the health check; 
   const after = L.economics(L.getStore().proposals.find(x => x.id === pj.proposalId).pricing);
   assert.equal(after.cost !== before.cost, true); void p; void s;
 });
+
+test('Product catalogue is limited to seven and gives an honest website fallback', async () => {
+  const { productModel: model, productTemplates: templates } = await import('../.test-build/lib.mjs');
+  assert.equal(templates.length, 7);
+  assert.deepEqual(model.matchClient({ website: 'unknown.example', evidence: '' }), []);
+  assert.equal(model.matchClient({ website: 'store.myshopify.com', evidence: '' })[0].id, 'shopify');
+  assert.equal(model.matchClient({ website: 'store.myshopify.com', evidence: 'Vendor onboarding requires documents' })[0].id, 'onboarding');
+  assert.deepEqual(model.matchClient({ website: 'myshopify.com.other.example', evidence: '' }), []);
+  assert.equal(model.websiteHost('javascript://fake.example'), '');
+});
+
+test('Product estimates tie configuration, consumption and assistance to profit without double counting', async () => {
+  const { productModel: model, productTemplates: [t] } = await import('../.test-build/lib.mjs');
+  const config = model.configDefaults();
+  const estimate = { ...model.defaults(t), volume: 2000, rate: 50, hosting: 30, modelRate: 4, support: 10, fee: 2000, monthlyFee: 100, assistanceCost: 300 };
+  let cost = model.costs(t, config, estimate);
+  assert.equal(cost.cost, 1700);
+  assert.equal(cost.profit, 300);
+  assert.equal(cost.margin, 15);
+  assert.equal(cost.monthly, 49.2);
+  config.enhanced = false;
+  config.assistance = 'consultation';
+  cost = model.costs(t, config, { ...estimate, fee: 1000, monthlyFee: 0 }, 4000);
+  assert.equal(cost.cost, 1800);
+  assert.equal(cost.margin, -80);
+  assert.equal(cost.monthly, 56);
+  assert.equal(cost.monthlyProfit, -56);
+  assert.equal(cost.monthlyMargin, null);
+  assert.equal(model.costs(t, config, { ...estimate, fee: 0 }).margin, null);
+  assert.ok(Number.isFinite(model.costs(t, config, estimate, 10 ** 10).monthly));
+});
+
+test('Product releases require current tests and keep a frozen configuration for maintenance', async () => {
+  const { productModel: model, productTemplates: [t] } = await import('../.test-build/lib.mjs');
+  const state = model.empty();
+  const input = { id: '', name: 'Example', website: 'example.com', evidence: 'Internal knowledge base' };
+  const client = model.upsertClient(state, input);
+  assert.equal(model.upsertClient(state, input).id, client.id);
+  const work = model.startWork(state, client.id, t);
+  assert.equal(model.startWork(state, client.id, t).id, work.id);
+  model.deploy(work, false);
+  assert.equal(work.history.length, 0);
+  work.config.authorized = true;
+  work.config.contact = 'ops@example.com';
+  work.tests = { fingerprint: model.fingerprint(work), checks: model.runChecks(work, t, true) };
+  assert.equal(model.deployable(work), false);
+  work.tests.checks = model.runChecks(work, t, false);
+  model.deploy(work, true);
+  model.deploy(work, false);
+  model.deploy(work, false);
+  assert.deepEqual(work.history.map(r => r.status), ['failed', 'staged']);
+  assert.equal(model.verify(work, true), false);
+  assert.equal(model.verify(work, false), true);
+  work.config.enhanced = false;
+  assert.equal(model.deployable(work), false);
+  assert.equal(model.latestVerified(work).config.enhanced, true);
+  work.estimate.volume = 100;
+  assert.equal(model.latestVerified(work).estimate.volume, t.volume);
+});

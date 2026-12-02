@@ -9,3 +9,5 @@ export { seed } from '../src/lib/seeds';
 export * from '../src/lib/journey';
 export { buildProfile, questionsFor, recommend, blueprint, evidenceFor, kindOf } from '../src/lib/insight';
 export { classify, csvParse } from '../src/app/ClientIntake';
+export * as productModel from '../src/product/model';
+export { solutions as productTemplates } from '../src/product/catalogue';
