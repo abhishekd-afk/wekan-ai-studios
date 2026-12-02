@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Bot, Check, CircleAlert, CircleDashed, MonitorSmartphone, Pause, RotateCcw, Server, User, X } from 'lucide-react';
-import type { Template } from './catalogue';
-import { act, startDemo, tourFor, type DemoContext, type Trace, type TraceStep } from './conversation';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Bot, Check, ChevronRight, CircleAlert, CircleDashed, Hand, Maximize2, Minus, MousePointer2, Pause, Plus, Server, User, Wrench, Database, MonitorSmartphone, X } from 'lucide-react';
+import { enabledCapabilities, requiredIntegrations, type Template } from './catalogue';
+import type { Trace, TraceStep } from './conversation';
 import { num } from './pricing';
-import { journeyFor, storyFor, type Preview } from './story';
 import { reduceMotion } from './ui';
 
 export type View = 'business' | 'technical';
@@ -16,98 +15,150 @@ export function ViewToggle({ view, onView }: { view: View; onView: (v: View) => 
 
 const surfaceShort = (t: Template) => ({ website: 'Website chat', chatgpt: 'ChatGPT', internal: 'Internal assistant', console: 'Campaign console' } as const)[t.surface];
 
-/** Business and technical views of one configured solution. They share the configuration, not the picture. */
-export function SolutionViews({ t, caps, ctx, view, onView, onInteract }: { t: Template; caps: string[]; ctx: DemoContext; view: View; onView: (v: View) => void; onInteract?: () => void }) {
-  return <div className="views">
-    <div className="views-bar"><ViewToggle view={view} onView={v => { onView(v); onInteract?.(); }}/></div>
-    {view === 'business' ? <Journey t={t} caps={caps} onInteract={onInteract}/> : <ExecutionFlow t={t} caps={caps} ctx={ctx} onInteract={onInteract}/>}
-  </div>;
-}
+type Node = { id: string; col: number; title: string; sub: string; icon: typeof User; dim?: boolean; detail: { label: string; value: string }[]; capability?: string; optional?: boolean };
 
-function MiniUI({ ui }: { ui: Preview }) {
-  if (ui.kind === 'say') return <span className={'mu-bubble ' + ui.from}>{ui.text}</span>;
-  if (ui.kind === 'options') return <span className="mu-options">{ui.items.map((x, i) => <i key={x} className={i === ui.pick ? 'on' : ''}>{x}</i>)}</span>;
-  if (ui.kind === 'approve') return <span className="mu-approve"><span>{ui.text}</span><span className="mu-btns"><i>Cancel</i><i className="on">Confirm</i></span></span>;
-  return <span className="mu-card"><strong>{ui.title}</strong>{ui.lines?.map(l => <small key={l}>{l}</small>)}</span>;
-}
+const W = 184, H = 66, GAP_X = 46, GAP_Y = 12, PAD = 28;
 
-function Journey({ t, caps, onInteract }: { t: Template; caps: string[]; onInteract?: () => void }) {
-  const steps = journeyFor(t, caps);
-  const [run, setRun] = useState(0);
-  const who = { customer: t.users.split(' ')[0] === 'Shoppers' ? 'Shopper' : 'Customer', assistant: 'Assistant', team: 'Team' };
-  return <div className="journey" key={run + caps.join()}>
-    <ol className="journey-steps">{steps.map((s, i) => <li key={s.title} className={'js js-' + s.who + (s.changed ? ' changed' : '')} style={{ ['--i' as string]: i }}>
-      <span className="js-num" aria-hidden="true">{i + 1}</span>
-      <span className="js-who">{s.who === 'customer' ? (t.surface === 'internal' || t.surface === 'console' ? 'Person' : who.customer) : who[s.who]}</span>
-      <strong>{s.title}</strong>
-      <span className="js-ui" aria-hidden="true"><MiniUI ui={s.ui}/></span>
-      {s.changed && <small className="js-note">Changed by your configuration</small>}
-    </li>)}</ol>
-    <div className="journey-foot">
-      <p className="journey-outcome"><Check size={16}/>{storyFor(t).outcome}</p>
-      <button type="button" className="btn-link sm" onClick={() => { setRun(r => r + 1); onInteract?.(); }}><RotateCcw size={13}/> Replay</button>
-    </div>
-    <p className="fine">Illustration with sample content. Try the working version at the end of this page.</p>
-  </div>;
-}
-
-type Row = { lane: [number, number]; dir: 'right' | 'left' | 'self'; label: string; sub?: string; status?: TraceStep['status']; step?: TraceStep };
-
-/** The tour's requests replayed through the same simulated engine as the demo, drawn as a sequence across systems. */
-function ExecutionFlow({ t, caps, ctx, onInteract }: { t: Template; caps: string[]; ctx: DemoContext; onInteract?: () => void }) {
-  const turns = useMemo(() => {
-    let state = startDemo(ctx);
-    const out: Trace[] = [];
-    for (const step of tourFor(t.id)) {
-      state = act(ctx, state, { action: step.action, label: step.label });
-      const trace = state.traces.at(-1);
-      if (trace) out.push(trace);
+/** Static architecture of a configured template, drawn on a pannable, zoomable canvas. */
+export function SolutionDiagram({ t, caps, clientName, view, onView, onToggle, onInteract }: { t: Template; caps: string[]; clientName: string; view: View; onView: (v: View) => void; onToggle?: (capability: string, on: boolean) => void; onInteract?: () => void }) {
+  const enabled = new Set(enabledCapabilities(t, caps).map(c => c.id));
+  const needed = new Set(requiredIntegrations(t, caps).map(i => i.id));
+  const tech = view === 'technical';
+  const nodes: Node[] = useMemo(() => {
+    const list: Node[] = [
+      { id: 'people', col: 0, title: t.users, sub: tech ? 'End users' : 'Ask in their own words', icon: User, detail: [{ label: 'Who', value: t.users }, { label: 'Audience', value: t.audience }] },
+      { id: 'channel', col: 1, title: surfaceShort(t), sub: tech ? t.surfaceLabel : 'Where they meet it', icon: MonitorSmartphone, detail: [{ label: 'Surface', value: t.surfaceLabel }, { label: 'For', value: clientName }] },
+      { id: 'assistant', col: 2, title: 'AI assistant', sub: tech ? 'LLM client · calls tools over MCP' : 'Understands and decides', icon: Bot, detail: [{ label: 'Role', value: 'Reads the request, chooses which approved tool to use, and writes the reply.' }, { label: 'Model', value: 'Configurable. The estimate defaults to Claude Sonnet.' }] },
+      { id: 'mcp', col: 3, title: tech ? 'MCP server' : 'Approved actions', sub: tech ? 'Hosted on NitroStack' : 'Only what it’s allowed to do', icon: Server, detail: [{ label: 'What it is', value: 'The Model Context Protocol server lists the tools the assistant may call, with their inputs and permissions.' }, { label: 'How it runs', value: t.howItRuns }] },
+    ];
+    for (const c of t.capabilities) {
+      const on = enabled.has(c.id);
+      list.push({ id: 'cap-' + c.id, col: 4, title: tech ? c.tool : c.name, sub: tech ? (c.calls > 0 ? 'MCP tool · ' + c.calls + ' call' + (c.calls === 1 ? '' : 's') : 'Model step · no tool call') : on ? c.detail : 'Optional · not included', icon: Wrench, dim: !on, capability: c.id, optional: !c.core,
+        detail: [{ label: 'Does', value: c.detail }, { label: 'Tested by', value: c.test }, ...(c.consequential ? [{ label: 'Safety', value: 'Waits for a person to confirm.' }] : []), { label: 'Build effort', value: c.hours + ' h' }] });
     }
-    return out;
-  }, [t.id, caps.join(), ctx.client.name]);
-  const busiest = turns.reduce((best, x, i) => x.steps.filter(s => s.kind === 'tool' && s.status !== 'skipped').length > turns[best].steps.filter(s => s.kind === 'tool' && s.status !== 'skipped').length ? i : best, 0);
-  const [turn, setTurn] = useState(busiest);
-  const [open, setOpen] = useState(-1);
-  useEffect(() => { setTurn(busiest); setOpen(-1); }, [turns]);
-  const trace = turns[Math.min(turn, turns.length - 1)];
-  const lanes = ['User', surfaceShort(t), 'MCP server', 'Systems'];
-  const scope = (system?: string) => t.integrations.find(i => system && (i.name === system || i.examples.includes(system)))?.scope;
-  const rows: Row[] = trace ? [
-    { lane: [0, 1], dir: 'right', label: '“' + trace.request + '”', sub: 'User request' },
-    ...trace.steps.flatMap<Row>(s => s.kind === 'model'
-      ? [{ lane: [1, 1], dir: 'self', label: s.name, sub: 'Model step · no tool call', status: s.status, step: s }]
-      : [{ lane: [1, 2], dir: 'right', label: s.tool + '()', sub: s.status === 'skipped' ? 'Not included in this configuration' : s.status === 'held' ? 'Waits for a person to confirm' : 'MCP tool call', status: s.status, step: s },
-         ...(s.system && s.status !== 'skipped' && s.status !== 'not-run' ? [{ lane: [2, 3] as [number, number], dir: 'right' as const, label: s.system, sub: s.status === 'failed' ? 'Request failed' : s.status === 'held' ? 'Not called until confirmed' : 'Request and response', status: s.status, step: s }] : [])]),
-    { lane: [0, 1], dir: 'left', label: trace.response, sub: t.surface === 'chatgpt' ? 'Rendered in ChatGPT' : 'Rendered in the ' + surfaceShort(t).toLowerCase() },
-  ] : [];
-  const sel = open >= 0 ? rows[open] : undefined;
-  return <div className="flow">
-    <div className="flow-turns" role="tablist" aria-label="Requests">{turns.map((x, i) => <button key={x.id} type="button" role="tab" aria-selected={i === turn} onClick={() => { setTurn(i); setOpen(-1); onInteract?.(); }}>{i + 1}. {x.request}</button>)}</div>
-    <div className="flow-grid">
-      <div className="flow-lanes" aria-hidden="true">{lanes.map(l => <span key={l}>{l}</span>)}</div>
-      <ol className="flow-rows">{rows.map((r, i) => {
-        const from = Math.min(...r.lane), to = Math.max(...r.lane);
-        return <li key={i} style={{ ['--i' as string]: i }}>
-          <button type="button" className={'flow-row ' + r.dir + (r.status ? ' st-' + r.status : '') + (open === i ? ' open' : '')} style={{ gridColumn: `${from + 1} / ${to + 2}` }} aria-expanded={r.step ? open === i : undefined} disabled={!r.step} onClick={() => { setOpen(open === i ? -1 : i); onInteract?.(); }}>
-            <span className="fr-label">{r.step?.kind === 'tool' && r.lane[1] === 2 ? <code>{r.label}</code> : r.label}</span>
-            <small>{r.sub}</small>
-          </button>
-        </li>;
-      })}</ol>
+    for (const i of t.integrations) {
+      list.push({ id: 'sys-' + i.id, col: 5, title: i.name, sub: tech ? i.scope : i.examples, icon: Database, dim: !needed.has(i.id), detail: [{ label: 'Examples', value: i.examples }, { label: 'Access needed', value: i.scope }, { label: 'Status', value: needed.has(i.id) ? 'Needed by this configuration' : 'Not needed by this configuration' }] });
+    }
+    return list;
+  }, [t, caps, tech, clientName]);
+
+  const columns = [0, 1, 2, 3, 4, 5].map(col => nodes.filter(n => n.col === col));
+  const tallest = Math.max(...columns.map(c => c.length));
+  const height = PAD * 2 + tallest * H + (tallest - 1) * GAP_Y;
+  const width = PAD * 2 + 6 * W + 5 * GAP_X;
+  const pos = new Map<string, { x: number; y: number }>();
+  columns.forEach((col, ci) => {
+    const total = col.length * H + (col.length - 1) * GAP_Y;
+    col.forEach((n, i) => pos.set(n.id, { x: PAD + ci * (W + GAP_X), y: (height - total) / 2 + i * (H + GAP_Y) }));
+  });
+  const edges: [string, string][] = [['people', 'channel'], ['channel', 'assistant'], ['assistant', 'mcp']];
+  for (const c of t.capabilities) { edges.push(['mcp', 'cap-' + c.id]); if (c.needs) edges.push(['cap-' + c.id, 'sys-' + c.needs]); }
+
+  const [selected, setSelected] = useState<string>('');
+  const [cam, setCam] = useState({ x: 0, y: 0, k: 1 });
+  const [tool, setTool] = useState<'select' | 'hand'>('select');
+  const [flowing, setFlowing] = useState(!reduceMotion());
+  const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
+  const fit = () => {
+    const el = box.current;
+    if (!el) return;
+    const k = Math.min(1.1, (el.clientWidth - 24) / width, (el.clientHeight - 24) / height);
+    setCam({ k, x: (el.clientWidth - width * k) / 2, y: (el.clientHeight - height * k) / 2 });
+  };
+  useEffect(() => { fit(); const r = new ResizeObserver(fit); if (box.current) r.observe(box.current); return () => r.disconnect(); }, [width, height]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - rect.left, e.clientY - rect.top);
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  });
+  function zoomAt(f: number, px: number, py: number) {
+    setCam(c => { const k = Math.min(2.2, Math.max(0.35, c.k * f)); const r = k / c.k; return { k, x: px - (px - c.x) * r, y: py - (py - c.y) * r }; });
+  }
+  const zoomCenter = (f: number) => { const el = box.current; if (el) zoomAt(f, el.clientWidth / 2, el.clientHeight / 2); };
+  function down(e: ReactPointerEvent) {
+    if (tool === 'select' && (e.target as HTMLElement).closest('.d-node')) return;
+    drag.current = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function move(e: ReactPointerEvent) {
+    const d = drag.current;
+    if (!d) return;
+    if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
+    setCam(c => ({ ...c, x: d.cx + e.clientX - d.x, y: d.cy + e.clientY - d.y }));
+  }
+  function up() { if (drag.current?.moved) onInteract?.(); drag.current = null; }
+  function key(e: React.KeyboardEvent) {
+    const step = 40;
+    if (e.key === '+' || e.key === '=') zoomCenter(1.15);
+    else if (e.key === '-') zoomCenter(1 / 1.15);
+    else if (e.key === '0') fit();
+    else if (e.key === 'ArrowLeft') setCam(c => ({ ...c, x: c.x + step }));
+    else if (e.key === 'ArrowRight') setCam(c => ({ ...c, x: c.x - step }));
+    else if (e.key === 'ArrowUp') setCam(c => ({ ...c, y: c.y + step }));
+    else if (e.key === 'ArrowDown') setCam(c => ({ ...c, y: c.y - step }));
+    else if (e.key === 'Escape') setSelected('');
+    else return;
+    e.preventDefault();
+  }
+  const active = (id: string) => {
+    if (!selected) return true;
+    const chain = new Set([selected]);
+    const n = nodes.find(x => x.id === selected);
+    if (n?.capability) { chain.add('mcp'); chain.add('assistant'); chain.add('channel'); chain.add('people'); const need = t.capabilities.find(c => c.id === n.capability)?.needs; if (need) chain.add('sys-' + need); }
+    if (n?.id.startsWith('sys-')) { for (const c of t.capabilities) if ('sys-' + c.needs === n.id) chain.add('cap-' + c.id); }
+    return chain.has(id);
+  };
+  const sel = nodes.find(n => n.id === selected);
+  const selCap = sel?.capability ? t.capabilities.find(c => c.id === sel.capability) : undefined;
+  const heads = tech ? ['Users', 'Client surface', 'LLM client', 'MCP server', 'Tools', 'Systems'] : ['People', 'Where', 'Assistant', 'Guardrails', 'What it does', 'Their systems'];
+
+  return <div className={'canvas diagram' + (tool === 'hand' ? ' hand' : '')}>
+    <div className="canvas-bar">
+      <ViewToggle view={view} onView={v => { onView(v); onInteract?.(); }}/>
+      <span className="spacer"/>
+      <div className="canvas-tools" role="toolbar" aria-label="Canvas tools">
+        <button type="button" aria-pressed={tool === 'select'} title="Select (V)" aria-label="Select tool" onClick={() => setTool('select')}><MousePointer2 size={15}/></button>
+        <button type="button" aria-pressed={tool === 'hand'} title="Pan (H)" aria-label="Pan tool" onClick={() => setTool('hand')}><Hand size={15}/></button>
+        <i aria-hidden="true"/>
+        <button type="button" aria-label="Zoom out" onClick={() => zoomCenter(1 / 1.2)}><Minus size={15}/></button>
+        <span className="zoom" aria-live="polite">{Math.round(cam.k * 100)}%</span>
+        <button type="button" aria-label="Zoom in" onClick={() => zoomCenter(1.2)}><Plus size={15}/></button>
+        <button type="button" aria-label="Fit to screen" onClick={fit}><Maximize2 size={14}/></button>
+        <button type="button" aria-label={flowing ? 'Pause flow animation' : 'Play flow animation'} onClick={() => setFlowing(!flowing)}>{flowing ? <Pause size={14}/> : <ChevronRight size={15}/>}</button>
+      </div>
     </div>
-    {sel?.step && <aside className="flow-inspect" aria-label={sel.step.name + ' details'}>
-      <div className="inspector-head"><strong>{sel.step.name}</strong><button className="icon-btn" aria-label="Close details" onClick={() => setOpen(-1)}><X size={15}/></button></div>
-      <dl>
-        <div><dt>Status</dt><dd>{statusLabel[sel.step.status]}</dd></div>
-        <div><dt>Tool</dt><dd><code>{sel.step.tool}</code> · {sel.step.kind === 'tool' ? 'MCP tool' : 'model step'}</dd></div>
-        <div><dt>Request</dt><dd><code className="io">{sel.step.input.length ? '{ ' + sel.step.input.map(([k, v]) => k + ': "' + v + '"').join(', ') + ' }' : '{}'}</code></dd></div>
-        <div><dt>Response</dt><dd>{sel.step.output}</dd></div>
-        {sel.step.system && <div><dt>System</dt><dd>{sel.step.system} <small>(simulated)</small></dd></div>}
-        {scope(sel.step.system) && <div><dt>Permission</dt><dd>{scope(sel.step.system)}</dd></div>}
-        {t.capabilities.find(c => c.id === sel.step!.cap)?.consequential && <div><dt>Approval</dt><dd>A person confirms before this runs</dd></div>}
-      </dl>
+    <div className="canvas-stage" ref={box} tabIndex={0} aria-label={'Solution map for ' + t.name + '. Use arrow keys to pan, plus and minus to zoom, 0 to fit.'} onKeyDown={key} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      <div className="canvas-world" style={{ width, height, transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})` }}>
+        {heads.map((h, i) => <span key={h} className="col-head" style={{ left: PAD + i * (W + GAP_X), top: 4 }}>{h}</span>)}
+        <svg width={width} height={height} className={'edges' + (flowing ? ' flowing' : '')} aria-hidden="true">
+          {edges.map(([a, b]) => {
+            const p = pos.get(a)!, q = pos.get(b)!;
+            const x1 = p.x + W, y1 = p.y + H / 2, x2 = q.x, y2 = q.y + H / 2, mx = (x1 + x2) / 2;
+            const dim = nodes.find(n => n.id === b)?.dim || nodes.find(n => n.id === a)?.dim;
+            return <path key={a + b} d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`} className={(dim ? 'dim ' : '') + (active(a) && active(b) ? 'on' : 'off')}/>;
+          })}
+        </svg>
+        {nodes.map(n => { const p = pos.get(n.id)!; const Icon = n.icon; return <button key={n.id} type="button" className={'d-node col-' + n.col + (n.dim ? ' dim' : '') + (selected === n.id ? ' selected' : '') + (active(n.id) ? '' : ' faded')} style={{ left: p.x, top: p.y, width: W, height: H }}
+          onClick={() => { setSelected(selected === n.id ? '' : n.id); onInteract?.(); }} aria-pressed={selected === n.id}>
+          <span className="d-icon" aria-hidden="true"><Icon size={14}/></span><span className="d-text"><strong>{n.title}</strong><small>{n.sub}</small></span>
+        </button>; })}
+      </div>
+      {!selected && <p className="canvas-hint" aria-hidden="true">Click any box to see what it does · drag to move · ⌘ + scroll to zoom</p>}
+    </div>
+    {sel && <aside className={'inspector' + (sel.col >= 3 ? ' left' : '')} aria-label={sel.title + ' details'}>
+      <div className="inspector-head"><strong>{sel.title}</strong><button className="icon-btn" aria-label="Close details" onClick={() => setSelected('')}><X size={15}/></button></div>
+      <dl>{sel.detail.map(d => <div key={d.label}><dt>{d.label}</dt><dd>{d.value}</dd></div>)}</dl>
+      {selCap && !selCap.core && onToggle && <button type="button" className={enabled.has(selCap.id) ? 'btn-ghost sm' : 'btn-primary sm'} onClick={() => onToggle(selCap.id, !enabled.has(selCap.id))}>{enabled.has(selCap.id) ? 'Remove from this solution' : 'Add to this solution'}</button>}
+      {selCap?.core && <small className="muted">Always included.</small>}
     </aside>}
-    {trace && <p className="fine">Simulated trace from the demo engine · ≈ {num(trace.tokens.input)} input and {num(trace.tokens.output)} output tokens for this request, estimated · hosted as an MCP server on NitroStack.</p>}
   </div>;
 }
 

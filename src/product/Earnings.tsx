@@ -93,46 +93,35 @@ export function Earnings({ t, caps, estimate, change, clientName, recommended, f
   const volStep = Math.max(1, Math.round(t.usage.volume / 100));
   const level = estimate.volume === Math.round(t.usage.volume * 0.5) ? 'low' : estimate.volume === t.usage.volume ? 'expected' : estimate.volume === t.usage.volume * 2 ? 'high' : '';
 
-  const signed = (n: number, fmt: (n: number) => string) => (n < 0 ? '−' : '') + fmt(Math.abs(n));
   return <div className="calculator">
     <div className="calc-result" aria-live="polite">
       <div className="res-card">
-        <small>It costs you</small>
-        <p><strong>{usd(r.oneTimeCost)}</strong><span>to deliver</span></p>
-        <p><strong>{usdc(r.monthlyCost)}</strong><span>a month to run</span></p>
+        <small>One-time setup</small>
+        <strong>{usd(r.setupPrice)}</strong>
+        <span className={r.setupProfit < 0 ? 'neg' : 'pos'}>{r.setupProfit < 0 ? '−' : ''}{usd(Math.abs(r.setupProfit))} profit · {pct(r.setupMargin)} margin</span>
+        <Split price={r.setupPrice} cost={r.oneTimeCost} label="One-time"/>
       </div>
-      <div className="res-card charge">
-        <small>You charge {clientName}</small>
-        <p><strong>{usd(r.setupPrice)}</strong><span>setup</span></p>
-        <p><strong>{usd(r.monthlyPrice)}</strong><span>a month</span></p>
+      <div className="res-card">
+        <small>Every month</small>
+        <strong>{usd(r.monthlyPrice)}</strong>
+        <span className={r.monthlyProfit < 0 ? 'neg' : 'pos'}>{r.monthlyProfit < 0 ? '−' : ''}{usdc(Math.abs(r.monthlyProfit))} profit · {pct(r.monthlyMargin)} margin</span>
+        <Split price={r.monthlyPrice} cost={r.monthlyCost} label="Monthly"/>
       </div>
-      <div className="res-card keep">
-        <small>You keep</small>
-        <p><strong className={r.setupProfit < 0 ? 'neg' : ''}>{signed(r.setupProfit, usd)}</strong><span>{pct(r.setupMargin)} margin on setup</span></p>
-        <p><strong className={r.monthlyProfit < 0 ? 'neg' : ''}>{signed(r.monthlyProfit, usdc)}</strong><span>{pct(r.monthlyMargin)} margin a month</span></p>
+      <div className="res-card year">
+        <small>First year, gross profit</small>
+        <strong className={r.yearOne < 0 ? 'neg' : ''}>{usd(r.yearOne)}</strong>
+        <span>Setup plus 12 months</span>
+        <p className="value-mini"><TrendingUp size={14}/>Worth about {usd(r.clientValue)}/month to {clientName}{r.clientPayback ? `; setup pays back in ~${Math.max(1, Math.round(r.clientPayback))} month${Math.round(r.clientPayback) === 1 ? '' : 's'}` : ''}. <em>Estimate</em></p>
       </div>
     </div>
     {warnings.map(w => <p key={w} className="warning" role="alert"><AlertTriangle size={15}/>{w}</p>)}
-
-    {editable && <div className="calc-inputs">
-      <Slider label="Setup price" value={Math.round(r.setupPrice)} min={0} max={Math.max(r.suggestedSetup * 3, r.setupPrice, 500)} step={50} prefix="$" onChange={n => set({ setupPrice: n })} marker={r.suggestedSetup} markerLabel="suggested"/>
-      <Slider label="Monthly price" value={Math.round(r.monthlyPrice)} min={0} max={Math.max(r.suggestedMonthly * 3, r.monthlyPrice, 200)} step={10} prefix="$" onChange={n => set({ monthlyPrice: n })} marker={r.suggestedMonthly} markerLabel="suggested"/>
-      <div className="calc-choice"><span>How busy is {clientName}?</span><div className="segmented" role="radiogroup" aria-label="Usage level">
-        {([['low', 0.5, 'Quiet'], ['expected', 1, 'Typical'], ['high', 2, 'Busy']] as const).map(([key, f, label]) =>
-          <button key={key} type="button" role="radio" aria-checked={level === key} onClick={() => set({ volume: Math.round(t.usage.volume * f) })}>{label}</button>)}
-      </div><small>{num(r.volume)} {t.usage.unit} a month</small></div>
-      <div className="calc-choice"><span>Who builds it?</span><div className="segmented" role="radiogroup" aria-label="Who builds it">
-        {(Object.keys(assistance) as Builder[]).map(key => <button key={key} type="button" role="radio" aria-checked={estimate.builder === key} onClick={() => set({ builder: key })}>{assistance[key].short}</button>)}
-      </div><small>{estimate.builder === 'team' ? Math.round(r.agencyHours) + ' h of your time' : usd(r.assistanceFee) + ' build support, illustrative'}{recommended === estimate.builder ? ' · suggested for you' : ''}</small></div>
-    </div>}
-    <p className="calc-note">Suggested prices aim for a {illustrative.setupMargin}% setup and {illustrative.monthlyMargin}% monthly margin. Hosting and AI use NitroStack’s published rates (checked {published.checked}); everything else is illustrative until you change it. Worth roughly {usd(r.clientValue)} a month to {clientName}, an estimate.</p>
     {editable && <div className="calc-tools">
       <FillDemo label="Fill demo data" count={sampleEconomics.length} onFill={fill}/>
+      <span className="muted small">Cycles through a small, typical and busy client</span>
       <span className="spacer"/>
       {changed && <button type="button" className="btn-link sm" onClick={reset}><RotateCcw size={14}/> Reset to starting values</button>}
     </div>}
 
-    <Disclosure title="Advanced economics" open={full} className="advanced">
     <div className="modules">
       <Module icon={<LayoutList size={17}/>} title="Solution" summary={<>{enabled.length} capabilities · {buildHours(t, caps)} h build</>}>
         {options && options.length > 1 && onTemplate && <div className="tpl-switch" role="radiogroup" aria-label="Solution">{options.map(o => <button key={o.id} type="button" role="radio" aria-checked={o.id === t.id} onClick={() => onTemplate(o.id)} style={{ ['--hue' as string]: o.hue }}><i/>{o.name}</button>)}</div>}
@@ -181,11 +170,12 @@ export function Earnings({ t, caps, estimate, change, clientName, recommended, f
         <p className="hint">{Math.round(r.agencyHours)} h of your team’s build time × {usd(estimate.rate)} = {usd(r.labour)}. Maintenance: {estimate.maintenanceHours} h × {usd(estimate.rate)} = {usd(r.maintenance)} a month.</p>
       </Module>
 
-      <Module icon={<Tag size={17}/>} title="Margins and cost breakdown" source={estimate.setupPrice === undefined && estimate.monthlyPrice === undefined ? 'illustrative' : 'yours'} summary={<>{usd(r.yearOne)} first-year profit</>}>
-        <Split price={r.setupPrice} cost={r.oneTimeCost} label="One-time"/>
-        <Split price={r.monthlyPrice} cost={r.monthlyCost} label="Monthly"/>
-        <p className="hint">One-time cost: {usd(r.labour)} your time{r.assistanceFee ? ' + ' + usd(r.assistanceFee) + ' build support' : ''}{r.extras ? ' + ' + usd(r.extras) + ' other' : ''}. Monthly cost: {usdc(r.hosting.cost)} hosting + {usdc(r.model)} AI + {usdc(r.maintenance)} maintenance{r.monthlyExtras ? ' + ' + usdc(r.monthlyExtras) + ' other' : ''}. Margin is profit divided by price. First year: setup plus 12 months.</p>
-        {!editable && <p>{usd(r.setupPrice)} setup · {usd(r.monthlyPrice)} a month</p>}
+      <Module icon={<Tag size={17}/>} title="Your prices" source={estimate.setupPrice === undefined && estimate.monthlyPrice === undefined ? 'illustrative' : 'yours'} summary={<>{usd(r.setupPrice)} + {usd(r.monthlyPrice)}/mo</>} open={full}>
+        {editable ? <div className="grid-fields">
+          <Slider label="Setup price" value={Math.round(r.setupPrice)} min={0} max={Math.max(r.suggestedSetup * 3, r.setupPrice, 500)} step={50} prefix="$" onChange={n => set({ setupPrice: n })} marker={r.suggestedSetup} markerLabel="suggested"/>
+          <Slider label="Monthly price" value={Math.round(r.monthlyPrice)} min={0} max={Math.max(r.suggestedMonthly * 3, r.monthlyPrice, 200)} step={10} prefix="$" onChange={n => set({ monthlyPrice: n })} marker={r.suggestedMonthly} markerLabel="suggested"/>
+        </div> : <p>{usd(r.setupPrice)} setup · {usd(r.monthlyPrice)} a month</p>}
+        <p className="hint">Suggested prices aim for a {illustrative.setupMargin}% setup and {illustrative.monthlyMargin}% monthly gross margin. Margin is profit divided by price.</p>
         {editable && (estimate.setupPrice !== undefined || estimate.monthlyPrice !== undefined) && <button type="button" className="btn-ghost sm" onClick={() => set({ setupPrice: undefined, monthlyPrice: undefined })}>Use suggested prices</button>}
       </Module>
 
@@ -200,7 +190,6 @@ export function Earnings({ t, caps, estimate, change, clientName, recommended, f
       <table className="scenarios"><thead><tr><th scope="col">Usage</th><th scope="col">{t.usage.unit}</th><th scope="col">Your monthly cost</th><th scope="col">Monthly profit</th><th scope="col">Margin</th></tr></thead>
         <tbody>{scenarioTable(t, caps, estimate).map(s => <tr key={s.id}><th scope="row">{s.label}</th><td>{num(s.result.volume)}</td><td>{usdc(s.result.monthlyCost)}</td><td className={s.result.monthlyProfit < 0 ? 'neg' : ''}>{usdc(s.result.monthlyProfit)}</td><td>{pct(s.result.monthlyMargin)}</td></tr>)}</tbody></table>
       <p className="hint">Scenarios keep your monthly price fixed and change usage only.</p>
-    </Disclosure>
     </Disclosure>
   </div>;
 }

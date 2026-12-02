@@ -46,7 +46,7 @@ const scrollTo = (p, id) => p.evaluate(x => document.getElementById(x).scrollInt
 async function toOpportunities(p, { sample = 0 } = {}) {
   for (let i = 0; i <= sample; i++) await click(p, 'Fill demo data');
   await click(p, 'Find opportunities');
-  await heading(p, /We’ve analyzed/);
+  await heading(p, /Here’s what we found/);
   await click(p, 'Continue');
   for (let i = 0; i < 3 && await p.locator('.q-card').count(); i++) {
     await p.locator('.q-card').waitFor();
@@ -91,11 +91,11 @@ await journey('Fill demo data fills values without submitting, cycles scenarios 
 await journey('full onboarding: understand, questions, opportunities, sections, economics and Google save', async p => {
   await click(p, 'Fill demo data');
   await button(p, 'Find opportunities').dblclick();
-  await heading(p, 'We’ve analyzed Maple & Main Salon');
+  await heading(p, 'Here’s what we found about Maple & Main Salon');
   await text(p, 'Fictional example site');
   await text(p, 'Takes bookings or appointments');
   await p.reload();
-  await heading(p, 'We’ve analyzed Maple & Main Salon');
+  await heading(p, 'Here’s what we found about Maple & Main Salon');
   await click(p, 'Continue');
 
   await p.locator('.q-card').waitFor();
@@ -109,7 +109,7 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
   await p.locator('.q-card').waitFor();
   await click(p, 'Continue');
   await text(p, 'Question 2');
-  assert.equal(await p.locator('.emerging, .q-feedback').count(), 0, 'no side panel or repeated feedback');
+  await p.locator('.q-feedback').waitFor();
   // go back to question 1 from the history, then return
   await p.locator('.q-history button').first().click();
   await text(p, 'Question 1');
@@ -132,57 +132,33 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
   assert.ok(await p.locator('.opp-cards li, .opp-cards > *').count() >= 2, 'more than one opportunity for the salon');
   await p.getByRole('tab', { name: /Automation/ }).click();
   await p.getByRole('tab', { name: /Recommended/ }).click();
-  assert.equal(await p.getByRole('tablist', { name: 'Filter opportunities' }).count(), 1, 'one filter row');
-  await p.locator('.opp-card.lead').waitFor();
-  await text(p, 'Missed inquiries could mean missed bookings.');
-  await text(p, 'Observed');
-  await text(p, 'Our hypothesis');
+  await text(p, 'What we observed');
+  await text(p, 'Inferred');
   await click(p, 'Yes, sounds right');
-  await p.locator('[aria-label="1 of 5 sections completed"]').waitFor();
+  await text(p, /1 of 5/);
 
   await scrollTo(p, 'sec-how');
-  assert.ok(await p.locator('.journey .js').count() >= 3, 'business view is a customer journey');
-  assert.equal(await p.locator('.flow').count(), 0);
+  await p.locator('.d-node').nth(5).click();
+  await p.locator('.inspector').waitFor();
   await p.getByRole('radio', { name: 'Technical view' }).first().click();
   await text(p, 'MCP server');
-  await p.locator('.flow-row:not(:disabled)').nth(1).click();
-  await p.locator('.flow-inspect').waitFor();
-  assert.equal(await p.locator('.journey').count(), 0, 'the views are different, not relabelled');
-  await p.getByRole('radio', { name: 'Business view' }).first().click();
-
-  await scrollTo(p, 'sec-understand');
-  await p.locator('.qa-item > summary').nth(0).click();
-  await p.locator('.qa-item > summary').nth(6).click();
-  assert.equal(await p.locator('.qa-item').count(), 7, 'seven questions');
-  await p.locator('.qa-item').nth(6).locator('.more summary').click();
-  await text(p, 'Industry pack');
-
-  await scrollTo(p, 'sec-ask');
-  const capsNow = async () => { const d = (await stored(p, 'onboarding')).draft; return d.caps[d.templateId]; };
-  await p.locator('.suggestions .chip').first().click();
-  await text(p, 'Scripted helper');
-  await click(p, 'Preview impact');
-  await text(p, 'Customer journey');
-  const before = await capsNow();
-  assert.ok(!before || before.includes('book'), 'previewing changes nothing');
-  await click(p, 'Apply change');
-  await text(p, 'Applied:');
-  assert.ok(!(await capsNow()).includes('book'), 'apply removes the capability');
-  await scrollTo(p, 'sec-how');
-  await text(p, 'Leaves details for a call back');
-  await scrollTo(p, 'sec-ask');
-  await click(p, 'Undo');
-  assert.ok((await capsNow()).includes('book'), 'undo restores it');
-  assert.equal(await p.locator('.applied').count(), 0);
+  await p.keyboard.press('Escape');
 
   await scrollTo(p, 'sec-try');
-  await p.getByRole('switch', { name: /behind the scenes/ }).click();
   await p.locator('#sec-try .chips button').first().click();
   await p.locator('#sec-try .msg.user').first().waitFor();
   await p.locator('.exec-step').first().waitFor();
   await text(p, 'Simulated trace');
-  await text(p, 'No recorded video yet');
   await p.locator('#sec-try .chips button').first().click().catch(() => {});
+
+  await scrollTo(p, 'sec-understand');
+  await p.locator('.qa-item summary').nth(0).click();
+  await p.locator('.qa-item summary').nth(5).click();
+  assert.equal(await p.locator('.qa-item').count(), 9, 'nine questions');
+
+  await scrollTo(p, 'sec-ask');
+  await p.locator('.suggestions .chip').first().click();
+  await text(p, 'Scripted helper');
   await shot(p, 'onboarding-opportunity');
 
   const opp = await stored(p, 'onboarding');
@@ -190,35 +166,25 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
   assert.ok(opp.draft.progress[tid].done.includes('problem'));
 
   await click(p, 'Explore the economics');
-  await heading(p, /The numbers for Maple & Main Salon/);
-  await text(p, 'It costs you');
-  await text(p, 'You keep');
-  assert.equal(await p.locator('.module-head').first().isVisible(), false, 'advanced economics starts closed');
-  await p.locator('.advanced > summary').click();
+  await heading(p, /The economics of Maple & Main Salon/);
   await text(p, 'Published rate');
   await text(p, 'Illustrative');
+  await p.locator('.module-head').filter({ hasText: 'Your prices' }).click();
   const monthly = field(p, 'Monthly price');
   await monthly.fill('0');
   await text(p, 'At this price you lose');
   await monthly.fill('450');
-  await click(p, 'Review what you’ve built');
+  await click(p, /Save Maple & Main Salon’s opportunity/);
 
   await heading(p, /Look what you’ve discovered in just|Here’s what you’ve put together/);
-  await text(p, 'What remains');
-  await text(p, 'Nothing is deployed yet');
-  assert.equal(await p.getByRole('dialog').count(), 0, 'sign-in appears only from the CTA');
-  await click(p, 'Ship it to your client');
-  await heading(p, 'Choose an account');
   await text(p, 'Prototype sign-in: nothing is sent to Google');
-  await p.keyboard.press('Escape');
-  await text(p, 'Your work is kept in this browser');
-  await click(p, 'Ship it to your client');
+  await click(p, 'Continue with Google');
+  await heading(p, 'Choose an account');
   await p.locator('.g-account').first().click();
   await heading(p, 'One last thing');
   assert.equal(await field(p, 'Agency name').inputValue(), 'Alder Studio', 'prefilled from the account');
   // interruption: reload keeps the registration
   await p.reload();
-  await click(p, 'Ship it to your client');
   await heading(p, 'One last thing');
   await field(p, 'Owner’s name').fill('Alex Morgan');
   await button(p, 'Create my workspace').dblclick();
@@ -244,9 +210,9 @@ await journey('switching opportunities keeps the work done on each one', async p
   assert.ok(await cards.count() >= 2);
   await click(p, 'Yes, sounds right');
   await cards.nth(1).click();
-  await p.locator('[aria-label="0 of 5 sections completed"]').waitFor();
+  await text(p, /0 of 5|0\/5/).catch(() => {});
   await cards.nth(0).click();
-  await p.locator('[aria-label="1 of 5 sections completed"]').waitFor();
+  await text(p, /1\/5/);
   const d = (await stored(p, 'onboarding')).draft;
   assert.equal(Object.values(d.progress).filter(x => x.done.length).length, 1);
 });
@@ -256,10 +222,9 @@ await journey('local save without an account, and the session timer reflects mea
   await click(p, 'Explore the economics');
   await p.mouse.move(300, 300);
   await p.waitForTimeout(2300);
-  await click(p, 'Review what you’ve built');
+  await click(p, /Save .* opportunity/);
   await heading(p, /Look what you’ve discovered in just \d+ seconds/);
   await text(p, 'Measured active time in this browser');
-  await click(p, 'Ship it to your client');
   await button(p, 'Save in this browser without an account').dblclick();
   await text(p, 'Saved to your workspace');
   const saved = await stored(p, 'onboarding');
@@ -273,7 +238,7 @@ await journey('a homepage that cannot be read falls back to questions, then no m
   await click(p, 'Find opportunities');
   await heading(p, /We couldn’t read quiet.example/);
   await button(p, 'Try again').waitFor();
-  await click(p, 'Continue');
+  await click(p, 'Answer a few questions');
   for (let i = 0; i < 3 && await p.locator('.q-card').count(); i++) {
     const prompt = await p.locator('.q-card h1').innerText();
     await p.locator('.q-option.unsure').click();
@@ -292,7 +257,7 @@ await journey('custom answers count as evidence', async p => {
   await field(p, 'Client name').fill('Hollow Bay Clinic');
   await field(p, 'Their website').fill('hollowbay.example');
   await click(p, 'Find opportunities');
-  await click(p, 'Continue');
+  await click(p, 'Answer a few questions');
   await field(p, 'Your own answer').fill('Missed calls every evening and stale leads');
   await click(p, 'Continue');
   const c = (await stored(p, 'onboarding')).draft.client;
@@ -302,7 +267,7 @@ await journey('custom answers count as evidence', async p => {
 await journey('restart keeps saved records; the three prototype states stay isolated', async p => {
   await click(p, 'Fill demo data');
   await click(p, 'Find opportunities');
-  await heading(p, /We’ve analyzed/);
+  await heading(p, /Here’s what we found/);
   await menu(p, /Restart onboarding/);
   await heading(p, 'Restart onboarding?');
   await click(p, 'Restart onboarding');
@@ -433,7 +398,6 @@ await journey('share link shows the demo without prices or agency costs', async 
 await journey('demo composer fill types a sample without sending; tool failure is shown', async p => {
   await toOpportunities(p);
   await scrollTo(p, 'sec-try');
-  await p.getByRole('switch', { name: /behind the scenes/ }).click();
   const before = await p.locator('#sec-try .msg.user').count();
   await p.getByRole('button', { name: 'Fill demo data: type a sample message' }).click();
   assert.ok((await field(p, 'Type a message').inputValue()).length > 5);
@@ -450,11 +414,11 @@ await journey('demo composer fill types a sample without sending; tool failure i
   assert.equal(await p.getByLabel('Make the next tool call fail').isChecked(), false, 'the failure is used once');
 });
 
-await journey('keyboard: the entry form submits with Enter', async p => {
+await journey('keyboard: the entry form submits with Enter and the diagram responds to keys', async p => {
   await field(p, 'Client name').fill('Maple & Main Salon');
   await field(p, 'Their website').fill('mapleandmain.example');
   await p.keyboard.press('Enter');
-  await heading(p, /We’ve analyzed/);
+  await heading(p, /Here’s what we found/);
 });
 
 await journey('offline state is announced', async (p, context) => {

@@ -17,16 +17,16 @@ Open [WeKan AI Kit](http://127.0.0.1:5173/). The app opens directly into onboard
 2. **Understand.** The dev server reads the public homepage. The screen shows the page text, checks tied to real events and "Here's what we found about [client]". Fictional `.example` sites use labelled fixtures. If the page can't be read, the app says so and moves to questions.
 3. **Questions.** One to three adaptive questions, one per screen. Each has large options, an "unsure" option and a free-text answer. Questions stop once the evidence is sufficient. You can go back and change an answer.
 4. **Anything else.** An optional note and files. Text files are read in the browser and nothing is uploaded. Skipping is as easy as continuing.
-5. **Opportunities.** One filter row (Recommended, All 7 and four categories), ordered by relevance, with the strongest match shown first and largest. Each card states the problem, the solution and why it fits. Each opportunity is one continuous page:
-   - **The problem:** a business-language headline, with what was observed, what you confirmed and our hypothesis kept apart.
-   - **How it works:** a business view (the customer journey with small UI previews) and a technical view (the demo engine's simulated trace drawn across user, app, MCP server and systems, with an inspector).
-   - **The details:** seven questions, with architecture (core engine, industry pack, client configuration, stack slots, environments) collapsed.
-   - **What if…?:** a scripted helper that proposes changes. You preview the impact, then apply or undo; nothing changes until you apply.
-   - **See it in action:** the demo with the current configuration, a walkthrough placeholder and an optional behind-the-scenes canvas.
+5. **Opportunities.** Several opportunities with filters (Recommended, Customer experience, Revenue growth, Automation, Internal productivity, All 7). Each one is a single continuous page:
+   - The problem, with observed facts kept separate from inferences.
+   - A Figma-like diagram with business and technical views.
+   - The interactive demo with an execution canvas and a walkthrough placeholder.
+   - Nine questions and answers.
+   - A scripted helper.
    
    Progress is tracked per opportunity, and switching opportunities never loses work.
-6. **Economics.** What it costs you, what you charge and what you keep (one-time and monthly), with prices, usage and builder as the only inputs. Everything else is under **Advanced economics**, labelled Published, Illustrative or Your figure.
-7. **Review.** Client, opportunity, a demo preview, the commercial estimate, completed milestones and what remains (Build → Test → Ship). **Ship it to your client** opens the simulated Google sign-in (or save in this browser). Nothing is deployed at this point. Everything carries into the workspace.
+6. **Economics.** A modular calculator with results first. Every module is labelled Published, Illustrative or Your figure.
+7. **Save.** A summary with measured active time, then **Continue with Google** (simulated and labelled as such) or save in this browser. Agency and owner names are prefilled. Everything carries into the workspace.
 
 The workspace has **Home**, **Clients**, **Templates**, **Active solutions** and **Billing**. Billing has an agency overview and a per-client view. Each solution moves through Explore → Economics → Build → Test → Deploy → Maintain.
 

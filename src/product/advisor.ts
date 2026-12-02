@@ -1,68 +1,14 @@
-import { buildHours, callsPerUnit, enabledCapabilities, requiredIntegrations, type Template } from './catalogue';
+import { buildHours, enabledCapabilities, requiredIntegrations, type Template } from './catalogue';
 import type { Match } from './discovery';
-import { economics, type Estimate } from './pricing';
-import { journeyFor } from './story';
 
 /**
  * A scripted helper for the opportunity page. It answers only from the template specification and
  * what was found about the client; it is not a language model and says so when it can't help.
- * Changes it suggests are proposals: nothing changes until the person applies one.
  */
-export type Change = { capability: string; on: boolean };
-export type Proposal = { label: string; changes: Change[] };
-
-/** Applies a proposal to whatever the configuration is now, not to the one it was suggested for. */
-export const applyChanges = (t: Template, caps: string[], changes: Change[]) => changes.reduce((ids, c) => withCap(t, ids, c.capability, c.on), enabledCapabilities(t, caps).map(c => c.id));
-export type AdvisorReply = { text: string; points?: string[]; proposals?: Proposal[]; link?: 'economics' | 'alternative'; alternative?: string };
+export type AdvisorReply = { text: string; points?: string[]; actions?: { label: string; capability: string; on: boolean }[]; link?: 'economics' | 'alternative'; alternative?: string };
 export type AdvisorContext = { t: Template; caps: string[]; clientName: string; alternatives: Match[]; value: string };
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-
-const withCap = (t: Template, caps: string[], id: string, on: boolean) => {
-  const current = enabledCapabilities(t, caps).map(c => c.id);
-  return on ? [...new Set([...current, id])] : current.filter(x => x !== id);
-};
-
-export type Impact = {
-  added: string[]; removed: string[];
-  integrationsAdded: string[]; integrationsRemoved: string[];
-  journeyChanged: string[];
-  hours: [number, number]; tools: [number, number]; calls: [number, number];
-  setup: [number, number]; monthly: [number, number]; monthlyCost: [number, number];
-};
-
-/** What applying a change would do to the solution, its demo and its economics. */
-export function impactOf(t: Template, before: string[], after: string[], estimate: Estimate): Impact {
-  const b = enabledCapabilities(t, before), a = enabledCapabilities(t, after);
-  const bi = requiredIntegrations(t, before), ai = requiredIntegrations(t, after);
-  const eb = economics(t, before, estimate), ea = economics(t, after, estimate);
-  const jb = journeyFor(t, before).map(s => s.title), ja = journeyFor(t, after).map(s => s.title);
-  return {
-    added: a.filter(c => !b.some(x => x.id === c.id)).map(c => c.name),
-    removed: b.filter(c => !a.some(x => x.id === c.id)).map(c => c.name),
-    integrationsAdded: ai.filter(i => !bi.some(x => x.id === i.id)).map(i => i.name),
-    integrationsRemoved: bi.filter(i => !ai.some(x => x.id === i.id)).map(i => i.name),
-    journeyChanged: [...ja.filter(s => !jb.includes(s)), ...jb.filter(s => !ja.includes(s)).map(s => 'No longer: ' + lower(s))],
-    hours: [buildHours(t, before), buildHours(t, after)],
-    tools: [b.length, a.length],
-    calls: [callsPerUnit(t, before), callsPerUnit(t, after)],
-    setup: [eb.setupPrice, ea.setupPrice],
-    monthly: [eb.monthlyPrice, ea.monthlyPrice],
-    monthlyCost: [eb.monthlyCost, ea.monthlyCost],
-  };
-}
-
-/** Suggested questions for this configuration, starting with its most likely objection. */
-export function promptsFor(t: Template, caps: string[]) {
-  const integration = requiredIntegrations(t, caps).find(i => enabledCapabilities(t, caps).some(c => c.needs === i.id && !c.core)) ?? requiredIntegrations(t, caps)[0];
-  const optionalOff = t.capabilities.find(c => !c.core && !enabledCapabilities(t, caps).some(e => e.id === c.id));
-  return [
-    integration ? `What if my client doesn’t use ${integration.examples.split(/,\s*/)[0]}?` : 'What if they don’t use a calendar?',
-    optionalOff ? `What if we add ${lower(optionalOff.name)}?` : 'What can I change?',
-    'How long would it take to build?',
-    'What could go wrong?',
-  ];
-}
 
 export function advise(ctx: AdvisorContext, question: string): AdvisorReply {
   const { t, caps, clientName } = ctx;
@@ -75,18 +21,9 @@ export function advise(ctx: AdvisorContext, question: string): AdvisorReply {
     const integration = mentioned ?? requiredIntegrations(t, caps)[0];
     if (!integration) return { text: `This configuration doesn’t depend on any outside system, so ${clientName} doesn’t need one.` };
     const dependent = enabled.filter(c => c.needs === integration.id);
-    const named = integration.examples.split(/,\s*/).find(n => q.includes(n.toLowerCase()));
-    const others = integration.examples.split(/,\s*/).filter(n => n !== named);
-    const optionalDependent = dependent.filter(c => !c.core);
-    const points = [
-      ...(others.length ? [`Alternative: ${others.join(' or ')} ${others.length > 1 ? 'work' : 'works'} the same way. The provider is chosen when ${clientName} connects it, so nothing else changes.`] : []),
-      ...(optionalDependent.length ? [`Or remove ${optionalDependent.map(c => lower(c.name)).join(' and ')}: requests are handed to a person instead.`] : []),
-      ...(dependent.some(c => c.core) ? [`${dependent.filter(c => c.core).map(c => c.name).join(' and ')} can’t work without one of: ${integration.examples}.`] : []),
-    ];
     return {
-      text: dependent.length ? `${dependent.map(c => c.name).join(' and ')} ${dependent.length > 1 ? 'depend' : 'depends'} on a ${lower(integration.name)}.` : `Nothing in this configuration depends on a ${lower(integration.name)}.`,
-      points,
-      proposals: optionalDependent.length ? [{ label: 'Remove ' + optionalDependent.map(c => lower(c.name)).join(' and '), changes: optionalDependent.map(c => ({ capability: c.id, on: false })) }] : undefined,
+      text: `Without a ${lower(integration.name)}, ${dependent.length ? dependent.map(c => '“' + c.name + '”').join(' and ') + ' won’t work' : 'nothing in this configuration is affected'}.` + (dependent.some(c => c.core) ? ' That part is essential, so this solution would need one of: ' + integration.examples + '.' : ' The rest still works, and the assistant hands those requests to a person instead.'),
+      actions: dependent.filter(c => !c.core).map(c => ({ label: 'Remove ' + lower(c.name), capability: c.id, on: false })),
     };
   }
   if (/alternativ|instead|other option|something else|what else|other solution/.test(q)) {
@@ -108,9 +45,7 @@ export function advise(ctx: AdvisorContext, question: string): AdvisorReply {
     return { text: needed.length ? `${clientName} approves exactly this access before anything is connected:` : 'This configuration doesn’t connect to client systems.', points: [...needed.map(i => `${i.name}: ${lower(i.scope)}`), ...(enabled.some(c => c.consequential) ? ['Consequential actions wait for a person to confirm.'] : [])] };
   }
   if (/custom|change|add|remove|brand|tone|tailor|modify|adapt|configur/.test(q)) {
-    const named = optional.find(c => q.includes(c.name.toLowerCase().split(' ').slice(-1)[0]) || q.includes(c.id));
-    const pool = named ? [named] : optional;
-    return { text: named ? `Here’s what changes if you ${enabled.some(e => e.id === named.id) ? 'remove' : 'add'} ${lower(named.name)}:` : 'These parts are optional. Preview a change to see what it affects:', proposals: pool.map(c => { const on = enabled.some(e => e.id === c.id); return { label: (on ? 'Remove ' : 'Add ') + lower(c.name), changes: [{ capability: c.id, on: !on }] }; }), points: named ? undefined : ['The assistant’s name, tone and approved answers are set during the build.'] };
+    return { text: 'You can switch these parts on or off. The demo, tests and estimate update with them:', actions: optional.map(c => ({ label: (enabled.some(e => e.id === c.id) ? 'Remove ' : 'Add ') + lower(c.name), capability: c.id, on: !enabled.some(e => e.id === c.id) })), points: ['The assistant’s name, tone and approved answers are set during the build.'] };
   }
   if (/price|cost|charge|earn|margin|profit|fee|budget/.test(q)) {
     return { text: 'The economics step works this out from usage, hosting, AI consumption and your time, and everything there is editable.', link: 'economics' };

@@ -529,58 +529,18 @@ test('sample messages exist for every template and are understood by its demo', 
 
 /* Advisor */
 
-test('the scripted advisor answers from the specification and proposes changes without applying them', () => {
+test('the scripted advisor answers from the specification and offers reversible changes', () => {
   const tpl = t('leads');
-  const caps = allCaps(tpl);
-  const ctx = { t: tpl, caps, clientName: 'Maple', alternatives: k.rank(facts()).slice(1, 3), value: '$960/month' };
-  const cal = k.advise(ctx, 'What if my client doesn’t use Google Calendar?');
-  assert.match(cal.text, /depends on a booking calendar/);
-  assert.ok(cal.points.some(p => /Outlook or Calendly/.test(p)), 'names the alternatives');
-  assert.ok(cal.proposals?.length && cal.proposals[0].changes.every(c => c.on === false));
-  assert.deepEqual(ctx.caps, caps, 'advice never mutates the configuration');
+  const ctx = { t: tpl, caps: allCaps(tpl), clientName: 'Maple', alternatives: k.rank(facts()).slice(1, 3), value: '$960/month' };
+  const cal = k.advise(ctx, 'What if they don’t use a calendar?');
+  assert.ok(cal.actions?.length && cal.actions.every(a => a.on === false));
+  assert.match(cal.text, /won’t work|not affected/);
   const effort = k.advise(ctx, 'How long would it take to build?');
   assert.match(effort.text, /hours/);
   assert.equal(k.advise(ctx, 'what does it cost?').link, 'economics');
   const unknown = k.advise(ctx, 'Tell me about the weather on Mars');
   assert.match(unknown.text, /specification|can’t|only/i);
-  for (const q of [...k.sampleAdvisorQuestions, ...k.promptsFor(tpl, caps)]) assert.ok(k.advise(ctx, q).text.length > 10, q);
-  for (const x of k.templates) for (const q of k.promptsFor(x, k.defaultCapabilities(x))) assert.ok(k.advise({ ...ctx, t: x, caps: k.defaultCapabilities(x) }, q).text.length > 10, x.id + ': ' + q);
-});
-
-test('a proposal’s impact covers functionality, journey, integrations, effort and economics, and undo is exact', () => {
-  const tpl = t('leads');
-  const before = allCaps(tpl);
-  const e = k.defaultEstimate(tpl, 'team');
-  const after = k.applyChanges(tpl, before, [{ capability: 'book', on: false }]);
-  assert.ok(!after.includes('book'));
-  const i = k.impactOf(tpl, before, after, e);
-  assert.deepEqual(i.removed, ['Book appointments']);
-  assert.ok(i.integrationsRemoved.includes('Booking calendar'));
-  assert.ok(i.journeyChanged.some(s => /call back/.test(s)));
-  assert.ok(i.hours[1] < i.hours[0]);
-  assert.equal(i.setup[1], k.economics(tpl, after, e).setupPrice, 'economics match the applied configuration');
-  assert.deepEqual(k.applyChanges(tpl, after, [{ capability: 'book', on: true }]).sort(), [...before].sort());
-  const same = k.impactOf(tpl, before, before, e);
-  assert.equal(same.added.length + same.removed.length + same.journeyChanged.length, 0);
-  assert.ok(k.enabledCapabilities(tpl, k.applyChanges(tpl, before, [{ capability: 'respond', on: false }])).some(c => c.id === 'respond'), 'core capabilities stay');
-});
-
-test('every template has a business story, a commercial role and a journey that follows its configuration', () => {
-  const roles = { knowledge: 'Hook', leads: 'Revenue', reactivation: 'Revenue', onboarding: 'Expansion', briefing: 'Expansion', requests: 'Validate first', shopify: 'Distribution' };
-  assert.equal(k.templates.length, 7);
-  for (const x of k.templates) {
-    const s = k.storyFor(x);
-    assert.equal(s.role, roles[x.id], x.id);
-    assert.ok(s.headline.endsWith('.') && s.headline.length < 80, x.id + ' headline is one short sentence');
-    for (const step of s.journey) if (step.cap) assert.ok(x.capabilities.some(c => c.id === step.cap), x.id + ' journey uses real capabilities');
-    assert.ok(k.journeyFor(x, k.defaultCapabilities(x)).length >= 3);
-    const core = x.capabilities.filter(c => c.core).map(c => c.id);
-    assert.ok(k.journeyFor(x, core).length >= 2, x.id + ' still has a journey with only core capabilities');
-    assert.equal(k.layersFor(x, k.defaultCapabilities(x), 'general', 'Acme').map(l => l.name).join(), 'Core engine,Industry pack,Client configuration');
-    assert.equal(k.stackFor(x, k.defaultCapabilities(x)).length, 4);
-  }
-  assert.ok(k.storyFor(t('requests')).validation, 'the request desk is not presented as commercially validated');
-  assert.deepEqual([...k.environments], ['Development', 'Staging', 'Production']);
+  for (const q of k.sampleAdvisorQuestions) assert.ok(k.advise(ctx, q).text.length > 10, q);
 });
 
 /* Billing */
