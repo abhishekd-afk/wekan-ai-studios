@@ -13,7 +13,7 @@ import {
 } from './model';
 import { assistance, economics, num, pct, usdc, type Builder } from './pricing';
 import { sampleBuild } from './samples';
-import { Dialog, Disclosure, FillDemo, Flash, Segmented, Status, Toggle, reduceMotion, useFlash } from './ui';
+import { Dialog, Disclosure, Dock, FillDemo, Flash, Segmented, Status, Toggle, reduceMotion, useFlash } from './ui';
 
 type Change = (fn: (w: Work) => void) => void;
 type Go = (s: Stage, query?: string) => void;
@@ -78,7 +78,7 @@ function Economics({ w, t, client, state, change, go, remove }: { w: Work; t: Te
   return <section>
     <StageHead stage="earnings"/>
     <Earnings t={t} caps={w.config.capabilities} onCaps={live ? undefined : ids => change(x => { x.config.capabilities = ids; })} estimate={w.estimate} change={e => change(x => { x.estimate = e; })} clientName={client.name} recommended={state.agency.developers ? builderFor(state.agency) : undefined} full/>
-    <div className="actions">{live ? <button className="btn-primary lg" onClick={() => go('maintain')}>Back to operations <ArrowRight size={18}/></button> : <button className="btn-primary lg" onClick={() => go('build')}>Start building <ArrowRight size={18}/></button>}</div>
+    <Dock>{live ? <button className="btn-primary lg" onClick={() => go('maintain')}>Back to operations <ArrowRight size={18}/></button> : <button className="btn-primary lg" onClick={() => go('build')}>Start building <ArrowRight size={18}/></button>}</Dock>
     {!w.releases.length && <div className="quiet-actions"><button className="btn-link sm danger" onClick={() => setConfirm(true)}><Trash2 size={14}/> Not pursuing this</button></div>}
     <Dialog open={confirm} onClose={() => setConfirm(false)} title="Remove this opportunity?">
       <p className="muted">{client.name} stays in your clients, and you can start this solution again later. The configuration and estimate for it will be removed.</p>
@@ -166,7 +166,7 @@ function Build({ w, t, client, change, go, focus }: { w: Work; t: Template; clie
       <aside className="studio-preview" aria-label="Live preview"><div className="preview-label"><span className="live-dot" aria-hidden="true"/>Live preview <small>draft · simulated</small></div>
         <Demo t={t} client={demoClientFor(client)} caps={c.capabilities} assistantName={c.assistantName} approval={c.approval} variant="compact"/></aside>
     </div>
-    <div className="actions"><button className="btn-primary lg" onClick={() => go('test')}>Run tests <ArrowRight size={18}/></button></div>
+    <Dock><button className="btn-primary lg" onClick={() => go('test')}>Run tests <ArrowRight size={18}/></button></Dock>
   </section>;
 }
 
@@ -270,10 +270,10 @@ function Test({ w, t, client, change, go }: { w: Work; t: Template; client: Clie
           </div>
           {blockers.length > 0 && !running && <p className="sr-only">{blockers.map(b => b.fix).filter(Boolean).join('. ')}</p>}
         </>}
-      <div className="actions">
-        {tests && !blockers.length && !running ? <><button className="btn-primary lg" onClick={() => go('preview')}>Preview the solution <ArrowRight size={18}/></button><button className="btn-ghost" onClick={() => run()}>Run again</button></>
-          : <button className="btn-primary lg" disabled={running} onClick={() => run()}>{tests ? 'Run tests again' : 'Run tests'}</button>}
-      </div>
+      <Dock>
+        {tests && !blockers.length && !running ? <><button className="btn-ghost lg" onClick={() => run()}>Run again</button><button className="btn-primary lg" onClick={() => go('preview')}>Preview the solution <ArrowRight size={18}/></button></>
+          : <button className="btn-primary lg" disabled={running} aria-busy={running} onClick={() => run()}>{tests ? 'Run tests again' : 'Run tests'}</button>}
+      </Dock>
       <Disclosure title="Practice: what a failure looks like"><p className="muted">See how a failed check is reported and recovered. This simulates a slow response.</p><button className="btn-ghost sm" disabled={running} onClick={() => run('timeout')}>Simulate a timeout</button></Disclosure>
       {blockers.length > 0 && !running && <div className="fix-list">{blockers.filter(b => b.fix && b.fix !== 'Run tests again').map(b => <a key={b.id} className="btn-link sm" href={'#' + fixTab(b.fix)} onClick={e => { e.preventDefault(); go('build', '?focus=' + fixTab(b.fix)); }}>{b.fix} <ArrowRight size={13}/></a>)}</div>}
     </div>}
@@ -294,11 +294,11 @@ function Preview({ w, t, client, change, go }: { w: Work; t: Template; client: C
   return <section className="preview-stage">
     <StageHead stage="preview"><span className="env-tag draft">Pre-deployment preview · draft · simulated</span></StageHead>
     <div className="preview-frame"><Demo t={t} client={demoClientFor(client)} caps={w.config.capabilities} assistantName={w.config.assistantName} approval={w.config.approval} variant="immersive" onInteract={mark}/></div>
-    <div className="actions">
+    <Dock note={!ready && <span className="warning"><CircleAlert size={15}/> {currentTests(w) ? 'Some checks are failing.' : 'Run the tests for this configuration first.'}</span>}>
+      <button className="btn-ghost lg" onClick={copy}><Link2 size={16}/> Share with {client.name}</button>
       {ready ? <button className="btn-primary lg" onClick={() => { mark(); go('deploy'); }}>Deploy solution <ArrowRight size={18}/></button>
-        : <><p className="warning"><CircleAlert size={15}/> {currentTests(w) ? 'Some checks are failing.' : 'Run the tests for this configuration first.'}</p><button className="btn-primary lg" onClick={() => go('test')}>Open tests</button></>}
-      <button className="btn-link sm" onClick={copy}><Link2 size={14}/> Share this demo with {client.name}</button>
-    </div>
+        : <button className="btn-primary lg" onClick={() => go('test')}>Open tests</button>}
+    </Dock>
     {copied && <p className="copied" role="status">{copied}</p>}
   </section>;
 }
@@ -345,7 +345,7 @@ function Deploy({ w, t, change, go, focus }: { w: Work; t: Template; change: Cha
   const removed = live ? enabledCapabilities(t, live.config.capabilities).filter(c => !caps.some(x => x.id === c.id)) : [];
   if (!deployable(w) && !(release && release.status !== 'superseded')) return <section><StageHead stage="deploy"/>
     <p className="warning" role="status"><CircleAlert size={15}/> {currentTests(w) ? 'Some checks are failing.' : 'Run the tests for this configuration first.'} Deployment stays locked until every blocking check passes.</p>
-    <div className="actions"><button className="btn-primary" onClick={() => go('test')}>Open tests</button></div></section>;
+    <Dock><button className="btn-primary lg" onClick={() => go('test')}>Open tests</button></Dock></section>;
   const busy = active !== undefined;
   const nextVersion = release?.version ?? Math.max(0, ...w.releases.map(x => x.version)) + 1;
   const progress = !release || release.status === 'superseded' ? 0 : release.status === 'live' ? deploySteps.length : release.step;
@@ -363,13 +363,12 @@ function Deploy({ w, t, change, go, focus }: { w: Work; t: Template; change: Cha
         <span className="label">{s}</span>{st === 'fail' && <small>Simulated failure. Nothing else is affected.</small>}</li>; })}</ol>
       {release?.status === 'live' && <div className="pipe-done"><span className="burst" aria-hidden="true"><Check size={26}/></span><strong>Version {release.version} is live on {envLabel[env]} in simulation</strong><small>Passed its health check.</small></div>}
     </div>
-    <div className="actions center">
+    <Dock note={interrupted && <span className="warning"><CircleAlert size={15}/> Interrupted at “{deploySteps[release!.step]}”.</span>}>
       {release?.status === 'live' ? <button className="btn-primary lg" onClick={() => go('verify', '?focus=' + env)}>Verify deployment <ArrowRight size={18}/></button>
         : release?.status === 'failed' ? <button className="btn-primary lg" onClick={start}><RotateCcw size={16}/> Retry from “{deploySteps[release.failedStep ?? 0]}”</button>
-        : interrupted ? <><p className="warning"><CircleAlert size={15}/> Deployment was interrupted at “{deploySteps[release!.step]}”.</p><button className="btn-primary lg" onClick={start}>Resume deployment</button></>
-        : busy ? <button className="btn-primary lg" disabled><Loader2 size={16} className="spin"/> Deploying to {envLabel[env]}…</button>
-        : <button className="btn-primary lg" onClick={start}>Deploy to {envLabel[env]} <ArrowRight size={18}/></button>}
-    </div>
+        : interrupted ? <button className="btn-primary lg" onClick={start}>Resume deployment</button>
+        : <button className="btn-primary lg" disabled={busy} aria-busy={busy} onClick={start}>Deploy to {envLabel[env]} {busy ? <Loader2 size={18} className="spin"/> : <ArrowRight size={18}/>}</button>}
+    </Dock>
     <div className="quiet-stack">
       <Disclosure title={'Release details · version ' + nextVersion}><dl className="facts">
         <div><dt>Surface</dt><dd>{t.surfaceLabel}</dd></div>
@@ -394,7 +393,7 @@ function Verify({ w, t, client, change, go, focus }: { w: Work; t: Template; cli
   const lives = envs.map(e => liveRelease(w, e)).filter((r): r is Release => Boolean(r));
   const [env, setEnv] = useState<Env | undefined>(wanted && liveRelease(w, wanted) ? wanted : lives.sort((a, b) => b.version - a.version)[0] && envOf(lives[0]));
   const release = env ? liveRelease(w, env) : undefined;
-  if (!release) return <section><StageHead stage="verify"/><p className="lede">Nothing is deployed yet. Deploy a tested version, then confirm it here.</p><div className="actions"><button className="btn-primary" onClick={() => go('deploy')}>Go to deployment</button></div></section>;
+  if (!release) return <section><StageHead stage="verify"/><p className="lede">Nothing is deployed yet. Deploy a tested version, then confirm it here.</p><Dock><button className="btn-primary lg" onClick={() => go('deploy')}>Go to deployment</button></Dock></section>;
   const v = release.verification;
   const ok = verified(release);
   const url = shareLink(t, demoClientFor(client), release.config.capabilities, release.config.approval);
@@ -412,13 +411,13 @@ function Verify({ w, t, client, change, go, focus }: { w: Work; t: Template; cli
         <h3>Verification</h3>
         <ul className="check-list">{(v?.results ?? verifyChecks.map(name => ({ name, passed: false, actual: '' }))).map(r => <li key={r.name} className={!v ? 'wait' : r.passed ? 'pass' : 'fail'}><span aria-hidden="true">{!v ? <CircleDashed size={14}/> : r.passed ? <Check size={14}/> : <CircleAlert size={14}/>}</span><div><strong>{r.name}</strong>{r.actual && <small>{r.actual}</small>}</div></li>)}</ul>
         {v && <p className={ok ? 'success' : 'warning'} role="status">{ok ? <><Check size={15}/> All checks passed · {new Date(v.at).toLocaleString()}</> : <><CircleAlert size={15}/> Some checks failed. Fix them in Build, then test and deploy again.</>}</p>}
-        <div className="actions">
-          {!v || !ok ? <button className="btn-primary lg" onClick={run}>{v ? 'Verify again' : 'Run verification'} <ShieldCheck size={18}/></button>
-            : envOf(release) === 'production' ? <button className="btn-primary lg" onClick={() => go('maintain')}>Start monitoring <ArrowRight size={18}/></button>
-            : <button className="btn-primary lg" onClick={() => go('deploy', '?focus=production')}>Promote to Production <ArrowRight size={18}/></button>}
-        </div>
       </div>
     </div>
+    <Dock>
+      {!v || !ok ? <button className="btn-primary lg" onClick={run}>{v ? 'Verify again' : 'Run verification'} <ShieldCheck size={18}/></button>
+        : envOf(release) === 'production' ? <button className="btn-primary lg" onClick={() => go('maintain')}>Start monitoring <ArrowRight size={18}/></button>
+        : <button className="btn-primary lg" onClick={() => go('deploy', '?focus=production')}>Promote to Production <ArrowRight size={18}/></button>}
+    </Dock>
   </section>;
 }
 
@@ -439,7 +438,7 @@ function Maintain({ w, t, client, change, go, link, mode }: { w: Work; t: Templa
   const timer = useRef<number>();
   useEffect(() => () => clearTimeout(timer.current), []);
   const live = liveRelease(w);
-  if (!live) return <section><StageHead stage="maintain"/><p className="lede">Once the solution is live on Production, its health, usage and costs appear here.</p><div className="actions"><button className="btn-primary" onClick={() => go('deploy')}>Go to deployment</button></div></section>;
+  if (!live) return <section><StageHead stage="maintain"/><p className="lede">Once the solution is live on Production, its health, usage and costs appear here.</p><Dock><button className="btn-primary lg" onClick={() => go('deploy')}>Go to deployment</button></Dock></section>;
   const h = health(w);
   const period = w.usage?.at(-1);
   const projected = economics(t, live.config.capabilities, { ...w.estimate, model: live.model });

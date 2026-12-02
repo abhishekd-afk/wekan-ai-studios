@@ -8,4 +8,5 @@ The current application is a React and Vite local prototype, branded WeKan AI Ki
 - Keep estimated, fictional sample and production data separate and labelled. Never present simulated sign-in, connections, traces, tests, deployments, usage or invoices as real. Only published rates may be called published; everything else is illustrative. Fill demo data never submits. Time shown to users must be measured.
 - Passing critical tests is required to deploy. Only verified live releases count in billing.
 - Proposals, agreements and negotiation stay out of the served app. Earlier prototype stores stay untouched; clients can be copied in.
+- Every frontend change follows [DESIGN.md](DESIGN.md): one primary action per screen in the `Dock`, fixed-size chats, the token scale in `wekan.css`, and short transform or opacity motion only.
 - Run `npm run typecheck`, `npm run build`, `npm test` and `npm run test:browser`. The browser suite needs the dev server and Chrome.

@@ -9,7 +9,7 @@ import { emptyProgress, Opportunities, rankedFor, surfaceNoun } from './Opportun
 import { Demo } from './Demo';
 import { economics, usd } from './pricing';
 import { agencyFromEmail, sampleAccounts, sampleClients, sampleExtra } from './samples';
-import { Dialog, FillDemo, reduceMotion } from './ui';
+import { Dialog, Dock, FillDemo, reduceMotion } from './ui';
 
 export { surfaceNoun, TemplatePicker } from './Opportunity';
 
@@ -113,7 +113,6 @@ function ClientStep({ draft, update, go }: { draft: Draft; update: Update; go: (
   }
   const fill = (i: number) => { const s = sampleClients[i]; setName(s.name); setWebsite(s.website); setError(''); persist(s.name, s.website); };
   return <section className="entry">
-    <div className="entry-bg" aria-hidden="true"><i className="orb a"/><i className="orb b"/><i className="orb c"/></div>
     <div className="entry-copy">
       <h1>Start selling AI solutions to your clients.</h1>
       <p className="lede">Add a client. See what you could sell them.</p>
@@ -183,12 +182,12 @@ function ReadingStep({ draft, updateClient, next }: { draft: Draft; updateClient
         <p className="found-kind">{kindLabel[kind]} <em>· inferred</em></p>
         {findings.length ? <ul className="findings">{findings.map((f, i) => <li key={f.label} style={{ ['--i' as string]: i }}><Check size={15}/><span><strong>{f.label}</strong>{f.quote && <small>{/^[“…]/.test(f.quote) ? f.quote : '“' + f.quote + '”'}</small>}</span></li>)}</ul>
           : <p className="muted">No clear signals on the page. Your answers will matter more.</p>}
-        <div className="actions"><button className="btn-primary xl" onClick={next}>Continue <ArrowRight size={20}/></button></div>
+        <Dock><button className="btn-primary xl" onClick={next}>Continue <ArrowRight size={20}/></button></Dock>
       </>}
       {failed && <>
         <h1>We couldn’t read {host}</h1>
         <p className="lede">We won’t guess. A few quick questions will do instead.</p>
-        <div className="actions"><button className="btn-primary xl" onClick={next}>Answer a few questions <ArrowRight size={20}/></button><button className="btn-ghost" onClick={() => { updateClient({ site: undefined }); setRetry(r => r + 1); }}>Try again</button></div>
+        <Dock><button className="btn-ghost xl" onClick={() => { updateClient({ site: undefined }); setRetry(r => r + 1); }}>Try again</button><button className="btn-primary xl" onClick={next}>Answer a few questions <ArrowRight size={20}/></button></Dock>
       </>}
     </div>
   </section>;
@@ -234,9 +233,9 @@ function QuestionStep({ draft, update, done }: { draft: Draft; update: Update; d
           </div>}
         </div>
         <div className="q-actions">
-          <button className="btn-primary xl" disabled={!value} onClick={submit}>Continue <ArrowRight size={20}/></button>
           <FillDemo onFill={() => { setChoice(demoAnswer(facts, answers, q)); }}/>
         </div>
+        <Dock><button className="btn-primary xl" disabled={!value} onClick={submit}>Continue <ArrowRight size={20}/></button></Dock>
         {existing && existing !== value && value && <p className="hint">Changing this answer resets the questions after it.</p>}
       </div>
       {step > 0 && <ul className="q-history" aria-label="Your answers so far">{Object.keys(answers).slice(0, step).map((id, i) => { const asked = questionAt(facts, answers, i); return asked ? <li key={id}><button type="button" onClick={() => update({ qStep: i })}><small>{asked.prompt}</small><strong>{answerLabel(asked, answers[id])}</strong></button></li> : null; })}</ul>}
@@ -275,10 +274,9 @@ function ExtraStep({ draft, updateClient, next }: { draft: Draft; updateClient: 
       {error && <p className="field-error" role="alert">{error}</p>}
       {files.length > 0 && <ul className="files">{files.map(f => <li key={f.name}><FileText size={15}/><span>{f.name}<small>{f.text ? 'Read · ' : 'Name only · '}{Math.max(1, Math.round(f.size / 1024))} KB{f.sample ? ' · fictional sample' : ''}</small></span><button className="icon-btn" aria-label={'Remove ' + f.name} onClick={() => updateClient({ files: files.filter(x => x.name !== f.name) })}><X size={14}/></button></li>)}</ul>}
       <div className="q-actions">
-        <button className="btn-primary xl" onClick={next}>See opportunities <ArrowRight size={20}/></button>
-        {!has && <button className="btn-ghost xl" onClick={next}>Skip</button>}
         <FillDemo onFill={fill}/>
       </div>
+      <Dock>{!has && <button className="btn-ghost xl" onClick={next}>Skip</button>}<button className="btn-primary xl" onClick={next}>See opportunities <ArrowRight size={20}/></button></Dock>
     </div>
   </section>;
 }
@@ -308,10 +306,10 @@ function TryStep({ draft, update, next }: { draft: Draft; update: Update; next: 
   return <section className="try-stage">
     <header className="try-head">
       <div><h1>{c.name}’s {surfaceNoun(t)}</h1><span className="fine">Simulated with sample data</span></div>
-      <button className="btn-primary lg" onClick={next}>Explore the economics <ArrowRight size={18}/></button>
     </header>
     <Demo key={t.id} variant="immersive" t={t} client={demoClientFor(c)} caps={capsOf(draft, t)} assistantName={c.name + ' assistant'} approval
       memoryKey={(c.id || c.website) + ':' + t.id} onInteract={interact} onTourDone={() => mark(p => ({ ...p, done: add(p.done, 'try') }))}/>
+    <Dock><button className="btn-primary xl" onClick={next}>Explore the economics <ArrowRight size={20}/></button></Dock>
   </section>;
 }
 
@@ -324,7 +322,7 @@ function EconomicsStep({ draft, agency, update, next }: { draft: Draft; agency: 
     <Earnings t={t} caps={capsOf(draft, t)} onCaps={ids => update(d => ({ caps: { ...d.caps, [t.id]: ids } }))} estimate={estimateOf(draft, t, agency)}
       change={e => update(d => ({ estimates: { ...d.estimates, [t.id]: e } }))} clientName={draft.client.name} recommended={agency.developers ? builderFor(agency) : undefined}
       options={options} onTemplate={id => update({ templateId: id })}/>
-    <div className="actions"><button className="btn-primary xl" onClick={next}>Save {draft.client.name}’s opportunity <ArrowRight size={20}/></button></div>
+    <Dock><button className="btn-primary xl" onClick={next}>Save {draft.client.name}’s opportunity <ArrowRight size={20}/></button></Dock>
   </section>;
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, WandSparkles } from 'lucide-react';
+import { createPortal } from 'react-dom';
 
 export function Field({ label, hint, children, error }: { label: string; hint?: string; error?: string; children: (id: string) => ReactNode }) {
   const id = useId();
@@ -94,3 +95,8 @@ export function FillDemo({ onFill, count = 1, label = 'Fill demo data', classNam
 }
 
 export const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** The persistent footer for guided steps, portalled so transformed ancestors can't capture it. Secondary actions first, the one primary action last. */
+export function Dock({ children, note }: { children: ReactNode; note?: ReactNode }) {
+  return createPortal(<div className="step-dock" role="region" aria-label="Next step"><div className="step-dock-inner">{note && <span className="step-dock-note">{note}</span>}<span className="spacer"/>{children}</div></div>, document.body);
+}

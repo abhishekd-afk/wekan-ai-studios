@@ -9,7 +9,7 @@ import { isObserved, rank, sourceLabel, type Evidence, type Match } from './disc
 import { clientFacts, demoClientFor, type Client, type Progress, type Section } from './model';
 import { economics, usd, type Estimate } from './pricing';
 import { sampleAdvisorQuestions } from './samples';
-import { FillDemo, reduceMotion } from './ui';
+import { Dock, FillDemo, reduceMotion } from './ui';
 
 export function surfaceNoun(t: Template) {
   return ({ leads: 'booking assistant', shopify: 'shopping app', knowledge: 'internal assistant', reactivation: 'follow-up engine', onboarding: 'onboarding assistant', briefing: 'briefing assistant', requests: 'request desk' } as Record<string, string>)[t.id] ?? 'assistant';
@@ -183,7 +183,7 @@ export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress,
       <Ask client={client} t={t} caps={caps} toggleCap={toggleCap} alternatives={recommended.filter(m => m.template.id !== t.id)} value={t.value.sentence(values)} onAsked={() => markDone('ask')} onAlternative={onAlternative} onEconomics={onEconomics}/>
     </section>
 
-    {cta && <div className="opp-cta">{cta}</div>}
+    {cta && <Dock>{cta}</Dock>}
   </div>;
 }
 

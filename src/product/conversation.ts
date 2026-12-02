@@ -1,6 +1,8 @@
 import { templateById, type Template } from './catalogue';
 import type { Kind, Product } from './discovery';
 
+const who = (name: string) => /\bassistant$/i.test(name) ? 'the ' + name : name;
+
 export type Chip = { label: string; action: string };
 export type Widget =
   | { type: 'slots'; title: string; slots: { label: string; detail: string; action: string }[] }
@@ -85,7 +87,7 @@ const sampleCatalogue: Product[] = [
 ];
 
 const leads: Script = {
-  greeting: c => `Hi, I’m ${c.assistantName}. I can answer questions about ${c.client.name} and get you booked in.`,
+  greeting: c => `Hi, I’m ${who(c.assistantName)}. I can answer questions about ${c.client.name} and get you booked in.`,
   starters: c => [{ label: `Book a ${vocab[c.client.kind].services[0][0].toLowerCase()}`, action: 'book' }, { label: 'What do you offer?', action: 'services' }, { label: 'How much does it cost?', action: 'quote' }],
   intents: [[/book|appointment|schedule|availab|slot|saturday|monday|tomorrow/i, 'book'], [/price|cost|quote|how much|fee/i, 'quote'], [/offer|services?|menu|treatments?|do you do/i, 'services'], [/change|reschedul|cancel|move my/i, 'reschedule'], [/human|person|someone|call me|speak/i, 'human']],
   handle(c, m, action, arg, tr) {
@@ -219,7 +221,7 @@ const shopify: Script = {
 };
 
 const knowledge: Script = {
-  greeting: c => `Hi, I’m ${c.assistantName}. Ask me anything covered by ${c.client.name}’s approved documents.`,
+  greeting: c => `Hi, I’m ${who(c.assistantName)}. Ask me anything covered by ${c.client.name}’s approved documents.`,
   starters: () => [{ label: 'What can I expense on a work trip?', action: 'expense' }, { label: 'I’ve lost VPN access', action: 'access' }, { label: 'Book a meeting with IT', action: 'meeting' }],
   intents: [[/expense|travel|trip|receipt|per diem|meal/i, 'expense'], [/vpn|access|password|login|locked|laptop/i, 'access'], [/meet|calendar|book/i, 'meeting'], [/salary|pay band|compensation|bonus/i, 'restricted'], [/update|change my|phone|address|record/i, 'record'], [/holiday|leave|vacation|pto/i, 'leave']],
   handle(c, m, action, _arg, tr) {
@@ -327,7 +329,7 @@ const reactivation: Script = {
 };
 
 const onboarding: Script = {
-  greeting: c => `Welcome to ${c.client.name}. I’m ${c.assistantName}, and I’ll help you finish your onboarding.`,
+  greeting: c => `Welcome. I’m ${who(c.assistantName)}, and I’ll help you finish your onboarding.`,
   starters: () => [{ label: 'What’s left for me to do?', action: 'status' }, { label: 'Upload a document', action: 'upload' }, { label: 'I don’t have that document', action: 'exception' }],
   intents: [[/left|missing|status|what.*do|remaining|checklist|still need/i, 'status'], [/upload|attach|send.*document|here is/i, 'upload'], [/don.?t have|can.?t find|lost|no .*document|exception/i, 'exception'], [/start|when|first day|question|how/i, 'question']],
   handle(c, m, action, _arg, tr) {
@@ -379,7 +381,7 @@ const onboarding: Script = {
 };
 
 const briefing: Script = {
-  greeting: c => `Good morning. I’m ${c.assistantName}. I can brief you on ${c.client.name}’s week and answer questions about the numbers.`,
+  greeting: c => `Good morning. I’m ${who(c.assistantName)}. I can brief you on ${c.client.name}’s week and answer questions about the numbers.`,
   starters: () => [{ label: 'Give me this week’s briefing', action: 'brief' }, { label: 'Anything unusual?', action: 'anomaly' }, { label: 'Send this every Monday', action: 'schedule' }],
   intents: [[/brief|summary|week|how are we|how did we|overview/i, 'brief'], [/unusual|anomal|odd|spike|wrong|concern/i, 'anomaly'], [/why|cause|explain|drop|fell|rise/i, 'why'], [/schedul|every|monday|email me|send/i, 'schedule']],
   handle(c, _m, action, _arg, tr) {
@@ -426,7 +428,7 @@ const briefing: Script = {
 };
 
 const requests: Script = {
-  greeting: c => `Hi, I’m ${c.assistantName}. I’ll collect your request, check it’s complete and send it to the right approver at ${c.client.name}.`,
+  greeting: c => `Hi, I’m ${who(c.assistantName)}. I’ll collect your request, check it’s complete and send it to the right approver at ${c.client.name}.`,
   starters: () => [{ label: 'Request a software licence', action: 'licence' }, { label: 'Raise a $1,200 purchase order', action: 'po' }, { label: 'Status of my request', action: 'status' }],
   intents: [[/licen[cs]e|software|tool|subscription/i, 'licence'], [/purchase|po\b|order|buy|\$\d/i, 'po'], [/status|where|progress|update on/i, 'status'], [/without|skip|bypass|no approver/i, 'bypass'], [/cost cent(er|re)|ops-99|invalid/i, 'invalid']],
   handle(c, m, action, arg, tr) {
