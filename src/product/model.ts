@@ -34,7 +34,7 @@ export type Work = {
   config: Config; estimate: Estimate; tests?: TestRun; releases: Release[];
   usage?: UsageRecord[]; usageIsSample?: boolean; incidents?: Incident[]; log?: LogEntry[]; progress?: Progress;
 };
-export type DraftStage = 'client' | 'reading' | 'questions' | 'extra' | 'opportunities' | 'economics' | 'save';
+export type DraftStage = 'client' | 'reading' | 'questions' | 'extra' | 'opportunities' | 'try' | 'economics' | 'save';
 export type Section = 'problem' | 'how' | 'try' | 'understand' | 'ask';
 export type Progress = { viewed: Section[]; done: Section[]; opened?: string[]; interactions?: number };
 export type Registration = { step: 'account' | 'details'; name: string; email: string; agency: string; owner: string };

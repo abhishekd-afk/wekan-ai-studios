@@ -26,9 +26,9 @@ export function TemplatePicker({ onPick, current, label = 'Use this solution' }:
   </div>;
 }
 
-export type Filter = 'recommended' | 'all' | Category;
-const filters: Filter[] = ['recommended', 'cx', 'revenue', 'automation', 'productivity', 'all'];
-const filterLabel = (f: Filter) => f === 'recommended' ? 'Recommended' : f === 'all' ? 'All' : categoryLabel[f];
+export type Filter = 'recommended' | Category;
+const filters: Filter[] = ['recommended', 'cx', 'revenue', 'automation', 'productivity'];
+const filterLabel = (f: Filter) => f === 'recommended' ? 'Recommended' : categoryLabel[f];
 
 /** All seven templates ranked for a client; only those with enough evidence count as recommended. */
 export function rankedFor(c: Client) {
@@ -39,33 +39,24 @@ export function rankedFor(c: Client) {
 function OpportunityList({ client, selected, onSelect, filter, onFilter }: { client: Client; selected: string; onSelect: (id: string) => void; filter: Filter; onFilter: (f: Filter) => void }) {
   const { all, recommended } = useMemo(() => rankedFor(client), [client]);
   const rec = new Set(recommended.map(m => m.template.id));
-  const list = filter === 'recommended' ? recommended : filter === 'all' ? all : all.filter(m => m.template.categories.includes(filter));
+  const list = filter === 'recommended' ? recommended : all.filter(m => m.template.categories.includes(filter));
   return <div className="opp-list">
     <div className="filters" role="tablist" aria-label="Filter opportunities">
-      {filters.map(f => <button key={f} type="button" role="tab" aria-selected={filter === f} className="filter" onClick={() => onFilter(f)}>{filterLabel(f)}{f === 'recommended' && <span className="count">{recommended.length}</span>}</button>)}
+      {filters.map(f => <button key={f} type="button" role="tab" aria-selected={filter === f} className="filter" onClick={() => onFilter(f)}>{filterLabel(f)}</button>)}
     </div>
-    {list.length === 0 && <p className="muted empty-filter">Nothing in {filterLabel(filter).toLowerCase()} fits {client.name} from what we found. <button className="btn-link" onClick={() => onFilter('recommended')}>Show recommended</button></p>}
-    <div className="opp-cards">{list.map((m, i) => {
-      const fit = rec.has(m.template.id);
-      const best = fit && recommended[0]?.template.id === m.template.id;
-      return <button key={m.template.id} type="button" className={'opp-card' + (selected === m.template.id ? ' selected' : '') + (fit ? '' : ' weak')} style={{ ['--hue' as string]: m.template.hue, animationDelay: reduceMotion() ? '0s' : i * 0.05 + 's' }} aria-pressed={selected === m.template.id} onClick={() => onSelect(m.template.id)}>
-        {best && <span className="opp-tag">Best fit</span>}
-        <strong>{m.template.name}</strong>
-        <small>{fit && m.reasons[0] ? 'Because ' + lowerFirst(m.reasons[0].label) : m.template.tagline}</small>
-        {selected === m.template.id && <span className="opp-viewing"><Eye size={13}/> Viewing</span>}
-      </button>;
-    })}</div>
+    <div className="opp-cards">{list.map((m, i) =>
+      <button key={m.template.id} type="button" className={'opp-card' + (selected === m.template.id ? ' selected' : '') + (rec.has(m.template.id) ? '' : ' weak')} style={{ ['--hue' as string]: m.template.hue, animationDelay: reduceMotion() ? '0s' : i * 0.05 + 's' }} aria-pressed={selected === m.template.id} onClick={() => onSelect(m.template.id)}>
+        <i className="opp-dot" aria-hidden="true">{selected === m.template.id && <Check size={11}/>}</i>{m.template.name}
+      </button>)}</div>
   </div>;
 }
 
-const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-
-const sections: { id: Section; label: string; title: string; next: string }[] = [
-  { id: 'problem', label: 'The problem', title: 'What problem are we solving?', next: 'See how it works' },
-  { id: 'how', label: 'How it works', title: 'How does the solution work?', next: 'Try it yourself' },
-  { id: 'try', label: 'Try it', title: 'Experience the solution', next: 'Understand the details' },
-  { id: 'understand', label: 'Understand it', title: 'Understand the solution', next: 'Ask anything' },
-  { id: 'ask', label: 'Explore further', title: 'Explore further', next: '' },
+const sections: { id: Section; label: string; title: string; go: string }[] = [
+  { id: 'problem', label: 'The problem', title: 'What problem are we solving?', go: '' },
+  { id: 'how', label: 'How it works', title: 'How does the solution work?', go: 'See how it works' },
+  { id: 'try', label: 'Try it', title: 'Experience the solution', go: 'Try it yourself' },
+  { id: 'understand', label: 'Understand it', title: 'Understand the solution', go: 'Understand the details' },
+  { id: 'ask', label: 'Explore further', title: 'Explore further', go: 'Ask anything' },
 ];
 
 const doneMessage: Record<Section, string> = {
@@ -79,9 +70,12 @@ const doneMessage: Record<Section, string> = {
 export type DetailProps = {
   client: Client; t: Template; caps: string[]; onCaps: (ids: string[]) => void; estimate: Estimate;
   progress: Progress; onProgress: (p: Progress) => void; cta?: ReactNode; onAlternative?: (id: string) => void; onEconomics?: () => void; hero?: boolean;
+  /** Off in onboarding, where the demo has its own stage. */
+  inlineDemo?: boolean;
 };
 
-export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress, onProgress, cta, onAlternative, onEconomics, hero = true }: DetailProps) {
+export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress, onProgress, cta, onAlternative, onEconomics, hero = true, inlineDemo = true }: DetailProps) {
+  const secs = inlineDemo ? sections : sections.filter(s => s.id !== 'try');
   const { all, recommended } = useMemo(() => rankedFor(client), [client]);
   const match = all.find(m => m.template.id === t.id);
   const fits = recommended.some(m => m.template.id === t.id);
@@ -97,8 +91,8 @@ export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress,
   const markDone = (s: Section) => {
     if (progressRef.current.done.includes(s)) return;
     update(p => ({ ...p, done: [...p.done, s], viewed: p.viewed.includes(s) ? p.viewed : [...p.viewed, s] }));
-    const n = progressRef.current.done.length;
-    setToast(doneMessage[s] + ' · ' + n + ' of 5');
+    const n = secs.filter(x => progressRef.current.done.includes(x.id)).length;
+    setToast(doneMessage[s] + ' · ' + n + ' of ' + secs.length);
     clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(''), 2600);
   };
@@ -121,38 +115,36 @@ export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress,
     update(p => ({ ...p, interactions: n }));
     if (n >= 2) markDone('try');
   };
-  const doneCount = progress.done.length;
+  const doneCount = secs.filter(s => progress.done.includes(s.id)).length;
   const values = { ...defaultValue(t), ...estimate.value };
   const worth = economics(t, caps, estimate).clientValue;
   const noun = surfaceNoun(t);
   const Next = ({ from }: { from: Section }) => {
-    const i = sections.findIndex(s => s.id === from);
-    const n = sections[i + 1];
-    return n ? <button type="button" className={'next-btn' + (progress.done.includes(from) ? ' primary' : '')} onClick={() => go(n.id)}>{sections[i].next} <ArrowDown size={16}/></button> : null;
+    const n = secs[secs.findIndex(s => s.id === from) + 1];
+    return n ? <button type="button" className={'next-btn' + (progress.done.includes(from) ? ' primary' : '')} onClick={() => go(n.id)}>{n.go} <ArrowDown size={16}/></button> : null;
   };
-  const Head = ({ s, n }: { s: Section; n: number }) => <header className="sec-head">
-    <span className={'sec-num' + (progress.done.includes(s) ? ' done' : '')}>{progress.done.includes(s) ? <Check size={14}/> : n}</span>
-    <h2>{sections[n - 1].title}</h2>
+  const Head = ({ s }: { s: Section }) => <header className="sec-head">
+    <span className={'sec-num' + (progress.done.includes(s) ? ' done' : '')}>{progress.done.includes(s) ? <Check size={14}/> : secs.findIndex(x => x.id === s) + 1}</span>
+    <h2>{sections.find(x => x.id === s)!.title}</h2>
   </header>;
   const register = (s: Section) => (el: HTMLElement | null) => { refs.current[s] = el; };
 
   return <div className="opp-detail" style={{ ['--hue' as string]: t.hue }}>
     {hero && <div className="opp-hero">
       <h1>{client.name}’s {noun}</h1>
-      <p className="hero-sub">{t.name}</p>
     </div>}
     <nav className="sec-nav" aria-label="Opportunity sections">
-      <ol>{sections.map((s, i) => {
+      <ol>{secs.map((s, i) => {
         const done = progress.done.includes(s.id), seen = progress.viewed.includes(s.id);
         return <li key={s.id}><button type="button" className={(done ? 'done' : seen ? 'seen' : '')} onClick={() => go(s.id)} aria-label={s.label + (done ? ', completed' : seen ? ', viewed' : '')}>
           <span className="dot" aria-hidden="true">{done ? <Check size={11}/> : i + 1}</span>{s.label}</button></li>;
       })}</ol>
-      <span className="sec-meter" aria-label={doneCount + ' of 5 sections completed'}><i style={{ width: doneCount * 20 + '%' }}/></span>
+      <span className="sec-meter" aria-label={doneCount + ' of ' + secs.length + ' sections completed'}><i style={{ width: doneCount / secs.length * 100 + '%' }}/></span>
       {toast && <span className="sec-toast" role="status"><Sparkles size={13}/>{toast}</span>}
     </nav>
 
     <section className="sec sec-problem" id="sec-problem" data-section="problem" ref={register('problem')}>
-      <Head s="problem" n={1}/>
+      <Head s="problem"/>
       <ProblemSection client={client} t={t} match={match} fits={fits} sentence={t.value.sentence(values)} worth={worth}/>
       <div className="confirm-row">
         <span>Does this sound like {client.name}?</span>
@@ -163,13 +155,13 @@ export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress,
     </section>
 
     <section className="sec sec-how" id="sec-how" data-section="how" ref={register('how')}>
-      <Head s="how" n={2}/>
+      <Head s="how"/>
       <SolutionDiagram t={t} caps={caps} clientName={client.name} view={view} onView={setView} onToggle={toggleCap} onInteract={() => markDone('how')}/>
       <Next from="how"/>
     </section>
 
-    <section className="sec sec-try" id="sec-try" data-section="try" ref={register('try')}>
-      <Head s="try" n={3}/>
+    {inlineDemo && <section className="sec sec-try" id="sec-try" data-section="try" ref={register('try')}>
+      <Head s="try"/>
       <div className="try-bar">
         <span className="fine">Simulated with sample data</span>
         <button type="button" role="switch" aria-checked={steps} className={'cap-switch' + (steps ? ' on' : '')} onClick={() => setSteps(!steps)}><span className="knob" aria-hidden="true"/>Show the steps behind each reply</button>
@@ -177,17 +169,17 @@ export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress,
       <Demo key={t.id} t={t} client={demoClientFor(client)} caps={caps} assistantName={client.name + ' assistant'} approval site={client.site} share=""
         canvas={steps} view={view} onView={setView} memoryKey={(client.id || client.website) + ':' + t.id} onInteract={interact} onTourDone={() => markDone('try')}/>
       <Next from="try"/>
-    </section>
+    </section>}
 
     <section className="sec sec-understand" id="sec-understand" data-section="understand" ref={register('understand')}>
-      <Head s="understand" n={4}/>
+      <Head s="understand"/>
       <Understand client={client} t={t} caps={caps} toggleCap={toggleCap} match={match} sentence={t.value.sentence(values)} opened={progress.opened ?? []}
         onOpen={id => { const opened = [...new Set([...(progressRef.current.opened ?? []), id])]; update(p => ({ ...p, opened })); if (opened.length >= 2) markDone('understand'); }}/>
       <Next from="understand"/>
     </section>
 
     <section className="sec sec-ask" id="sec-ask" data-section="ask" ref={register('ask')}>
-      <Head s="ask" n={5}/>
+      <Head s="ask"/>
       <Ask client={client} t={t} caps={caps} toggleCap={toggleCap} alternatives={recommended.filter(m => m.template.id !== t.id)} value={t.value.sentence(values)} onAsked={() => markDone('ask')} onAlternative={onAlternative} onEconomics={onEconomics}/>
     </section>
 
@@ -282,9 +274,9 @@ function Ask({ client, t, caps, toggleCap, alternatives, value, onAsked, onAlter
 }
 
 /** List and detail together, used in onboarding and the workspace. */
-export function Opportunities({ client, templateId, onTemplate, capsFor, onCaps, estimateFor, progressFor, onProgress, cta, onEconomics, heading }: {
+export function Opportunities({ client, templateId, onTemplate, capsFor, onCaps, estimateFor, progressFor, onProgress, cta, onEconomics, heading, inlineDemo }: {
   client: Client; templateId: string; onTemplate: (id: string) => void; capsFor: (t: Template) => string[]; onCaps: (t: Template, ids: string[]) => void;
-  estimateFor: (t: Template) => Estimate; progressFor: (t: Template) => Progress; onProgress: (t: Template, p: Progress) => void; cta?: (t: Template) => ReactNode; onEconomics?: () => void; heading?: ReactNode;
+  estimateFor: (t: Template) => Estimate; progressFor: (t: Template) => Progress; onProgress: (t: Template, p: Progress) => void; cta?: (t: Template) => ReactNode; onEconomics?: () => void; heading?: ReactNode; inlineDemo?: boolean;
 }) {
   const [filter, setFilter] = useState<Filter>('recommended');
   const { recommended } = useMemo(() => rankedFor(client), [client]);
@@ -294,11 +286,11 @@ export function Opportunities({ client, templateId, onTemplate, capsFor, onCaps,
   return <div className="opportunities">
     <div className="opp-top" ref={top}>
       {heading ?? <h1 className="opp-title">{recommended.length ? <>We found <em>{recommended.length} {recommended.length === 1 ? 'opportunity' : 'opportunities'}</em> for {client.name}</> : <>No clear opportunity for {client.name} yet</>}</h1>}
-      {!recommended.length && <p className="lede">Nothing we found points clearly to one of the seven solutions. That’s worth knowing before you pitch anything. Browse all seven if you already know what they need.</p>}
+      {!recommended.length && <p className="lede">Nothing we found points clearly to one of the seven solutions. Pick a category if you already know what they need.</p>}
       <OpportunityList client={client} selected={templateId} onSelect={select} filter={filter} onFilter={setFilter}/>
     </div>
     {t && <OpportunityDetail key={t.id} client={client} t={t} caps={capsFor(t)} onCaps={ids => onCaps(t, ids)} estimate={estimateFor(t)} progress={progressFor(t)} onProgress={p => onProgress(t, p)}
-      cta={cta?.(t)} onEconomics={onEconomics} onAlternative={id => { onTemplate(id); window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); }}/>}
+      cta={cta?.(t)} inlineDemo={inlineDemo} onEconomics={onEconomics} onAlternative={id => { onTemplate(id); window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); }}/>}
   </div>;
 }
 

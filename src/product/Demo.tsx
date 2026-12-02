@@ -9,7 +9,7 @@ import { reduceMotion } from './ui';
 
 export type DemoProps = {
   t: Template; client: DemoClient; caps: string[]; assistantName: string; approval: boolean;
-  variant?: 'stage' | 'compact'; site?: SiteRead; share?: string; onInteract?: () => void;
+  variant?: 'stage' | 'compact' | 'immersive'; site?: SiteRead; share?: string; onInteract?: () => void;
   /** Shows the execution canvas beside the demo. */
   canvas?: boolean; view?: View; onView?: (v: View) => void;
   /** Keeps the conversation when the user switches away and back. */
@@ -60,7 +60,7 @@ function Card({ w, spent, run }: { w: Widget; spent?: boolean; run: (c: Chip) =>
   }
 }
 
-function Chat({ ctx, state, shown, run, placeholder, compact, typing, onInspect, inspected }: { ctx: DemoContext; state: DemoState; shown: number; run: (input: { action?: string; text?: string; label?: string }) => void; placeholder: string; compact?: boolean; typing: boolean; onInspect?: (id: number) => void; inspected?: number }) {
+function Chat({ ctx, state, shown, run, placeholder, compact, immersive, typing, onInspect, inspected }: { ctx: DemoContext; state: DemoState; shown: number; run: (input: { action?: string; text?: string; label?: string }) => void; placeholder: string; compact?: boolean; immersive?: boolean; typing: boolean; onInspect?: (id: number) => void; inspected?: number }) {
   const [text, setText] = useState('');
   const fills = useRef(0);
   const samples = sampleMessages[ctx.t.id] ?? [];
@@ -74,17 +74,22 @@ function Chat({ ctx, state, shown, run, placeholder, compact, typing, onInspect,
     run({ text: text.trim() });
     setText('');
   }
-  return <div className={'chat' + (compact ? ' compact' : '')}>
-    <div className="chat-head"><span className="avatar" aria-hidden="true">{ctx.assistantName.trim().charAt(0).toUpperCase() || 'A'}</span><div><strong>{ctx.assistantName || 'Assistant'}</strong><small>{ctx.client.name}</small></div></div>
-    <div className="chat-log" ref={log} role="log" aria-live="polite" aria-label="Conversation">
+  const hello = immersive && visible.length === 1 && !typing;
+  return <div className={'chat' + (compact ? ' compact' : '') + (immersive ? ' immersive' : '')}>
+    {!immersive && <div className="chat-head"><span className="avatar" aria-hidden="true">{ctx.assistantName.trim().charAt(0).toUpperCase() || 'A'}</span><div><strong>{ctx.assistantName || 'Assistant'}</strong><small>{ctx.client.name}</small></div></div>}
+    {hello ? <div className="imm-hello">
+      <span className="avatar lg" aria-hidden="true">{ctx.assistantName.trim().charAt(0).toUpperCase() || 'A'}</span>
+      <h2>{visible[0].text}</h2>
+      {visible[0].chips && <div className="chips imm-starters">{visible[0].chips.map((c, i) => <button key={c.action + c.label} style={{ ['--i' as string]: i }} onClick={() => run({ action: c.action, label: c.label })}>{c.label}<ArrowUp size={15} aria-hidden="true"/></button>)}</div>}
+    </div> : <div className="chat-log" ref={log} role="log" aria-live="polite" aria-label="Conversation">
       {visible.map(m => <div key={m.id} className={'msg ' + m.from}>
         {m.text && <p>{m.text}</p>}
         {m.widget && <Card w={m.widget} spent={m.spent || typing} run={c => run({ action: c.action, label: c.label })}/>}
         {onInspect && m.trace && <button type="button" className={'how-link' + (inspected === m.trace.id ? ' on' : '')} onClick={() => onInspect(m.trace!.id)}>{inspected === m.trace.id ? 'Shown on the right' : 'How this worked'}</button>}
       </div>)}
       {typing && <div className="msg bot typing" aria-label="Assistant is typing"><span/><span/><span/></div>}
-    </div>
-    {!typing && last?.chips && <div className="chips">{last.chips.map(c => <button key={c.action + c.label} onClick={() => run({ action: c.action, label: c.label })}>{c.label}</button>)}</div>}
+    </div>}
+    {!typing && !hello && last?.chips && <div className="chips">{last.chips.map(c => <button key={c.action + c.label} onClick={() => run({ action: c.action, label: c.label })}>{c.label}</button>)}</div>}
     <form className="composer" onSubmit={submit}><input value={text} onChange={e => setText(e.target.value)} placeholder={placeholder} aria-label="Type a message"/>
       {samples.length > 0 && <button type="button" className="fill-mini" title="Fill demo data" aria-label="Fill demo data: type a sample message" onClick={() => { setText(samples[fills.current++ % samples.length]); }}><WandSparkles size={15}/></button>}
       <button aria-label="Send message" disabled={!text.trim() || typing}><ArrowUp size={16}/></button></form>
@@ -106,6 +111,7 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
   const [tour, setTour] = useState<{ playing: boolean; step: number } | null>(null);
   const [updated, setUpdated] = useState(false);
   const [copied, setCopied] = useState('');
+  const [drawer, setDrawer] = useState(false);
   const shownKey = useRef(configKey);
   const timer = useRef<number>();
   const steps = useMemo(() => tourFor(t.id).filter(s => approval || !s.action.startsWith('confirm:')), [t.id, approval]);
@@ -175,6 +181,25 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
     <button className="btn-ghost sm icon" onClick={reset} aria-label="Restart demo" title="Restart demo"><RotateCcw size={15}/></button>
     {share !== undefined && <button className="btn-ghost sm" onClick={copy}><Link2 size={15}/> Share demo</button>}
   </div>;
+  if (variant === 'immersive') {
+    const inspect = (id: number) => { setInspected(id); setDrawer(true); };
+    return <section className={'demo immersive' + (drawer ? ' with-exec' : '')} aria-label="Interactive demo" style={{ ['--hue' as string]: t.hue }}>
+      <div className="imm-bar">
+        {tour?.playing ? <button className="btn-ghost sm" onClick={() => setTour({ ...tour, playing: false })}><CirclePause size={16}/> Pause</button>
+          : <button className="btn-ghost sm" onClick={play}><CirclePlay size={16}/> {tour && tour.step >= steps.length ? 'Replay walkthrough' : tour && tour.step > 0 ? 'Resume walkthrough' : 'Play guided walkthrough'}</button>}
+        {tour && <span className="tour-progress" aria-live="polite">{tour.step >= steps.length && !tour.playing ? 'Walkthrough complete' : `Step ${Math.max(1, tour.step)} of ${steps.length}`}</span>}
+        <span className="spacer"/>
+        <button className="btn-ghost sm icon" onClick={reset} aria-label="Restart demo" title="Restart demo"><RotateCcw size={15}/></button>
+        <button type="button" className={'btn-ghost sm' + (drawer ? ' on' : '')} aria-pressed={drawer} onClick={() => setDrawer(!drawer)}>Technical details</button>
+      </div>
+      <div className="imm-split">
+        <Chat ctx={ctx} state={state} shown={shown} run={run} placeholder={placeholder} immersive typing={typing} onInspect={inspect} inspected={drawer ? trace?.id : undefined}/>
+        {drawer && <aside className="imm-drawer" aria-label="Technical details">
+          <ExecutionCanvas t={t} trace={typing ? undefined : trace} view={view} onView={v => { setOwnView(v); onView?.(v); }} failNext={failNext} onFailNext={setFailNext} count={visibleTraces.length}/>
+        </aside>}
+      </div>
+    </section>;
+  }
   if (variant === 'compact') return <section className="demo compact" aria-label="Interactive demo" style={{ ['--hue' as string]: t.hue }}>{chat}{controls}{copied && <p className="copied" role="status">{copied}</p>}</section>;
 
   const hero = site && (site.status === 'read' || site.status === 'fictional') ? { title: site.description || site.title || client.name, note: site.status === 'fictional' ? 'Fictional example site' : 'Text from their homepage' } : undefined;

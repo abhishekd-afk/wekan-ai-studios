@@ -13,7 +13,7 @@ function subscribe(listener: () => void) {
   addEventListener('hashchange', listener);
   return () => removeEventListener('hashchange', listener);
 }
-const draftStages: DraftStage[] = ['client', 'reading', 'questions', 'extra', 'opportunities', 'economics', 'save'];
+const draftStages: DraftStage[] = ['client', 'reading', 'questions', 'extra', 'opportunities', 'try', 'economics', 'save'];
 const legacyStages: Record<string, DraftStage> = { opportunity: 'opportunities', demo: 'opportunities', earnings: 'economics' };
 
 function useOnline() {

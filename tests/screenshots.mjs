@@ -37,20 +37,16 @@ await step('extra', async () => { await p.getByRole('heading', { name: /Anything
 await step('opps', async () => { await p.locator('.opp-cards').waitFor(); await p.evaluate(() => window.scrollTo(0, 0)); await shot('08-opportunities'); });
 await step('problem', async () => { await p.locator('#sec-problem').scrollIntoViewIfNeeded(); await p.evaluate(() => document.getElementById('sec-problem').scrollIntoView()); await shot('09-problem'); await btn('Yes, sounds right').click(); });
 await step('how', async () => { await p.evaluate(() => document.getElementById('sec-how').scrollIntoView()); await shot('10-diagram'); await p.locator('.d-node').nth(5).click(); await shot('11-diagram-inspect'); await p.getByRole('radio', { name: 'Technical view' }).first().click(); await shot('12-diagram-technical'); });
-await step('try', async () => {
-  await p.evaluate(() => document.getElementById('sec-try').scrollIntoView());
-  await p.locator('#sec-try .chips button').first().click();
-  await p.waitForTimeout(1600);
-  await shot('13a-demo');
-  await p.getByRole('switch', { name: 'Show the steps behind each reply' }).click();
-  await p.waitForTimeout(1600);
-  await p.locator('#sec-try .chips button').first().click().catch(() => {});
-  await p.waitForTimeout(1600);
-  await p.evaluate(() => document.querySelector('#sec-try .demo').scrollIntoView());
-  await shot('13-demo-exec');
-});
 await step('understand', async () => { await p.evaluate(() => document.getElementById('sec-understand').scrollIntoView()); await p.locator('.qa-item summary').nth(2).click(); await p.locator('.qa-item summary').nth(5).click(); await shot('14-understand'); });
 await step('ask', async () => { await p.evaluate(() => document.getElementById('sec-ask').scrollIntoView()); await p.locator('.suggestions .chip').first().click(); await p.locator('.suggestions .chip').nth(2).click(); await shot('15-ask'); });
+await step('try', async () => {
+  await btn(/^Try /).click(); await p.locator('.imm-hello').waitFor(); await shot('13a-demo-hello');
+  await p.locator('.imm-starters button').first().click(); await p.waitForTimeout(1200);
+  await p.locator('.try-stage .chips button').first().click().catch(() => {}); await p.waitForTimeout(1200);
+  await p.locator('.try-stage .chips button').first().click().catch(() => {}); await p.waitForTimeout(1200);
+  await shot('13b-demo-conversation');
+  await btn('Technical details').click(); await shot('13c-demo-technical');
+});
 await step('econ', async () => { await btn('Explore the economics').click(); await p.getByRole('heading', { name: /economics of/ }).waitFor(); await shot('16-economics'); await p.locator('summary').filter({ hasText: 'Advanced economics' }).click(); await p.locator('.advanced .module-head').nth(1).click(); await shot('17-economics-open', true); });
 await step('save', async () => { await btn(/Save .* opportunity/).click(); await p.getByRole('heading', { name: /discovered|put together/ }).waitFor(); await p.waitForTimeout(900); await shot('18-save'); });
 await step('google', async () => { await btn('Continue with Google').click(); await shot('19-google'); await p.locator('.g-account').first().click(); await shot('20-details'); await btn('Create my workspace').click(); await p.waitForTimeout(500); await shot('21-workspace', false); });

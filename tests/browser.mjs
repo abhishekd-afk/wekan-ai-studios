@@ -134,7 +134,10 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
   await text(p, 'What we observed');
   await text(p, 'Inferred');
   await click(p, 'Yes, sounds right');
-  await text(p, /1 of 5/);
+  await text(p, /1 of 4/);
+  assert.equal(await p.locator('#sec-try').count(), 0, 'the demo has its own stage');
+  assert.equal(await p.getByText(/Best fit|Possible fit/).count(), 0, 'no secondary classifications');
+  assert.equal(await p.getByRole('tab', { name: /^All/ }).count(), 0, 'one classification group');
 
   await scrollTo(p, 'sec-how');
   await p.locator('.d-node').nth(5).click();
@@ -142,16 +145,6 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
   await p.getByRole('radio', { name: 'Technical view' }).first().click();
   await text(p, 'MCP server');
   await p.keyboard.press('Escape');
-
-  await scrollTo(p, 'sec-try');
-  await text(p, 'Simulated with sample data');
-  assert.equal(await p.locator('.exec-step').count(), 0, 'steps hidden until asked for');
-  await p.getByRole('switch', { name: 'Show the steps behind each reply' }).click();
-  await p.locator('#sec-try .chips button').first().click();
-  await p.locator('#sec-try .msg.user').first().waitFor();
-  await p.locator('.exec-step').first().waitFor();
-  await text(p, 'Simulated trace');
-  await p.locator('#sec-try .chips button').first().click().catch(() => {});
 
   await scrollTo(p, 'sec-understand');
   await p.locator('.qa-item summary').nth(0).click();
@@ -167,6 +160,16 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
   const tid = opp.draft.templateId;
   assert.ok(opp.draft.progress[tid].done.includes('problem'));
 
+  await click(p, /^Try Maple & Main Salon’s/);
+  await heading(p, /Maple & Main Salon’s/);
+  await text(p, 'Simulated with sample data');
+  assert.equal(await p.locator('.exec-step').count(), 0, 'technical details stay secondary');
+  await p.locator('.try-stage .imm-starters button').first().click();
+  await p.locator('.try-stage .msg.user').first().waitFor();
+  await p.locator('.try-stage .chips button').first().click();
+  await click(p, 'Technical details');
+  await p.locator('.exec-step').first().waitFor();
+  await text(p, 'Simulated trace');
   await click(p, 'Explore the economics');
   await heading(p, /The economics of Maple & Main Salon/);
   await text(p, 'Illustrative');
@@ -180,6 +183,9 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
 
   await heading(p, /Look what you’ve discovered in just|Here’s what you’ve put together/);
   await text(p, 'Prototype sign-in: nothing is sent to Google');
+  assert.equal(await p.locator('.milestones li').count(), 5);
+  assert.equal(await p.locator('.milestones li.done').count(), 4, 'four milestones completed');
+  assert.match(await p.locator('.milestones li.remaining').innerText(), /Build, deploy and sell it[\s\S]*Remaining/);
   await click(p, 'Continue with Google');
   await heading(p, 'Choose an account');
   await p.locator('.g-account').first().click();
@@ -197,6 +203,7 @@ await journey('full onboarding: understand, questions, opportunities, sections, 
   assert.equal(saved.work[0].templateId, tid);
   assert.equal(saved.work[0].estimate.monthlyPrice, 450, 'economics carried into the workspace');
   assert.ok(saved.work[0].progress.done.includes('problem'), 'section progress carried into the workspace');
+  assert.ok(saved.work[0].progress.done.includes('try'), 'the demo stage counts as tried');
   assert.equal(saved.account.method, 'google-simulated');
   assert.equal(saved.account.owner, 'Alex Morgan');
   assert.equal(saved.name, 'Alder Studio');
@@ -212,15 +219,16 @@ await journey('switching opportunities keeps the work done on each one', async p
   assert.ok(await cards.count() >= 2);
   await click(p, 'Yes, sounds right');
   await cards.nth(1).click();
-  await p.getByLabel('0 of 5 sections completed').waitFor();
+  await p.getByLabel('0 of 4 sections completed').waitFor();
   await cards.nth(0).click();
-  await p.getByLabel('1 of 5 sections completed').waitFor();
+  await p.getByLabel('1 of 4 sections completed').waitFor();
   const d = (await stored(p, 'onboarding')).draft;
   assert.equal(Object.values(d.progress).filter(x => x.done.length).length, 1);
 });
 
 await journey('local save without an account, and the session timer reflects measured time', async p => {
   await toOpportunities(p);
+  await click(p, /^Try /);
   await click(p, 'Explore the economics');
   await p.mouse.move(300, 300);
   await p.waitForTimeout(2300);
@@ -383,8 +391,9 @@ await journey('demo workspace client detail shows opportunities with filters and
   await p.goto(base + '#/demo/clients');
   await p.locator('.client-rows a').last().click();
   await p.locator('.opp-cards').waitFor();
-  await p.getByRole('tab', { name: /All/ }).click();
-  assert.equal(await p.locator('.opp-card').count(), 7);
+  await p.getByRole('tab', { name: /Automation/ }).click();
+  assert.ok(await p.locator('.opp-card').count() >= 1);
+  await p.locator('#sec-try').waitFor();
 });
 
 await journey('share link shows the demo without prices or agency costs', async p => {
@@ -399,19 +408,21 @@ await journey('share link shows the demo without prices or agency costs', async 
 
 await journey('demo composer fill types a sample without sending; tool failure is shown', async p => {
   await toOpportunities(p);
-  await scrollTo(p, 'sec-try');
-  const before = await p.locator('#sec-try .msg.user').count();
+  await click(p, /^Try /);
+  await p.locator('.try-stage .imm-starters button').first().click();
+  await p.locator('.try-stage .msg.user').first().waitFor();
+  const before = await p.locator('.try-stage .msg.user').count();
   await p.getByRole('button', { name: 'Fill demo data: type a sample message' }).click();
   assert.ok((await field(p, 'Type a message').inputValue()).length > 5);
-  assert.equal(await p.locator('#sec-try .msg.user').count(), before, 'not sent');
-  await p.getByRole('switch', { name: 'Show the steps behind each reply' }).click();
+  assert.equal(await p.locator('.try-stage .msg.user').count(), before, 'not sent');
+  await click(p, 'Technical details');
   await p.getByLabel('Make the next tool call fail').check();
   await click(p, 'Send message');
-  await p.locator('#sec-try .msg.user').nth(before).waitFor();
+  await p.locator('.try-stage .msg.user').nth(before).waitFor();
   for (let i = 0; i < 5 && !(await p.locator('.exec-steps .st-failed').count()); i++) {
     await p.waitForTimeout(1200);
     if (await p.locator('.exec-steps .st-failed').count()) break;
-    await p.locator('#sec-try .chips button:not([disabled])').last().click().catch(() => {});
+    await p.locator('.try-stage .chips button:not([disabled])').last().click().catch(() => {});
   }
   await p.locator('.exec-steps .st-failed').first().waitFor({ timeout: 4000 });
   assert.equal(await p.getByLabel('Make the next tool call fail').isChecked(), false, 'the failure is used once');

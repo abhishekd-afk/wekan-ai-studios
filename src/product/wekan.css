@@ -721,3 +721,73 @@ p.hit { padding: 6px 10px; margin-left: -10px; }
 
 .summary-cards li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .save-cta { margin-top: 36px; }
+
+/* v13: opportunity pills, immersive demo stage, milestones */
+.opp-cards { display: flex; flex-wrap: wrap; gap: 10px; }
+.opp-card { flex-direction: row; align-items: center; gap: 10px; min-height: 0; padding: 11px 18px 11px 12px; border-width: 1.5px; border-radius: 999px; background: #fff; font-size: 15px; font-weight: 650; letter-spacing: -.01em; color: var(--ink); }
+.opp-card:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--hue) 50%, var(--line)); }
+.opp-card.weak { background: #fff; color: #6d6058; }
+.opp-card.selected { background: color-mix(in srgb, var(--hue) 9%, #fff); border-color: var(--hue); box-shadow: 0 8px 22px -12px color-mix(in srgb, var(--hue) 70%, transparent); }
+.opp-dot { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--hue) 22%, #fff); color: #fff; transition: background .2s, transform .2s; }
+.opp-card.selected .opp-dot { background: var(--hue); transform: scale(1.08); }
+.opp-list .filters { margin-bottom: 14px; }
+.opp-cta { display: flex; justify-content: center; }
+
+.stage-try .ob-bar { margin-bottom: 8px; }
+.try-stage { display: flex; flex-direction: column; height: calc(100dvh - 200px); min-height: 540px; max-width: 1180px; margin: 0 auto; }
+.try-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 6px 0 14px; }
+.try-head h1 { font-size: 24px; font-weight: 750; letter-spacing: -.03em; margin: 0; }
+.try-head .fine { display: block; margin: 2px 0 0; }
+.demo.immersive { flex: 1; min-height: 0; min-width: 0; width: 100%; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 28px; box-shadow: 0 40px 80px -48px rgba(120, 50, 20, .35); overflow: hidden; }
+.imm-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+.imm-bar .btn-ghost.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.imm-bar .tour-progress { font-size: 13px; color: var(--muted); }
+.imm-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.demo.immersive.with-exec .imm-split { grid-template-columns: minmax(0, 1fr) 400px; }
+.chat.immersive { border: 0; border-radius: 0; background: transparent; height: 100%; }
+.chat.immersive .chat-log { padding: 12px max(24px, calc((100% - 760px) / 2)) 24px; gap: 18px; }
+.chat.immersive .msg { font-size: 15.5px; max-width: 100%; }
+.chat.immersive .msg.user { max-width: 70%; }
+.chat.immersive .msg.user p { border-radius: 22px; padding: 10px 16px; background: #f4ede7; color: var(--ink); }
+.chat.immersive .msg.bot p { background: transparent; padding: 0; line-height: 1.6; }
+.chat.immersive .msg .w { margin-top: 10px; max-width: 560px; }
+.chat.immersive .chips { padding: 4px max(24px, calc((100% - 760px) / 2)) 8px; gap: 8px; }
+.chat.immersive .chips button { padding: 8px 14px; font-size: 14px; }
+.chat.immersive .composer { border: 0; padding: 8px max(24px, calc((100% - 760px) / 2)) 22px; }
+.chat.immersive .composer input { padding: 15px 22px; font-size: 15.5px; border-radius: 999px; box-shadow: 0 10px 30px -18px rgba(80, 30, 10, .35); }
+.chat.immersive .composer button { width: 46px; height: 46px; align-self: center; }
+.imm-hello { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; text-align: center; padding: 20px 24px; overflow-y: auto; }
+.avatar.lg { width: 56px; height: 56px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 750; color: #fff; background: var(--grad); box-shadow: 0 16px 36px -16px rgba(240, 80, 60, .7); animation: rise .5s ease-out both; }
+.imm-hello h2 { font-size: clamp(22px, 2.6vw, 30px); font-weight: 720; letter-spacing: -.03em; line-height: 1.25; max-width: 640px; margin: 22px 0 30px; animation: rise .5s .08s ease-out both; }
+.chat.immersive .imm-starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; width: 100%; max-width: 720px; padding: 0; }
+.chat.immersive .imm-starters button { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; padding: 16px 18px; border-radius: 18px; font-size: 15px; font-weight: 600; background: #fff; color: var(--ink); border: 1.5px solid var(--line); animation: rise .45s ease-out both; animation-delay: calc(.16s + var(--i) * .07s); transition: border-color .15s, transform .15s; }
+.chat.immersive .imm-starters button svg { color: var(--muted); flex: none; }
+.chat.immersive .imm-starters button:hover { border-color: var(--hue); transform: translateY(-2px); background: #fff; }
+.imm-drawer { overflow-y: auto; background: var(--canvas); animation: slide-in .3s ease-out both; }
+.imm-drawer .exec { border: 0; border-radius: 0; box-shadow: none; min-height: 100%; }
+@keyframes slide-in { from { opacity: 0; transform: translateX(24px); } }
+
+.milestones { list-style: none; padding: 0; margin: 34px auto 0; max-width: 560px; text-align: left; display: grid; gap: 0; position: relative; }
+.milestones li { position: relative; display: flex; align-items: center; gap: 18px; padding: 12px 0; animation: rise .4s ease-out both; animation-delay: calc(var(--i) * .1s); }
+.milestones li:not(:last-child)::after { content: ''; position: absolute; left: 17px; top: 50px; bottom: -14px; width: 2px; background: var(--line); }
+.milestones li.done:not(:last-child)::after { background: linear-gradient(#ff7a45, #f0506e); }
+.ms-mark { flex: none; width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; position: relative; z-index: 1; }
+.milestones .done .ms-mark { background: var(--grad); color: #fff; box-shadow: 0 8px 20px -10px rgba(240, 80, 60, .8); }
+.milestones .remaining .ms-mark { background: #fff; color: var(--muted); border: 2px dashed var(--line-strong); }
+.milestones strong { display: block; font-size: 17px; letter-spacing: -.015em; }
+.milestones small { display: block; color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+.milestones .remaining strong { color: #6d6058; }
+.milestones li:last-child strong { color: var(--ink); }
+.ms-tag { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #fff1ea; color: #c2410c; border: 1px solid #fbd5c3; }
+.save-stage .btn-google.xl { min-width: 380px; padding: 18px 28px; font-size: 17px; border-radius: 999px; }
+@media (max-width: 900px) {
+  .demo.immersive.with-exec .imm-split { grid-template-columns: minmax(0, 1fr); }
+  .imm-drawer { position: absolute; inset: auto 0 0 0; max-height: 60%; border-left: 0; border-top: 1px solid var(--line); z-index: 4; }
+  .demo.immersive { position: relative; }
+  .try-head { flex-wrap: wrap; }
+  .imm-bar { flex-wrap: wrap; padding: 10px 12px; gap: 8px; }
+  .imm-bar .btn-ghost.sm { padding: 6px 10px; font-size: 12.5px; }
+  .imm-bar .tour-progress { display: none; }
+  .try-stage { height: calc(100dvh - 150px); }
+  .save-stage .btn-google.xl { min-width: 0; width: 100%; }
+}

@@ -4,9 +4,10 @@ import { defaultCapabilities, templateById, type Template } from './catalogue';
 import { hostOf, isObserved, kindLabel, kindOf, rank, readSite, type SiteRead } from './discovery';
 import { Earnings } from './Earnings';
 import { answerAt, answerLabel, demoAnswer, questionAt, type Option } from './intake';
-import { baseFacts, blankClient, builderFor, estimateFor, type Agency, type Client, type ClientFile, type Draft, type DraftStage, type Registration, type Workspace } from './model';
+import { baseFacts, blankClient, demoClientFor, builderFor, estimateFor, type Agency, type Client, type ClientFile, type Draft, type DraftStage, type Progress, type Registration, type Section, type Workspace } from './model';
 import { emptyProgress, Opportunities, rankedFor, surfaceNoun } from './Opportunity';
-import { economics, pct, usd } from './pricing';
+import { Demo } from './Demo';
+import { economics, usd } from './pricing';
 import { agencyFromEmail, sampleAccounts, sampleClients, sampleExtra } from './samples';
 import { Dialog, FillDemo, reduceMotion } from './ui';
 
@@ -14,7 +15,7 @@ export { surfaceNoun, TemplatePicker } from './Opportunity';
 
 const steps: { stage: DraftStage[]; label: string }[] = [
   { stage: ['client', 'reading'], label: 'Client' }, { stage: ['questions', 'extra'], label: 'Questions' },
-  { stage: ['opportunities'], label: 'Opportunities' }, { stage: ['economics'], label: 'Economics' }, { stage: ['save'], label: 'Save' },
+  { stage: ['opportunities'], label: 'Opportunities' }, { stage: ['try'], label: 'Demo' }, { stage: ['economics'], label: 'Economics' }, { stage: ['save'], label: 'Save' },
 ];
 
 export function allowedStage(d: Draft, stage: DraftStage): boolean {
@@ -22,7 +23,7 @@ export function allowedStage(d: Draft, stage: DraftStage): boolean {
   if (!d.client.name.trim() || !hostOf(d.client.website)) return false;
   if (stage === 'reading') return true;
   if (!d.client.site) return false;
-  if (stage === 'economics') return Boolean(templateById(d.templateId));
+  if (stage === 'try' || stage === 'economics') return Boolean(templateById(d.templateId));
   return true;
 }
 
@@ -67,7 +68,7 @@ export function Onboarding({ state, stage, setDraft, go, save }: Props) {
   function back() {
     if (stage === 'questions' && draft.qStep > 0) return update({ qStep: draft.qStep - 1 });
     if (stage === 'extra') { update({ qStep: Math.max(0, Object.keys(answers).length - 1) }); return go('questions'); }
-    const order: DraftStage[] = ['client', 'reading', 'questions', 'extra', 'opportunities', 'economics', 'save'];
+    const order: DraftStage[] = ['client', 'reading', 'questions', 'extra', 'opportunities', 'try', 'economics', 'save'];
     let prev = order[Math.max(0, order.indexOf(stage) - 1)];
     if (stage === 'save' && !templateById(draft.templateId)) prev = 'opportunities';
     go(prev);
@@ -84,7 +85,8 @@ export function Onboarding({ state, stage, setDraft, go, save }: Props) {
     {stage === 'reading' && <ReadingStep draft={draft} updateClient={updateClient} next={() => { update({ qStep: 0 }); go('questions'); }}/>}
     {stage === 'questions' && <QuestionStep draft={draft} update={update} done={() => go('extra')}/>}
     {stage === 'extra' && <ExtraStep draft={draft} updateClient={updateClient} next={() => go('opportunities')}/>}
-    {stage === 'opportunities' && <OpportunitiesStep draft={draft} agency={state.agency} update={update} next={() => go('economics')} later={() => { update({ templateId: '' }); go('save'); }}/>}
+    {stage === 'opportunities' && <OpportunitiesStep draft={draft} agency={state.agency} update={update} next={() => go('try')} later={() => { update({ templateId: '' }); go('save'); }} economicsNow={() => go('economics')}/>}
+    {stage === 'try' && <TryStep draft={draft} update={update} next={() => go('economics')}/>}
     {stage === 'economics' && <EconomicsStep draft={draft} agency={state.agency} update={update} next={() => go('save')}/>}
     {stage === 'save' && <SaveStep draft={draft} agency={state.agency} update={update} pending={pending.current} save={save}/>}
   </main>;
@@ -284,16 +286,32 @@ function ExtraStep({ draft, updateClient, next }: { draft: Draft; updateClient: 
 const capsOf = (d: Draft, t: Template) => d.caps[t.id] ?? defaultCapabilities(t);
 const estimateOf = (d: Draft, t: Template, agency: Agency) => d.estimates[t.id] ?? estimateFor(t, d.client, agency);
 
-function OpportunitiesStep({ draft, agency, update, next, later }: { draft: Draft; agency: Agency; update: Update; next: () => void; later: () => void }) {
+function OpportunitiesStep({ draft, agency, update, next, later, economicsNow }: { draft: Draft; agency: Agency; update: Update; next: () => void; later: () => void; economicsNow: () => void }) {
   const { recommended } = rankedFor(draft.client);
   useEffect(() => { if (!templateById(draft.templateId) && recommended[0]) update({ templateId: recommended[0].template.id }); }, []);
   return <section className="opp-stage">
     <Opportunities client={draft.client} templateId={draft.templateId} onTemplate={id => update({ templateId: id })}
       capsFor={t => capsOf(draft, t)} onCaps={(t, ids) => update(d => ({ caps: { ...d.caps, [t.id]: ids } }))}
       estimateFor={t => estimateOf(draft, t, agency)} progressFor={t => draft.progress[t.id] ?? emptyProgress()}
-      onProgress={(t, p) => update(d => ({ progress: { ...d.progress, [t.id]: p } }))} onEconomics={next}
-      cta={t => <><p>Ready to see what {draft.client.name}’s {surfaceNoun(t)} is worth?</p><button className="btn-primary xl" onClick={next}>Explore the economics <ArrowRight size={20}/></button></>}/>
+      onProgress={(t, p) => update(d => ({ progress: { ...d.progress, [t.id]: p } }))} onEconomics={economicsNow} inlineDemo={false}
+      cta={t => <button className="btn-primary xl" onClick={next}>Try {draft.client.name}’s {surfaceNoun(t)} <ArrowRight size={20}/></button>}/>
     {!recommended.length && !templateById(draft.templateId) && <div className="actions center"><button className="btn-ghost" onClick={later}>Save {draft.client.name} for later</button></div>}
+  </section>;
+}
+
+function TryStep({ draft, update, next }: { draft: Draft; update: Update; next: () => void }) {
+  const t = templateById(draft.templateId)!;
+  const c = draft.client;
+  const add = (list: Section[], s: Section) => list.includes(s) ? list : [...list, s];
+  const mark = (fn: (p: Progress) => Progress) => update(d => ({ progress: { ...d.progress, [t.id]: fn(d.progress[t.id] ?? emptyProgress()) } }));
+  const interact = () => mark(p => { const n = (p.interactions ?? 0) + 1; return { ...p, interactions: n, viewed: add(p.viewed, 'try'), done: n >= 2 ? add(p.done, 'try') : p.done }; });
+  return <section className="try-stage">
+    <header className="try-head">
+      <div><h1>{c.name}’s {surfaceNoun(t)}</h1><span className="fine">Simulated with sample data</span></div>
+      <button className="btn-primary lg" onClick={next}>Explore the economics <ArrowRight size={18}/></button>
+    </header>
+    <Demo key={t.id} variant="immersive" t={t} client={demoClientFor(c)} caps={capsOf(draft, t)} assistantName={c.name + ' assistant'} approval
+      memoryKey={(c.id || c.website) + ':' + t.id} onInteract={interact} onTourDone={() => mark(p => ({ ...p, done: add(p.done, 'try') }))}/>
   </section>;
 }
 
@@ -335,15 +353,25 @@ function SaveStep({ draft, agency, update, pending, save }: { draft: Draft; agen
     save({ method, name: x?.name ?? '', email: x?.email ?? '', agency: x?.agency ?? '', owner: x?.owner ?? '', activeMs: active });
   }
   const quick = active > 0 && active < 10 * 60_000;
+  const tried = Boolean(progress?.done.includes('try') || progress?.interactions);
+  const milestones = [
+    { title: 'Understood your client', detail: c.name + ' · ' + (read ? (c.site?.status === 'fictional' ? 'fictional example site' : 'homepage read') : 'from your answers'), done: true },
+    { title: 'Discovered an opportunity', detail: t ? t.name : 'Not chosen yet', done: Boolean(t) },
+    { title: 'Experienced the solution', detail: t && tried ? 'Simulated demo of ' + c.name + '’s ' + surfaceNoun(t) : 'Not tried yet', done: Boolean(t && tried) },
+    { title: 'Explored the economics', detail: r && draft.economicsSeen ? usd(r.setupPrice) + ' setup · ' + usd(r.monthlyPrice) + '/month · estimate' : 'Not explored yet', done: Boolean(r && draft.economicsSeen) },
+    { title: 'Build, deploy and sell it', detail: 'Picks up in your workspace with everything above', done: false },
+  ];
   return <section className="save-stage">
     <div className="celebrate" aria-hidden="true">{Array.from({ length: reduceMotion() ? 0 : 14 }, (_, i) => <i key={i} style={{ ['--i' as string]: i }}/>)}</div>
     <h1>{quick ? <>Look what you’ve discovered in just {formatDuration(active)}</> : <>Here’s what you’ve put together</>}</h1>
     {quick && <p className="measured">Measured active time in this browser. Time with the tab hidden or idle isn’t counted.</p>}
-    <ol className="summary-cards">
-      <li><span className="sc-num"><Check size={14}/></span><div><small>Client</small><strong>{c.name}</strong><span>{hostOf(c.website)} · {read ? (c.site?.status === 'fictional' ? 'fictional example site' : 'homepage read') : 'from your answers'}{Object.keys(c.answers ?? {}).length ? ' · ' + Object.keys(c.answers ?? {}).length + ' answer' + (Object.keys(c.answers ?? {}).length === 1 ? '' : 's') : ''}</span></div></li>
-      {t && <li><span className="sc-num"><Check size={14}/></span><div><small>Opportunity discovered</small><strong>{t.name}</strong><span>{rankedFor(c).recommended.length} relevant opportunit{rankedFor(c).recommended.length === 1 ? 'y' : 'ies'} found</span></div></li>}
-      {t && <li><span className="sc-num"><Check size={14}/></span><div><small>Solution preview</small><strong>{c.name}’s {surfaceNoun(t)}</strong><span>{progress?.done.length ?? 0} of 5 sections completed · demo ready to share</span></div></li>}
-      {r && draft.economicsSeen && <li><span className="sc-num"><Check size={14}/></span><div><small>Economics explored</small><strong>{usd(r.setupPrice)} setup · {usd(r.monthlyPrice)}/month</strong><span>{pct(r.monthlyMargin)} monthly margin · estimate</span></div></li>}
+    <ol className="milestones">
+      {milestones.map((m, i) => <li key={m.title} className={m.done ? 'done' : 'remaining'} style={{ ['--i' as string]: i }}>
+        <span className="ms-mark" aria-hidden="true">{m.done ? <Check size={16}/> : i + 1}</span>
+        <div><strong>{m.title}</strong><small>{m.detail}</small></div>
+        {!m.done && i === milestones.length - 1 && <em className="ms-tag">Remaining</em>}
+        <span className="sr-only">{m.done ? '(done)' : '(remaining)'}</span>
+      </li>)}
     </ol>
     <div className="save-cta">
       <button className="btn-google xl" disabled={busy} onClick={() => { setOpen(true); if (!reg) setReg({ step: 'account' }); }}><GoogleMark/> Continue with Google</button>
