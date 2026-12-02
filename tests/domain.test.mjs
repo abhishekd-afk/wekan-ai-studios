@@ -217,7 +217,7 @@ test('a failed deployment resumes the same version and never duplicates', () => 
   assert.equal(w.releases.length, 1);
   while (w.releases[0].status === 'deploying') k.advanceDeploy(w, r.version, false);
   assert.equal(w.releases[0].status, 'live');
-  assert.equal(w.stage, 'maintain');
+  assert.equal(w.stage, 'verify', 'a finished deployment moves on to verification');
   assert.equal(k.beginDeploy(w), undefined, 'deploying the same live configuration is a no-op');
   assert.equal(w.releases.length, 1);
 });
@@ -260,9 +260,9 @@ test('demo workspace is internally consistent and labels sample data', () => {
   assert.deepEqual(live.map(w => w.id).sort(), ['fernwood-shopify', 'harbor-requests']);
   assert.ok(live.every(w => w.usageIsSample));
   for (const w of live) assert.equal(k.fingerprint(w), k.liveRelease(w).fingerprint, 'live releases match their tested configuration');
-  assert.equal(k.health(s.work.find(w => w.id === 'harbor-requests')).state, 'attention');
-  assert.equal(k.health(s.work.find(w => w.id === 'fernwood-shopify')).state, 'usage');
-  assert.equal(k.deployable(s.work.find(w => w.id === 'lark-onboarding')), false);
+  for (const w of live) assert.equal(k.health(w).state, 'ok', 'the default showcase is healthy');
+  for (const w of live) assert.ok(k.verified(k.liveRelease(w)), 'live releases were verified by computed checks');
+  assert.equal(k.deployable(s.work.find(w => w.id === 'lark-onboarding')), true, 'the in-progress solution genuinely passes its tests');
   assert.ok(s.clients.every(c => c.website.endsWith('.example') && c.origin === 'fictional'));
   assert.equal(k.demoWorkspace().work.length, s.work.length, 'reproducible');
 });
@@ -571,4 +571,51 @@ test('demo data samples are fictional and editable starting points', () => {
   for (const a of k.sampleAccounts) assert.match(a.email, /\.example$/);
   assert.equal(k.agencyFromEmail('sam@brightlane.example'), 'Brightlane');
   assert.match(k.sampleImportCsv, /\.example/);
+});
+
+test('scenario tests run the scripted conversation for every template and pass by default', () => {
+  for (const tpl of k.templates) {
+    const s = k.emptyWorkspace();
+    const c = k.upsertClient(s, { ...k.blankClient(), name: 'Maple', website: 'maple.example' });
+    const w = k.startWork(s, c.id, tpl);
+    const results = k.runTests(w, tpl);
+    for (const r of results.filter(x => x.group === 'Edge cases' || x.id === 'scenario-journey')) assert.ok(r.passed, tpl.id + ': ' + r.name + ' — ' + r.actual);
+    assert.ok(results.find(x => x.id === 'scenario-journey').trace, 'execution details are recorded');
+  }
+});
+
+test('an injected tool failure is caught by the failure scenario, not hidden', () => {
+  const tpl = t('leads');
+  const c = k.suiteContext(tpl, k.defaultCapabilities(tpl), 'A', true);
+  const failure = k.runScenarios(c).find(x => x.id === 'scenario-failure');
+  assert.ok(failure.trace.failed, 'the scenario really injected a failure');
+  assert.ok(failure.passed, 'and the assistant handled it');
+});
+
+test('deployments are per environment; only Production counts as live for billing', () => {
+  const { w } = readyToDeploy();
+  const tpl = t('shopify');
+  const staging = k.beginDeploy(w, 'staging');
+  while (staging.status === 'deploying') k.advanceDeploy(w, staging.version, false);
+  assert.equal(k.liveRelease(w), undefined, 'staging is not production');
+  assert.ok(k.liveRelease(w, 'staging'));
+  const prod = k.beginDeploy(w, 'production');
+  assert.ok(prod, 'the same configuration can still go to production');
+  while (prod.status === 'deploying') k.advanceDeploy(w, prod.version, false);
+  assert.equal(k.liveRelease(w).version, prod.version);
+  assert.equal(k.liveRelease(w, 'staging').status, 'live', 'production does not supersede staging');
+  assert.equal(k.verified(prod), false, 'not verified until checked');
+  k.verifyRelease(w, tpl, prod);
+  assert.ok(k.verified(prod));
+});
+
+test('verification reports a mismatch when the deployed configuration was not the tested one', () => {
+  const { w } = readyToDeploy();
+  const tpl = t('shopify');
+  const r = k.beginDeploy(w);
+  while (r.status === 'deploying') k.advanceDeploy(w, r.version, false);
+  w.config.assistantName = 'Changed';
+  k.recordTests(w, tpl);
+  k.verifyRelease(w, tpl, r);
+  assert.equal(k.verified(r), false);
 });

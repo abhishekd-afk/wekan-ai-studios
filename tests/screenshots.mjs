@@ -55,6 +55,28 @@ await step('billing', async () => {
   await p.locator('.profit-rows a').first().click(); await p.waitForTimeout(300); await shot('23-client-billing', true);
 });
 await step('demo client', async () => { await p.goto(base + '#/demo/clients'); await p.locator('.client-rows a').nth(4).click(); await p.waitForTimeout(500); await shot('24-client-detail'); });
+await step('delivery', async () => {
+  await p.goto(base + '#/demo'); await p.evaluate(() => localStorage.removeItem('agency-kit-v8:demo')); await p.reload();
+  await p.getByRole('heading', { name: 'What’s next' }).waitFor(); await shot('30-home');
+  await p.goto(base + '#/demo/clients'); await shot('31-clients');
+  await p.goto(base + '#/demo/templates'); await shot('32-templates');
+  await p.locator('.thumb').nth(1).click(); await p.waitForTimeout(2600); await shot('33-template-walkthrough');
+  await p.keyboard.press('Escape');
+  const sol = base + '#/demo/solutions/lark-onboarding/';
+  await p.goto(sol + 'earnings'); await shot('34-economics');
+  await p.goto(sol + 'build'); await shot('35-build');
+  for (const [tab, n] of [['Integrations', '36'], ['Tools & resources', '37'], ['Get help', '38']]) { await p.getByRole('tab', { name: tab }).click(); await shot(n + '-build-' + tab.split(' ')[0].toLowerCase()); }
+  await p.goto(sol + 'test'); await shot('39-test');
+  await p.locator('.case', { hasText: 'Complete customer journey' }).click(); await p.getByText('Execution details').click(); await shot('40-test-detail', true);
+  await p.getByRole('tab', { name: 'Simulation chat' }).click(); await p.locator('.chips button').first().click(); await p.waitForTimeout(900); await shot('41-test-chat');
+  await p.goto(sol + 'preview'); await shot('42-preview');
+  await btn('Deploy solution').click(); await shot('43-deploy');
+  await btn('Deploy to Production').click(); await p.getByText(/is live on Production/).waitFor(); await shot('44-deployed');
+  await btn('Verify deployment').click(); await shot('45-verify');
+  await btn('Run verification').click(); await shot('46-verified');
+  await btn('Start monitoring').click(); await shot('47-maintain');
+  await p.goto(base + '#/demo/solutions/fernwood-shopify/maintain'); await shot('48-maintain-fernwood', true);
+});
 await step('mobile', async () => {
   const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const mp = await m.newPage();

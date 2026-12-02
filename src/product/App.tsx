@@ -90,7 +90,8 @@ export function App() {
               const work = startWork(w, client.id, t, d.estimates[t.id] ?? estimateFor(t, d.client, w.agency));
               if (d.caps[t.id]) work.config.capabilities = d.caps[t.id];
               if (d.progress[t.id]) work.progress = d.progress[t.id];
-              dest = 'solutions/' + work.id + '/explore?welcome';
+              work.stage = 'build';
+              dest = 'solutions/' + work.id + '/build?welcome';
             } else dest = 'clients/' + client.id;
             if (details.agency.trim()) w.name = details.agency.trim();
             const at = new Date().toISOString();

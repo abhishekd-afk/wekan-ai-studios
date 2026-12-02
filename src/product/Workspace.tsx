@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Download, ExternalLink, FileUp, Globe, Home as HomeIcon, LayoutGrid, Loader2, Plus, Receipt, Rocket, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, ExternalLink, FileUp, Globe, Home as HomeIcon, LayoutGrid, Loader2, Play, Plus, Receipt, Trash2, Users } from 'lucide-react';
 import { defaultCapabilities, templateById, templates, type Template } from './catalogue';
 import { Demo } from './Demo';
 import { act, startDemo, tourFor, type DemoClient } from './conversation';
@@ -7,7 +7,7 @@ import { hostOf, needs, readSite, type SiteRead } from './discovery';
 import { olderWorkspaces } from './legacy';
 import {
   blankClient, demoClientFor, estimateFor, findClient, health, latestRelease, liveRelease, matchesFor, nextStep, removeWork, startWork, upsertClient,
-  stageLabel, type Client, type Expense, type Progress, type Stage, type Work, type Workspace,
+  stageLabel, stageOf, stages, verified, type Client, type Expense, type Progress, type Stage, type Work, type Workspace,
 } from './model';
 import { emptyProgress, Opportunities, rankedFor, surfaceNoun } from './Opportunity';
 import type { Estimate } from './pricing';
@@ -23,9 +23,8 @@ type Ctx = { state: Workspace; link: (p?: string) => string; edit: Edit; mode: s
 
 const nav = [
   { path: '', label: 'Home', icon: HomeIcon, match: ['', 'home', 'account'] },
-  { path: 'clients', label: 'Clients', icon: Users, match: ['clients', 'earlier'] },
+  { path: 'clients', label: 'Clients', icon: Users, match: ['clients', 'earlier', 'solutions'] },
   { path: 'templates', label: 'Templates', icon: LayoutGrid, match: ['templates'] },
-  { path: 'solutions', label: 'Active solutions', icon: Rocket, match: ['solutions'] },
   { path: 'billing', label: 'Billing', icon: Receipt, match: ['billing'] },
 ];
 
@@ -40,7 +39,7 @@ export function WorkspacePage({ state, parts, link, edit, mode, query }: Ctx & {
   else if (section === 'templates' && a) page = <TemplateDetail key={a} {...ctx} id={a} clientId={query.get('client') ?? undefined}/>;
   else if (section === 'templates') page = <Templates {...ctx}/>;
   else if (section === 'solutions' && a) page = <SolutionRoute {...ctx} id={a} stage={b as Stage}/>;
-  else if (section === 'solutions') page = <Solutions {...ctx}/>;
+  else if (section === 'solutions') page = <Clients {...ctx}/>;
   else if (section === 'billing' && a) page = <ClientBilling key={a} {...ctx} id={a}/>;
   else if (section === 'billing') page = <Billing {...ctx}/>;
   else if (section === 'account') page = <Account {...ctx}/>;
@@ -67,20 +66,28 @@ const priority = (w: Work) => {
   if (h === 'usage') return 1;
   const l = latestRelease(w);
   if (l && (l.status === 'failed' || l.status === 'deploying')) return 2;
-  if (h === 'ok') return 9;
-  return 3 + ['deploy', 'test', 'build', 'earnings', 'explore'].indexOf(w.stage === 'maintain' ? 'deploy' : w.stage);
+  if (h === 'ok') return verified(liveRelease(w)) ? 9 : 3;
+  return 4 + (stages.length - stages.indexOf(stageOf(w)));
 };
 export const stageFor = (w: Work): Stage => {
   const h = health(w).state;
-  if (h !== 'none') return 'maintain';
+  if (h !== 'none') return verified(liveRelease(w)) || h !== 'ok' ? 'maintain' : 'verify';
   const l = latestRelease(w);
   if (l && (l.status === 'failed' || l.status === 'deploying')) return 'deploy';
-  return w.stage;
+  const s = stageOf(w);
+  return s === 'maintain' || s === 'verify' ? 'deploy' : s;
 };
 
+function Progress7({ w }: { w: Work }) {
+  const at = stages.indexOf(stageFor(w));
+  const live = Boolean(liveRelease(w));
+  return <span className="p7" role="img" aria-label={live ? 'Live' : stageLabel[stageFor(w)] + ', step ' + (at + 1) + ' of ' + stages.length}>
+    {stages.map((s, i) => <i key={s} className={i < at || (live && i <= at) ? 'done' : i === at ? 'now' : ''}/>)}</span>;
+}
+
 function Home({ state, link }: Ctx) {
-  const p = portfolio(state);
   const actions = state.work.filter(w => templateById(w.templateId) && priority(w) < 9).sort((a, b) => priority(a) - priority(b));
+  const running = state.work.filter(w => templateById(w.templateId) && priority(w) === 9);
   const untapped = state.clients.filter(c => !state.work.some(w => w.clientId === c.id)).map(c => ({ c, m: matchesFor(c)[0] })).filter(x => x.m);
   const name = (id: string) => state.clients.find(c => c.id === id)?.name ?? 'Client';
   if (!state.clients.length) return <section className="page empty-home">
@@ -91,23 +98,20 @@ function Home({ state, link }: Ctx) {
   </section>;
   const [top, ...rest] = actions;
   const topT = top && templateById(top.templateId)!;
+  const row = (w: Work) => { const t = templateById(w.templateId)!; return <li key={w.id}>
+    <a href={link('solutions/' + w.id + '/' + stageFor(w))}><span className="swatch" style={{ background: t.hue }} aria-hidden="true"/><span className="grow"><strong>{name(w.clientId)}</strong><small>{t.name}</small></span><Progress7 w={w}/><span className="muted">{nextStep(w)}</span><ArrowRight size={16} aria-hidden="true"/></a></li>; };
   return <section className="page home">
     <p className="eyebrow">{state.name}</p>
-    <h1>{top ? 'What’s next' : untapped.length ? 'Your next opportunity' : 'Everything is running'}</h1>
+    <h1>{top ? 'What’s next' : 'Everything is running'}</h1>
     {top && topT && <a className="next-card" href={link('solutions/' + top.id + '/' + stageFor(top))}>
       <span className="swatch" style={{ background: topT.hue }} aria-hidden="true"/>
-      <span className="grow"><small>{name(top.clientId)} · {topT.name}</small><strong>{nextStep(top)}</strong></span>
-      <span className="btn-primary">Open <ArrowRight size={16}/></span></a>}
-    <div className="stat-row">
-      <div className="stat"><small>Monthly recurring <Status tone="info">Projected</Status></small><strong>{usd(p.mrr)}</strong><span>from {p.live.length} live solution{p.live.length === 1 ? '' : 's'} · {usd(p.profit)} profit</span></div>
-      <div className="stat"><small>Pipeline <Status tone="idle">Estimated</Status></small><strong>{usd(p.pipelineYear)}</strong><span>year one across {p.pipeline.length} opportunit{p.pipeline.length === 1 ? 'y' : 'ies'}</span></div>
-      <div className="stat"><small>Clients</small><strong>{state.clients.length}</strong><span>{untapped.length} with an untapped opportunity</span></div>
-    </div>
-    {rest.length > 0 && <><h2 className="section-title">Also waiting on you</h2><ul className="rows">{rest.map(w => { const t = templateById(w.templateId)!; return <li key={w.id}>
-      <a href={link('solutions/' + w.id + '/' + stageFor(w))}><span className="swatch" style={{ background: t.hue }} aria-hidden="true"/><span className="grow"><strong>{name(w.clientId)}</strong><small>{t.name}</small></span><span className="muted">{nextStep(w)}</span><ArrowRight size={16} aria-hidden="true"/></a></li>; })}</ul></>}
-    {untapped.length > 0 && <><h2 className="section-title">Untapped opportunities</h2><ul className="rows">{untapped.map(({ c, m }) => <li key={c.id}>
-      <a href={link('clients/' + c.id)}><span className="swatch" style={{ background: m.template.hue }} aria-hidden="true"/><span className="grow"><strong>{c.name}</strong><small>{m.template.name}{m.confidence === 'strong' ? ' · strong fit' : ''}</small></span><span className="muted">{m.reasons[0]?.label}</span><ArrowRight size={16} aria-hidden="true"/></a></li>)}</ul></>}
-    {p.live.length > 0 && <p className="fine">Projected figures use your prices for live solutions. <a className="btn-link sm" href={link('billing')}>Open billing</a></p>}
+      <span className="grow"><small>{name(top.clientId)} · {topT.name}</small><strong>{nextStep(top)}</strong><Progress7 w={top}/></span>
+      <span className="btn-primary">Continue <ArrowRight size={16}/></span></a>}
+    <div className="start-new"><a className="btn-ghost" href={link('clients/new')}><Plus size={16}/> New client</a><a className="btn-ghost" href={link('templates')}><LayoutGrid size={16}/> Start from a template</a></div>
+    {rest.length > 0 && <><h2 className="section-title">In progress</h2><ul className="rows">{rest.map(row)}</ul></>}
+    {running.length > 0 && <><h2 className="section-title">Live</h2><ul className="rows">{running.map(row)}</ul></>}
+    {untapped.length > 0 && <><h2 className="section-title">New opportunities</h2><ul className="rows">{untapped.map(({ c, m }) => <li key={c.id}>
+      <a href={link('clients/' + c.id)}><span className="swatch" style={{ background: m.template.hue }} aria-hidden="true"/><span className="grow"><strong>{c.name}</strong><small>{m.template.name}</small></span><span className="muted">{m.reasons[0]?.label}</span><ArrowRight size={16} aria-hidden="true"/></a></li>)}</ul></>}
   </section>;
 }
 
@@ -203,7 +207,8 @@ function AddClient({ state, link, edit, templateId }: Ctx & { templateId?: strin
     let dest = '';
     edit(s => {
       const c = upsertClient(s, { ...blankClient(), name: n, website: w, origin: hostOf(w).endsWith('.example') ? 'fictional' : undefined });
-      dest = t ? 'solutions/' + startWork(s, c.id, t).id + '/explore' : 'clients/' + c.id;
+      dest = t ? 'solutions/' + startWork(s, c.id, t).id + '/build' : 'clients/' + c.id;
+      if (t) s.work.at(-1)!.stage = 'build';
     });
     location.hash = link(dest);
   }
@@ -215,7 +220,7 @@ function AddClient({ state, link, edit, templateId }: Ctx & { templateId?: strin
       <label><span>Client name</span><input autoFocus value={name} onChange={e => { setName(e.target.value); setError(''); }} placeholder="Maple & Main Salon" maxLength={120}/></label>
       <label><span>Website <small>Optional</small></span><input value={website} onChange={e => { setWebsite(e.target.value); setError(''); }} placeholder="mapleandmain.com" inputMode="url"/></label>
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="btn-primary lg">{t ? 'Add client and open the demo' : 'Add client and find opportunities'} <ArrowRight size={18}/></button>
+      <button className="btn-primary lg">{t ? 'Add client and start building' : 'Add client and find opportunities'} <ArrowRight size={18}/></button>
     </form>
     <div className="entry-foot"><FillDemo count={sampleClients.length} onFill={i => { setName(sampleClients[i].name); setWebsite(sampleClients[i].website); setError(''); }}/></div>
   </section>;
@@ -275,7 +280,7 @@ function ClientDetail({ state, link, edit, id }: Ctx & { id: string }) {
     starting.current = true;
     let wid = '';
     edit(s => { const w = startWork(s, client.id, t, estimates[t.id] ?? estimateFor(t, client, s.agency)); if (caps[t.id]) w.config.capabilities = caps[t.id]; if (progress[t.id]) w.progress = progress[t.id]; wid = w.id; });
-    location.hash = link('solutions/' + wid + '/explore');
+    location.hash = link('solutions/' + wid + '/earnings');
   };
   const host = hostOf(client.website);
   return <section className="page client-page">
@@ -283,7 +288,7 @@ function ClientDetail({ state, link, edit, id }: Ctx & { id: string }) {
     <div className="page-head"><div><h1>{client.name}</h1>{host && <p className="lede">{client.origin === 'fictional' || host.endsWith('.example') ? <><Globe size={14}/> {host} · fictional</> : <a href={'https://' + host} target="_blank" rel="noreferrer"><Globe size={14}/> {host} <ExternalLink size={12}/></a>}</p>}</div>
       {work.some(w => liveRelease(w)) && <a className="btn-ghost sm" href={link('billing/' + client.id)}>Billing for {client.name}</a>}</div>
     {work.length > 0 && <><h2 className="section-title">Solutions</h2><ul className="rows">{work.map(w => { const t = templateById(w.templateId)!; const live = liveRelease(w); return <li key={w.id}>
-      <a href={link('solutions/' + w.id + '/' + stageFor(w))}><span className="swatch" style={{ background: t.hue }} aria-hidden="true"/><span className="grow"><strong>{t.name}</strong><small>{live ? 'Live v' + live.version : stageLabel[w.stage]}</small></span><span className="muted">{nextStep(w)}</span><ArrowRight size={16} aria-hidden="true"/></a></li>; })}</ul></>}
+      <a href={link('solutions/' + w.id + '/' + stageFor(w))}><span className="swatch" style={{ background: t.hue }} aria-hidden="true"/><span className="grow"><strong>{t.name}</strong><small>{live ? 'Live v' + live.version : stageLabel[stageFor(w)]}</small></span><Progress7 w={w}/><span className="muted">{nextStep(w)}</span><ArrowRight size={16} aria-hidden="true"/></a></li>; })}</ul></>}
     <details className="client-facts-panel">
       <summary>What we know about {client.name}</summary>
       <div className="client-facts">
@@ -320,15 +325,32 @@ function Snippet({ t }: { t: Template }) {
   return <div className="snippet" aria-hidden="true">{lines.user && <p className="u">{lines.user}</p>}{lines.bot && <p className="b">{lines.bot}</p>}</div>;
 }
 
+function Walkthrough({ t, link, onClose }: { t: Template; link: Ctx['link']; onClose: () => void }) {
+  const [play, setPlay] = useState(0);
+  useEffect(() => { const id = window.setTimeout(() => setPlay(1), 50); return () => clearTimeout(id); }, []);
+  return <>
+    <p className="video-note">Video placeholder · a recorded walkthrough will play here. For now, the template’s interactive walkthrough runs on sample data.</p>
+    <Demo t={t} client={sampleClient(t)} caps={defaultCapabilities(t)} assistantName="Assistant" approval variant="compact" play={play}/>
+    <div className="actions"><a className="btn-primary lg" href={link('clients/new/' + t.id)} onClick={onClose}>Start building <ArrowRight size={18}/></a><a className="btn-link sm" href={link('templates/' + t.id)} onClick={onClose}>Template details</a></div>
+  </>;
+}
+
 function Templates({ link }: Ctx) {
+  const [open, setOpen] = useState<Template>();
   return <section className="page">
-    <div className="page-head"><div><h1>Templates</h1><p className="lede">Seven solutions, each with a working demo you can show a client today.</p></div></div>
-    <ul className="template-grid">{templates.map(t => { const r = economics(t, defaultCapabilities(t), defaultEstimate(t)); return <li key={t.id} style={{ ['--hue' as string]: t.hue }}>
-      <a href={link('templates/' + t.id)}>
+    <div className="page-head"><div><h1>Templates</h1><p className="lede">Watch one, then start building it for a client.</p></div></div>
+    <ul className="template-grid video-grid">{templates.map(t => <li key={t.id} style={{ ['--hue' as string]: t.hue }}>
+      <button type="button" className="thumb" onClick={() => setOpen(t)} aria-label={'Play walkthrough: ' + t.name}>
         <Snippet t={t}/>
-        <span className="tpl-text"><strong>{t.name}</strong><small>{t.tagline}</small><span className="tpl-meta">{t.surfaceLabel} · {usd(r.setupPrice)} + {usd(r.monthlyPrice)}/mo starting estimate</span></span>
-      </a></li>; })}</ul>
-    <p className="fine">Starting estimates use editable, illustrative labour rates and published model and hosting prices. Change them per client.</p>
+        <span className="play" aria-hidden="true"><Play size={26} fill="currentColor"/></span>
+        <span className="thumb-tag">Video placeholder</span>
+        <span className="thumb-len">{tourFor(t.id).length} steps</span>
+      </button>
+      <a className="tpl-title" href={link('templates/' + t.id)}><strong>{t.name}</strong><small>{t.tagline}</small></a>
+    </li>)}</ul>
+    <Dialog open={Boolean(open)} onClose={() => setOpen(undefined)} title={open?.name ?? ''}>
+      {open && <Walkthrough key={open.id} t={open} link={link} onClose={() => setOpen(undefined)}/>}
+    </Dialog>
   </section>;
 }
 
@@ -348,7 +370,7 @@ function TemplateDetail({ state, link, id, clientId }: Ctx & { id: string; clien
       <span className="spacer"/>
       {client ? existing ? <a className="btn-primary" href={link('solutions/' + existing.id + '/' + stageFor(existing))}>Open {client.name}’s solution <ArrowRight size={16}/></a>
         : <a className="btn-primary" href={link('clients/' + client.id)}>See the fit for {client.name} <ArrowRight size={16}/></a>
-        : <a className="btn-primary" href={link('clients/new/' + t.id)}>Use for a client <ArrowRight size={16}/></a>}
+        : <a className="btn-primary" href={link('clients/new/' + t.id)}>Start building <ArrowRight size={16}/></a>}
     </div>
     <Demo key={forClient} t={t} client={client ? demoClientFor(client) : sampleClient(t)} caps={caps} assistantName={client ? client.name + ' assistant' : 'Assistant'} approval site={client?.site} share=""/>
     <div className="facts-grid">
@@ -366,29 +388,13 @@ function TemplateDetail({ state, link, id, clientId }: Ctx & { id: string; clien
 
 /* ---------------- Solutions ---------------- */
 
-function Solutions({ state, link }: Ctx) {
-  const p = portfolio(state);
-  const name = (id: string) => state.clients.find(c => c.id === id)?.name ?? 'Client';
-  const row = (x: typeof p.rows[number]) => { const h = health(x.w); return <li key={x.w.id}><a href={link('solutions/' + x.w.id + '/' + stageFor(x.w))}>
-    <span className="swatch" style={{ background: x.t.hue }} aria-hidden="true"/><span className="grow"><strong>{name(x.w.clientId)}</strong><small>{x.t.name}</small></span>
-    {x.live ? <><span className="muted">{usd(x.r.monthlyPrice)}/mo · v{x.live.version}</span><Status tone={h.state === 'ok' ? 'ok' : 'warn'}>{h.label}</Status></> : <><span className="muted">{nextStep(x.w)}</span><Status tone="idle">{stageLabel[x.w.stage]}</Status></>}
-    <ArrowRight size={16} aria-hidden="true"/></a></li>; };
-  return <section className="page">
-    <div className="page-head"><div><h1>Active solutions</h1><p className="lede">Everything you’re building or running, from first demo to live operations.</p></div></div>
-    {!p.rows.length && <div className="empty"><p>No solutions yet. Start from a client or a template.</p><a className="btn-primary" href={link('clients/new')}>Add a client</a></div>}
-    {p.live.length > 0 && <><h2 className="section-title">Live</h2><ul className="rows">{p.live.map(row)}</ul></>}
-    {p.pipeline.length > 0 && <><h2 className="section-title">In progress</h2><ul className="rows">{p.pipeline.map(row)}</ul></>}
-  </section>;
-}
-
 function SolutionRoute({ state, link, edit, id, stage, mode, query }: Ctx & { id: string; stage?: Stage }) {
   const w = state.work.find(x => x.id === id);
   const t = w && templateById(w.templateId);
   const client = w && state.clients.find(c => c.id === w.clientId);
-  if (!w || !t || !client) return <section className="page"><h1>Solution not found</h1><p className="lede">It may have been removed, or this link belongs to another workspace.</p><a className="btn-primary" href={link('solutions')}>Active solutions</a></section>;
-  const valid: Stage[] = ['explore', 'earnings', 'build', 'test', 'deploy', 'maintain'];
-  const s = valid.includes(stage as Stage) ? stage as Stage : stageFor(w);
-  return <Solution key={w.id} w={w} t={t} client={client} state={state} stage={s} link={p => link(p)} mode={mode} welcome={query.has('welcome') && s === 'explore'}
+  if (!w || !t || !client) return <section className="page"><h1>Solution not found</h1><p className="lede">It may have been removed, or this link belongs to another workspace.</p><a className="btn-primary" href={link('clients')}>Clients</a></section>;
+  const s = (stage as string) === 'explore' ? 'earnings' : stages.includes(stage as Stage) ? stage as Stage : stageFor(w);
+  return <Solution key={w.id} w={w} t={t} client={client} state={state} stage={s} link={p => link(p)} mode={mode} welcome={query.has('welcome')} focus={query.get('focus') ?? undefined}
     change={fn => edit(st => { const x = st.work.find(y => y.id === id); if (x) { fn(x); x.updatedAt = new Date().toISOString(); } })}
     remove={() => { let ok = false; edit(st => { ok = removeWork(st, id); }); if (ok) location.hash = link('clients/' + client.id); }}/>;
 }
@@ -424,13 +430,13 @@ function Billing({ state, link }: Ctx) {
         <div><dt>One-time profit</dt><dd className={setupProfit < 0 ? 'neg' : ''}>{usd(setupProfit)}<small>{pct(setup ? setupProfit / setup * 100 : null)}</small></dd></div>
       </dl>
     </div>
-    {!ledgers.length && <div className="empty"><p>No billable clients yet. Opportunities count once they’re tested and deployed.</p><a className="btn-primary" href={link('solutions')}>Active solutions</a></div>}
+    {!ledgers.length && <div className="empty"><p>No billable clients yet. Opportunities count once they’re tested and deployed.</p><a className="btn-primary" href={link('clients')}>Go to clients</a></div>}
     {ledgers.length > 0 && <ul className="profit-rows">{ledgers.map(({ c, l }) => { const max = Math.max(...ledgers.map(x => x.l.monthlyRevenue), 1); return <li key={c.id}><a href={link('billing/' + c.id)}>
       <span className="grow"><strong>{c.name}</strong><small>{l.rows.map(x => x.t.name).join(', ')}</small></span>
       <span className="pr-bar" aria-hidden="true"><i className="cost" style={{ width: Math.min(l.monthlyCost, l.monthlyRevenue || l.monthlyCost) / max * 100 + '%' }}/><i className="profit" style={{ width: Math.max(0, l.monthlyProfit) / max * 100 + '%' }}/></span>
       <span className="pr-num"><strong className={l.monthlyProfit < 0 ? 'neg' : ''}>{usd(l.monthlyProfit)}</strong><small>/mo · {pct(l.monthlyMargin)}</small></span>
       <ArrowRight size={16} aria-hidden="true"/></a></li>; })}</ul>}
-    {p.pipeline.length > 0 && <Disclosure title={'Pipeline, not counted (' + p.pipeline.length + ')'}><ul className="plain">{p.pipeline.map(x => <li key={x.w.id}><a href={link('solutions/' + x.w.id + '/' + stageFor(x.w))}>{name(x.w.clientId)} · {x.t.name}</a>: {usd(x.r.setupPrice)} setup + {usd(x.r.monthlyPrice)}/month estimated. {stageLabel[x.w.stage]}.</li>)}</ul></Disclosure>}
+    {p.pipeline.length > 0 && <Disclosure title={'Pipeline, not counted (' + p.pipeline.length + ')'}><ul className="plain">{p.pipeline.map(x => <li key={x.w.id}><a href={link('solutions/' + x.w.id + '/' + stageFor(x.w))}>{name(x.w.clientId)} · {x.t.name}</a>: {usd(x.r.setupPrice)} setup + {usd(x.r.monthlyPrice)}/month estimated. {stageLabel[stageFor(x.w)]}.</li>)}</ul></Disclosure>}
     <BasisLegend/>
   </section>;
 }

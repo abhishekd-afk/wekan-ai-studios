@@ -318,9 +318,14 @@ await journey('demo workspace billing: agency overview and client view with expe
   assert.equal((await stored(p, 'demo')).expenses.length, 0);
 });
 
-await journey('demo maintain: incident recovery stays simulated', async p => {
+await journey('demo maintain: healthy by default, practice incident recovery stays simulated', async p => {
   await p.goto(base + '#/demo/solutions/harbor-requests/maintain');
-  await text(p, 'Approvals delayed');
+  await heading(p, /is running/);
+  assert.equal(await p.locator('.incident').count(), 0, 'no incident by default');
+  await p.getByText('Practice: incidents and traffic').click();
+  await click(p, 'Simulate an incident');
+  await text(p, 'stopped responding');
+  await text(p, 'Practice incident');
   await click(p, 'Reconnect (simulated)');
   await click(p, 'Run health check');
   await text(p, 'Incident resolved');
@@ -332,14 +337,15 @@ await journey('template-first build, blocked tests, recovery and idempotent depl
   assert.equal(await p.locator('.template-grid li').count(), 7);
   await p.getByRole('link', { name: /Lead Qualification & Booking Desk/ }).click();
   await heading(p, 'Lead Qualification & Booking Desk');
-  await click(p, /Use for a client/).catch(() => p.getByRole('link', { name: /Use for a client/ }).click());
+  await p.getByRole('link', { name: /Start building/ }).click();
   await field(p, 'Client name').fill('Birch Dental');
   await field(p, 'Website').fill('birchdental.example');
   await click(p, /Add client and/);
-  await p.waitForURL(/explore/);
-  await p.goto(p.url().replace('/explore', '/deploy'));
+  await p.waitForURL(/\/build/);
+  await heading(p, 'Build');
+  await p.goto(p.url().replace('/build', '/deploy'));
   await text(p, 'Deployment stays locked');
-  await p.getByRole('link', { name: /Build/ }).first().click();
+  await p.locator('.lifecycle').getByRole('link', { name: /Build/ }).click();
   await heading(p, 'Build');
   await click(p, 'Fill demo data');
   await p.getByRole('switch', { name: /Update the CRM/ }).click();
@@ -348,7 +354,10 @@ await journey('template-first build, blocked tests, recovery and idempotent depl
   await heading(p, 'Test');
   await click(p, 'Run tests');
   await text(p, /must be fixed before deployment/);
+  await p.locator('.case.fail').first().waitFor();
+  await p.getByText('Expected').first().waitFor();
   await p.getByRole('link', { name: /Connect Booking calendar/ }).first().click();
+  await p.getByRole('tab', { name: /Integrations/, selected: true }).waitFor();
   await heading(p, 'Build');
   for (let i = 0; i < 3 && await p.getByRole('button', { name: 'Connect sandbox' }).count(); i++) {
     await click(p, 'Connect sandbox');
@@ -358,16 +367,74 @@ await journey('template-first build, blocked tests, recovery and idempotent depl
   await click(p, 'Run tests');
   await click(p, 'Run tests');
   await text(p, 'Ready to deploy');
-  await click(p, 'Review deployment');
+  await p.locator('.case', { hasText: 'Complete customer journey' }).click();
+  await p.getByText('Execution details').click();
+  await p.locator('.trace-steps').waitFor();
+  await click(p, 'Preview the solution');
+  await heading(p, 'Preview');
+  await text(p, 'Pre-deployment preview');
+  await click(p, 'Deploy solution');
+  await heading(p, 'Deploy');
   await p.getByText('Practice: what a failure looks like').click();
   await p.getByLabel('Fail at step').selectOption({ label: 'Provision hosting' });
-  await button(p, 'Deploy solution').dblclick();
+  await button(p, 'Deploy to Production').dblclick();
   await text(p, /Retry from “Provision hosting”/);
   await click(p, /Retry from/);
-  await text(p, /is live in simulation/);
-  const w = (await stored(p, 'workspace')).work[0];
+  await text(p, /is live on Production in simulation/);
+  let w = (await stored(p, 'workspace')).work[0];
   assert.equal(w.releases.length, 1, 'retry reused the same version');
   assert.equal(w.releases[0].status, 'live');
+  assert.equal(w.previewed !== undefined, true, 'preview recorded');
+  await click(p, 'Verify deployment');
+  await text(p, 'Deployed · Production · v1');
+  await click(p, 'Run verification');
+  await text(p, 'All checks passed');
+  await click(p, 'Start monitoring');
+  await heading(p, /is running/);
+  w = (await stored(p, 'workspace')).work[0];
+  assert.ok(w.releases[0].verification.results.every(r => r.passed), 'verification computed and passed');
+});
+
+await journey('staging first, then promote to production; billing counts production only', async p => {
+  await p.goto(base + '#/demo/solutions/lark-onboarding/deploy');
+  await p.getByRole('radio', { name: /Staging/ }).click();
+  await click(p, 'Deploy to Staging');
+  await text(p, /is live on Staging in simulation/);
+  await click(p, 'Verify deployment');
+  await text(p, 'Deployed · Staging · v1');
+  await click(p, 'Run verification');
+  await click(p, 'Promote to Production');
+  await p.getByRole('radio', { name: /Production/, checked: true }).waitFor();
+  const d = await stored(p, 'demo');
+  assert.equal(d.work.find(w => w.id === 'lark-onboarding').releases[0].env, 'staging');
+  await p.goto(base + '#/demo/billing');
+  await text(p, 'Pipeline, not counted (2)');
+});
+
+await journey('navigation: four destinations, solutions live under Clients, Home resumes work', async p => {
+  await p.goto(base + '#/demo');
+  const items = await p.locator('.sidebar nav a').allInnerTexts();
+  assert.deepEqual(items.map(x => x.trim()), ['Home', 'Clients', 'Templates', 'Billing']);
+  await heading(p, 'What’s next');
+  await p.locator('.next-card').click();
+  await p.locator('.lifecycle').waitFor();
+  assert.equal(await p.locator('.sidebar a[aria-current="page"]').innerText(), 'Clients');
+  await p.locator('.crumbs a').first().click();
+  await heading(p, 'Clients');
+  await p.goto(base + '#/demo/solutions');
+  await heading(p, 'Clients');
+});
+
+await journey('template library: video thumbnails open a labelled walkthrough with Start building', async p => {
+  await p.goto(base + '#/demo/templates');
+  assert.equal(await p.locator('.thumb').count(), 7);
+  assert.equal(await p.locator('.thumb-tag', { hasText: 'Video placeholder' }).count(), 7);
+  await p.getByRole('button', { name: /Play walkthrough: Lead Qualification/ }).click();
+  await text(p, 'Video placeholder · a recorded walkthrough will play here');
+  await p.locator('dialog .msg.user').first().waitFor();
+  await p.locator('dialog').getByRole('link', { name: /Start building/ }).click();
+  await p.waitForURL(/clients\/new\/leads/);
+  await heading(p, /Who is the Lead Qualification/);
 });
 
 await journey('client import is staged for review and skips duplicates', async p => {

@@ -3,6 +3,8 @@ import { discover, fictionalRead, fictionalSites, hostOf, kindOf, type SiteRead 
 import { defaultEstimate, type Builder, type Estimate, type ModelId } from './pricing';
 import type { DemoClient } from './conversation';
 import { answerEvidence, valueOverrides, type Answers } from './intake';
+import type { Trace } from './conversation';
+import { exercised, runScenarios, suiteContext } from './suite';
 
 export type Mode = 'onboarding' | 'workspace' | 'demo';
 export type AgencyFocus = 'web' | 'marketing' | 'ecommerce' | 'software' | 'automation';
@@ -21,11 +23,13 @@ export type Config = {
   dataAccess: boolean;
   connections: Record<string, Connection>;
 };
-export type Stage = 'explore' | 'earnings' | 'build' | 'test' | 'deploy' | 'maintain';
-export type TestResult = { id: string; group: string; name: string; expected: string; actual: string; passed: boolean; critical: boolean; why: string; fix?: string };
+export type Stage = 'earnings' | 'build' | 'test' | 'preview' | 'deploy' | 'verify' | 'maintain';
+export type Env = 'development' | 'staging' | 'production';
+export type TestResult = { id: string; group: string; name: string; expected: string; actual: string; passed: boolean; critical: boolean; why: string; fix?: string; trace?: Trace };
+export type Check = { name: string; passed: boolean; actual: string };
 export type TestRun = { fingerprint: string; at: string; results: TestResult[] };
 export type ReleaseStatus = 'deploying' | 'failed' | 'live' | 'superseded';
-export type Release = { version: number; fingerprint: string; config: Config; model: ModelId; status: ReleaseStatus; step: number; failedStep?: number; startedAt: string; finishedAt?: string };
+export type Release = { version: number; fingerprint: string; config: Config; model: ModelId; status: ReleaseStatus; step: number; failedStep?: number; startedAt: string; finishedAt?: string; env?: Env; verification?: { at: string; results: Check[] } };
 export type UsageRecord = { period: string; units: number; errors: number; availability: number };
 export type Incident = { id: string; title: string; detail: string; integration?: string; opened: string; reconnected?: boolean; resolved?: string };
 export type LogEntry = { at: string; text: string };
@@ -33,6 +37,8 @@ export type Work = {
   id: string; clientId: string; templateId: string; createdAt: string; updatedAt: string; stage: Stage;
   config: Config; estimate: Estimate; tests?: TestRun; releases: Release[];
   usage?: UsageRecord[]; usageIsSample?: boolean; incidents?: Incident[]; log?: LogEntry[]; progress?: Progress;
+  /** Fingerprint of the configuration last experienced in the pre-deployment preview. */
+  previewed?: string;
 };
 export type DraftStage = 'client' | 'reading' | 'questions' | 'extra' | 'opportunities' | 'try' | 'economics' | 'save';
 export type Section = 'problem' | 'how' | 'try' | 'understand' | 'ask';
@@ -51,8 +57,13 @@ export type Account = { method: 'google-simulated' | 'local'; name: string; emai
 export type Expense = { id: string; clientId: string; workId?: string; label: string; amount: number; kind: 'one-time' | 'monthly'; at: string };
 export type Workspace = { version: 8; name: string; agency: Agency; clients: Client[]; work: Work[]; draft?: Draft; ready?: boolean; account?: Account; expenses?: Expense[] };
 
-export const stages: Stage[] = ['explore', 'earnings', 'build', 'test', 'deploy', 'maintain'];
-export const stageLabel: Record<Stage, string> = { explore: 'Explore', earnings: 'Economics', build: 'Build', test: 'Test', deploy: 'Deploy', maintain: 'Maintain' };
+export const stages: Stage[] = ['earnings', 'build', 'test', 'preview', 'deploy', 'verify', 'maintain'];
+export const stageLabel: Record<Stage, string> = { earnings: 'Economics', build: 'Build', test: 'Test', preview: 'Preview', deploy: 'Deploy', verify: 'Verify', maintain: 'Maintain' };
+export const envs: Env[] = ['development', 'staging', 'production'];
+export const envLabel: Record<Env, string> = { development: 'Development', staging: 'Staging', production: 'Production' };
+export const envOf = (r: Release): Env => r.env ?? 'production';
+/** Earlier builds stored an “explore” stage; it now opens Economics. */
+export const stageOf = (w: Work): Stage => stages.includes(w.stage) ? w.stage : 'earnings';
 export const deploySteps = ['Package the configuration', 'Provision hosting', 'Apply connections and secrets', 'Post-deployment health check'];
 
 const now = () => new Date().toISOString();
@@ -113,7 +124,7 @@ export function startWork(state: Workspace, clientId: string, t: Template, estim
   if (existing) return existing;
   const client = state.clients.find(c => c.id === clientId);
   const work: Work = {
-    id: id(), clientId, templateId: t.id, createdAt: now(), updatedAt: now(), stage: 'explore',
+    id: id(), clientId, templateId: t.id, createdAt: now(), updatedAt: now(), stage: 'earnings',
     config: defaultConfig(t, client), estimate: estimate ?? defaultEstimate(t, builderFor(state.agency)), releases: [],
   };
   state.work = [...state.work, work];
@@ -143,20 +154,26 @@ export function runTests(w: Work, t: Template, inject?: 'timeout'): TestResult[]
   const conn = (needs?: string) => needs ? c.connections[needs] ?? 'none' : 'sandbox';
   const integrationName = (needs?: string) => t.integrations.find(i => i.id === needs)?.name ?? '';
   const results: TestResult[] = [];
+  const ctx = suiteContext(t, c.capabilities, c.assistantName, c.approval);
+  const seen = exercised(ctx);
+  const scenarios = runScenarios(ctx);
+  const journey = scenarios.find(x => x.id === 'scenario-journey')!;
+  results.push({ id: journey.id, group: 'Functional', name: journey.name, expected: journey.expected, actual: journey.actual, passed: journey.passed, critical: true, trace: journey.trace, why: 'This is the conversation the client’s customers will have.', fix: journey.passed ? undefined : 'Run tests again' });
   caps.forEach((cap, index) => {
     const state = conn(cap.needs);
     const timeout = inject === 'timeout' && index === 0;
     results.push({
-      id: 'journey-' + cap.id, group: 'User journeys', name: cap.name, expected: cap.test, critical: true,
+      id: 'journey-' + cap.id, group: 'Functional', name: cap.name, expected: cap.test, critical: true, trace: timeout ? undefined : seen.get(cap.id),
       passed: state === 'sandbox' && !timeout,
       actual: timeout ? 'The sample conversation timed out after 10 seconds.'
-        : state === 'sandbox' ? 'Behaved as expected with sandbox data.'
+        : state === 'sandbox' ? (seen.has(cap.id) ? 'Ran in the sample conversation and behaved as expected.' : 'Configured; not reached by the guided conversation.')
         : state === 'unavailable' ? integrationName(cap.needs) + ' isn’t available for this client, so this step can’t run.'
         : 'Waiting for a sandbox connection to ' + integrationName(cap.needs) + '.',
       why: timeout ? 'Slow responses lose customers. Re-run the test; if it repeats, reduce the tools called per conversation.' : 'Customers will hit this step in normal use.',
       fix: timeout ? 'Run tests again' : state === 'none' ? 'Connect ' + integrationName(cap.needs) : state === 'unavailable' ? 'Remove ' + cap.name + ' or pick another system' : undefined,
     });
   });
+  for (const x of scenarios.filter(x => x.id !== 'scenario-journey')) results.push({ id: x.id, group: 'Edge cases', name: x.name, expected: x.expected, actual: x.actual, passed: x.passed, critical: true, trace: x.trace, why: 'Real customers send unclear messages, change their minds and hit outages.' });
   for (const i of requiredIntegrations(t, c.capabilities)) {
     const state = conn(i.id);
     results.push({
@@ -168,20 +185,20 @@ export function runTests(w: Work, t: Template, inject?: 'timeout'): TestResult[]
     });
   }
   results.push({
-    id: 'permissions', group: 'Permissions and data access', name: 'Client approved data access', critical: true,
+    id: 'permissions', group: 'Permissions', name: 'Client approved data access', critical: true,
     expected: 'The client has approved the access listed for each connection.', passed: c.dataAccess,
     actual: c.dataAccess ? 'Approval recorded by your agency.' : 'No approval recorded.',
     why: 'Connecting client systems without written approval puts the relationship and their data at risk.', fix: c.dataAccess ? undefined : 'Record client approval',
   });
   results.push({
-    id: 'failure', group: 'Failure handling', name: 'Escalation when something goes wrong', critical: true,
+    id: 'failure', group: 'Permissions', name: 'Escalation when something goes wrong', critical: true,
     expected: 'Errors and requests the assistant can’t handle reach a named person.', passed: validEmail(c.contact),
     actual: validEmail(c.contact) ? 'A simulated failure was routed to ' + c.contact.trim() + '.' : 'No valid escalation email.',
     why: 'Without an owner, failures go unnoticed until the client complains.', fix: validEmail(c.contact) ? undefined : 'Add an escalation email',
   });
   if (caps.some(x => x.consequential)) {
     results.push({
-      id: 'approval', group: 'Human approval', name: 'Approval before consequential actions', critical: true,
+      id: 'approval', group: 'Permissions', name: 'Approval before consequential actions', critical: true,
       expected: 'Bookings, sends, record changes and executed actions wait for a person to confirm.', passed: c.approval,
       actual: c.approval ? 'An unconfirmed action was held until approved.' : 'Actions run without confirmation.',
       why: 'An unconfirmed action can book, send or change something the client can’t undo.', fix: c.approval ? undefined : 'Turn approval back on',
@@ -200,8 +217,11 @@ export function runTests(w: Work, t: Template, inject?: 'timeout'): TestResult[]
 export const blocking = (results: TestResult[]) => results.filter(r => r.critical && !r.passed);
 export const currentTests = (w: Work) => w.tests && w.tests.fingerprint === fingerprint(w) ? w.tests : undefined;
 export const deployable = (w: Work) => { const tests = currentTests(w); return Boolean(tests && blocking(tests.results).length === 0); };
-export const liveRelease = (w: Work) => [...w.releases].reverse().find(r => r.status === 'live');
-export const latestRelease = (w: Work) => w.releases.at(-1);
+/** The release running in an environment. Billing, health and maintenance use Production only. */
+export const liveRelease = (w: Work, env: Env = 'production') => [...w.releases].reverse().find(r => r.status === 'live' && envOf(r) === env);
+export const latestRelease = (w: Work, env?: Env) => [...w.releases].reverse().find(r => !env || envOf(r) === env);
+export const verified = (r?: Release) => Boolean(r?.verification && r.verification.results.every(x => x.passed));
+export const previewed = (w: Work) => w.previewed === fingerprint(w);
 
 export function recordTests(w: Work, t: Template, inject?: 'timeout') {
   w.tests = { fingerprint: fingerprint(w), at: now(), results: runTests(w, t, inject) };
@@ -214,10 +234,10 @@ export function log(w: Work, text: string) {
 }
 
 /** Starts a deployment, or resumes the failed or interrupted one for the same configuration. Returns undefined when nothing should start. */
-export function beginDeploy(w: Work) {
+export function beginDeploy(w: Work, env: Env = 'production') {
   if (!deployable(w)) return undefined;
   const fp = fingerprint(w);
-  const latest = latestRelease(w);
+  const latest = latestRelease(w, env);
   if (latest && latest.fingerprint === fp && latest.status === 'live') return undefined;
   if (latest && latest.fingerprint === fp && (latest.status === 'failed' || latest.status === 'deploying')) {
     latest.status = 'deploying';
@@ -228,9 +248,9 @@ export function beginDeploy(w: Work) {
   }
   if (latest && (latest.status === 'deploying' || latest.status === 'failed')) latest.status = 'superseded';
   const version = Math.max(0, ...w.releases.map(r => r.version)) + 1;
-  const release: Release = { version, fingerprint: fp, config: structuredClone(w.config), model: w.estimate.model, status: 'deploying', step: 0, startedAt: now() };
+  const release: Release = { version, fingerprint: fp, config: structuredClone(w.config), model: w.estimate.model, status: 'deploying', step: 0, startedAt: now(), env };
   w.releases = [...w.releases, release];
-  log(w, 'Started deploying version ' + version + '.');
+  log(w, 'Started deploying version ' + version + ' to ' + envLabel[env] + '.');
   return release;
 }
 
@@ -245,12 +265,35 @@ export function advanceDeploy(w: Work, version: number, fail: boolean) {
   }
   release.step += 1;
   if (release.step >= deploySteps.length) {
-    for (const r of w.releases) if (r.status === 'live' && r.version !== version) r.status = 'superseded';
+    for (const r of w.releases) if (r.status === 'live' && r.version !== version && envOf(r) === envOf(release)) r.status = 'superseded';
     release.status = 'live';
     release.finishedAt = now();
-    w.stage = 'maintain';
-    log(w, 'Version ' + version + ' passed its health check and is live in simulation.');
+    w.stage = 'verify';
+    log(w, 'Version ' + version + ' passed its health check and is live on ' + envLabel[envOf(release)] + ' in simulation.');
   }
+}
+
+/** Checks the deployed configuration itself, not the draft. */
+export function verifyRelease(w: Work, t: Template, release: Release) {
+  const c = release.config;
+  const journey = runScenarios(suiteContext(t, c.capabilities, c.assistantName, c.approval)).find(x => x.id === 'scenario-journey')!;
+  const needed = requiredIntegrations(t, c.capabilities);
+  const results: Check[] = [
+    { name: 'Health check', passed: release.status === 'live', actual: release.status === 'live' ? 'Passed as the last deployment step.' : 'The release isn’t live.' },
+    { name: 'Matches the tested configuration', passed: w.tests?.fingerprint === release.fingerprint, actual: w.tests?.fingerprint === release.fingerprint ? 'The deployed configuration is the one that passed its tests.' : 'The deployed configuration differs from the last test run.' },
+    { name: 'Customer journey on the deployed version', passed: journey.passed, actual: journey.actual },
+    { name: 'Connections', passed: needed.every(i => c.connections[i.id] === 'sandbox'), actual: needed.length ? needed.map(i => i.name + ': ' + (c.connections[i.id] === 'sandbox' ? 'sandbox responding' : 'not connected')).join(' · ') : 'No external connections needed.' },
+    { name: 'Escalation route', passed: validEmail(c.contact), actual: validEmail(c.contact) ? 'Failures reach ' + c.contact.trim() + '.' : 'No valid escalation email.' },
+  ];
+  release.verification = { at: now(), results };
+  log(w, 'Verified version ' + release.version + ' on ' + envLabel[envOf(release)] + ': ' + (verified(release) ? 'all checks passed.' : results.filter(x => !x.passed).length + ' check(s) failed.'));
+  return release.verification;
+}
+
+export function simulateIncident(w: Work, t: Template) {
+  const integration = requiredIntegrations(t, liveRelease(w)?.config.capabilities ?? w.config.capabilities)[0];
+  w.incidents = [...(w.incidents ?? []), { id: 'practice-' + Date.now(), title: (integration?.name ?? 'A connection') + ' stopped responding', detail: 'Practice incident: requests that need ' + (integration?.name ?? 'this connection') + ' are queued, not lost, until it reconnects.', integration: integration?.id, opened: now() }];
+  log(w, 'Started a practice incident.');
 }
 
 export function health(w: Work) {
@@ -266,14 +309,15 @@ export function nextStep(w: Work) {
   const h = health(w);
   if (h.state === 'attention') return 'Resolve the open incident';
   if (h.state === 'usage') return 'Review pricing for higher usage';
-  if (h.state === 'ok') return fingerprint(w) !== liveRelease(w)?.fingerprint ? 'Deploy your draft changes' : 'Running smoothly';
+  const live = liveRelease(w);
+  if (h.state === 'ok' && !verified(live)) return 'Verify the deployment';
+  if (h.state === 'ok') return fingerprint(w) !== live?.fingerprint ? 'Deploy your draft changes' : 'Running smoothly';
   const latest = latestRelease(w);
   if (latest?.status === 'failed' || latest?.status === 'deploying') return 'Resume the deployment';
-  if (deployable(w)) return 'Deploy the solution';
+  if (deployable(w)) return previewed(w) ? 'Deploy the solution' : 'Preview the solution';
   if (w.tests) return 'Fix failing tests';
-  if (w.stage === 'build' || w.stage === 'test') return 'Finish configuration and run tests';
-  if (w.stage === 'earnings') return 'Confirm your pricing';
-  return 'Explore the solution';
+  if (stageOf(w) === 'build' || stageOf(w) === 'test') return 'Finish configuration and run tests';
+  return 'Confirm pricing and start building';
 }
 
 export function simulateTraffic(w: Work) {
@@ -313,7 +357,11 @@ export function demoWorkspace(): Workspace {
     const release = beginDeploy(w)!;
     for (let i = 0; i < deploySteps.length; i++) advanceDeploy(w, release.version, false);
     release.startedAt = date; release.finishedAt = date;
-    w.log = [{ at: date, text: 'Version 1 passed its health check and is live in simulation.' }];
+    verifyRelease(w, t, release);
+    release.verification!.at = date;
+    w.stage = 'maintain';
+    w.previewed = fingerprint(w);
+    w.log = [{ at: date, text: 'Version 1 passed its health check and is live on Production in simulation.' }, { at: date, text: 'Verified version 1 on Production: all checks passed.' }];
   };
 
   const fern = add('fernwood.example');
@@ -322,7 +370,7 @@ export function demoWorkspace(): Workspace {
   fw.id = 'fernwood-shopify';
   fw.estimate.setupPrice = 4800; fw.estimate.monthlyPrice = 450;
   ship(fw, shop, '2026-09-20T10:00:00.000Z');
-  fw.usage = months(3000, 3).map((u, i) => i === 2 ? { ...u, units: 7200 } : u);
+  fw.usage = months(Math.round(fw.estimate.volume * 0.62), 3);
   fw.usageIsSample = true;
 
   const harbor = add('harbor.example');
@@ -331,9 +379,8 @@ export function demoWorkspace(): Workspace {
   hw.id = 'harbor-requests';
   hw.estimate.setupPrice = 5200; hw.estimate.monthlyPrice = 600;
   ship(hw, req, '2026-10-12T10:00:00.000Z');
-  hw.usage = months(850, 2);
+  hw.usage = months(Math.round(hw.estimate.volume * 0.7), 2);
   hw.usageIsSample = true;
-  hw.incidents = [{ id: 'directory-token', title: 'Approvals delayed: directory connection expired', detail: 'Since 08:40, 6 requests waited for an approver because the identity directory token expired. Requests are queued, not lost.', integration: 'directory', opened: '2026-12-02T08:40:00.000Z' }];
 
   const field = add('fieldnote.example');
   const leads = templateById('leads')!;
@@ -345,11 +392,9 @@ export function demoWorkspace(): Workspace {
   const onboard = templateById('onboarding')!;
   const lw = startWork(state, lark.id, onboard);
   lw.id = 'lark-onboarding';
-  lw.stage = 'test';
-  lw.config.contact = 'ops@alder.example';
-  lw.config.dataAccess = true;
-  lw.config.connections = { storage: 'sandbox', tracker: 'none' };
+  ready(lw, onboard);
   recordTests(lw, onboard);
+  lw.stage = 'preview';
 
   add('juniperdental.example');
   add('northwind.example');
@@ -374,7 +419,7 @@ export function migrateV7(old: V7Workspace): Workspace {
     const client = state.clients.find(c => c.id === w.clientId);
     const builder: Builder = w.config?.assistance === 'implementation' ? 'implementation' : w.config?.assistance === 'consultation' ? 'consultation' : 'team';
     const estimate = { ...defaultEstimate(t, builder), volume: w.estimate?.volume ?? t.usage.volume, rate: w.estimate?.rate ?? 60, setupPrice: w.estimate?.fee, monthlyPrice: w.estimate?.monthlyFee };
-    const work: Work = { id: w.id, clientId: w.clientId, templateId: t.id, createdAt: now(), updatedAt: now(), stage: w.stage === 'estimate' ? 'earnings' : (stages.includes(w.stage as Stage) ? w.stage as Stage : 'explore'), config: { ...defaultConfig(t, client), contact: w.config?.contact ?? '', dataAccess: Boolean(w.config?.authorized) }, estimate, releases: [] };
+    const work: Work = { id: w.id, clientId: w.clientId, templateId: t.id, createdAt: now(), updatedAt: now(), stage: stages.includes(w.stage as Stage) ? w.stage as Stage : 'earnings', config: { ...defaultConfig(t, client), contact: w.config?.contact ?? '', dataAccess: Boolean(w.config?.authorized) }, estimate, releases: [] };
     const verified = (w.history ?? []).filter(h => h.status === 'verified').at(-1);
     if (verified) {
       for (const i of requiredIntegrations(t, work.config.capabilities)) work.config.connections[i.id] = 'sandbox';
