@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowRight, ArrowUp, Bot, Check, ChevronDown, Database, Eye, Server, Sparkles, ThumbsDown, ThumbsUp, User } from 'lucide-react';
-import { buildHours, categoryLabel, defaultValue, enabledCapabilities, requiredIntegrations, templateById, templates, type Category, type Template } from './catalogue';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, Database, Eye, Info, Pencil, Server, User } from 'lucide-react';
+import { buildHours, defaultCapabilities, defaultValue, enabledCapabilities, framingFor, requiredIntegrations, templateById, templates, type Template } from './catalogue';
 import { advise, type AdvisorReply } from './advisor';
 import { startersFor } from './conversation';
-import { Demo } from './Demo';
 import { SolutionDiagram, type View } from './Diagram';
-import { isObserved, rank, sourceLabel, type Evidence, type Match } from './discovery';
-import { clientFacts, demoClientFor, type Client, type Progress, type Section } from './model';
-import { economics, usd, type Estimate } from './pricing';
-import { sampleAdvisorQuestions } from './samples';
+import { isObserved, sourceLabel, type Evidence, type Match } from './discovery';
+import { demoClientFor, optionsFor, rankedFor, type Client, type Progress, type Section } from './model';
+import type { Estimate } from './pricing';
+import { sampleProblems, sampleQuestionsFor } from './samples';
+import { WalkthroughVideo } from './Video';
 import { Dock, FillDemo, reduceMotion } from './ui';
 
-export function surfaceNoun(t: Template) {
-  return ({ leads: 'booking assistant', shopify: 'shopping app', knowledge: 'internal assistant', reactivation: 'follow-up engine', onboarding: 'onboarding assistant', briefing: 'briefing assistant', requests: 'request desk' } as Record<string, string>)[t.id] ?? 'assistant';
+/** How the solution is referred to in sentences, e.g. “Medline’s quote & proposal desk”. Extensions reframe it. */
+export function surfaceNoun(t: Template, caps?: string[]) {
+  return framingFor(t, caps ?? defaultCapabilities(t)).noun;
 }
 
 export function TemplatePicker({ onPick, current, label = 'Use this solution' }: { onPick: (t: Template) => void; current?: string; label?: string }) {
@@ -26,77 +27,35 @@ export function TemplatePicker({ onPick, current, label = 'Use this solution' }:
   </div>;
 }
 
-export type Filter = 'recommended' | Category;
-const filters: Filter[] = ['recommended', 'cx', 'revenue', 'automation', 'productivity'];
-const filterLabel = (f: Filter) => f === 'recommended' ? 'Recommended' : categoryLabel[f];
-
-/** All seven templates ranked for a client; only those with enough evidence count as recommended. */
-export function rankedFor(c: Client) {
-  const all = rank(clientFacts(c));
-  return { all, recommended: all.filter(m => m.score >= 3 || (m.score >= 2 && m.reasons.length > 0)) };
-}
-
-function OpportunityList({ client, selected, onSelect, filter, onFilter }: { client: Client; selected: string; onSelect: (id: string) => void; filter: Filter; onFilter: (f: Filter) => void }) {
-  const { all, recommended } = useMemo(() => rankedFor(client), [client]);
-  const rec = new Set(recommended.map(m => m.template.id));
-  const list = filter === 'recommended' ? recommended : all.filter(m => m.template.categories.includes(filter));
-  return <div className="opp-list">
-    <div className="filters" role="tablist" aria-label="Filter opportunities">
-      {filters.map(f => <button key={f} type="button" role="tab" aria-selected={filter === f} className="filter" onClick={() => onFilter(f)}>{filterLabel(f)}</button>)}
-    </div>
-    <div className="opp-cards">{list.map((m, i) =>
-      <button key={m.template.id} type="button" className={'opp-card' + (selected === m.template.id ? ' selected' : '') + (rec.has(m.template.id) ? '' : ' weak')} style={{ ['--hue' as string]: m.template.hue, animationDelay: reduceMotion() ? '0s' : i * 0.05 + 's' }} aria-pressed={selected === m.template.id} onClick={() => onSelect(m.template.id)}>
-        <i className="opp-dot" aria-hidden="true">{selected === m.template.id && <Check size={11}/>}</i>{m.template.name}
-      </button>)}</div>
-  </div>;
-}
-
-const sections: { id: Section; label: string; title: string; go: string }[] = [
-  { id: 'problem', label: 'The problem', title: 'What problem are we solving?', go: '' },
-  { id: 'how', label: 'How it works', title: 'How does the solution work?', go: 'See how it works' },
-  { id: 'try', label: 'Try it', title: 'Experience the solution', go: 'Try it yourself' },
-  { id: 'understand', label: 'Understand it', title: 'Understand the solution', go: 'Understand the details' },
-  { id: 'ask', label: 'Explore further', title: 'Explore further', go: 'Ask anything' },
-];
-
-const doneMessage: Record<Section, string> = {
-  problem: 'Problem confirmed',
-  how: 'You’ve explored how it works',
-  try: 'You’ve tried the demo',
-  understand: 'You know the details',
-  ask: 'Question answered',
-};
+export { optionsFor, rankedFor };
 
 export type DetailProps = {
   client: Client; t: Template; caps: string[]; onCaps: (ids: string[]) => void; estimate: Estimate;
-  progress: Progress; onProgress: (p: Progress) => void; cta?: ReactNode; onAlternative?: (id: string) => void; onEconomics?: () => void; hero?: boolean;
-  /** Off in onboarding, where the demo has its own stage. */
-  inlineDemo?: boolean;
+  progress: Progress; onProgress: (p: Progress) => void; cta?: ReactNode;
+  /** Where the same primary action already sits in the page; the floating dock waits until it scrolls away. */
+  inline?: RefObject<HTMLElement>; onAlternative?: (id: string) => void; onEconomics?: () => void;
+  /** The agency's own wording of the problem, when refined. */
+  problem?: string; onProblem?: (text: string) => void;
 };
 
-export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress, onProgress, cta, onAlternative, onEconomics, hero = true, inlineDemo = true }: DetailProps) {
-  const secs = inlineDemo ? sections : sections.filter(s => s.id !== 'try');
+const sectionTitle: Record<Section, string> = {
+  problem: 'What problem are we solving?', how: 'How does the solution work?', try: 'Experience the solution', understand: 'Understand the solution', ask: 'Explore further',
+};
+
+export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress, onProgress, cta, inline, onAlternative, onEconomics, problem, onProblem }: DetailProps) {
   const { all, recommended } = useMemo(() => rankedFor(client), [client]);
   const match = all.find(m => m.template.id === t.id);
   const fits = recommended.some(m => m.template.id === t.id);
+  const frame = framingFor(t, caps);
   const [view, setView] = useState<View>('business');
-  const [steps, setSteps] = useState(false);
-  const [toast, setToast] = useState('');
-  const toastTimer = useRef<number>();
   const progressRef = useRef(progress);
   progressRef.current = progress;
   const refs = useRef<Record<string, HTMLElement | null>>({});
-
   const update = (fn: (p: Progress) => Progress) => { const next = fn(progressRef.current); progressRef.current = next; onProgress(next); };
   const markDone = (s: Section) => {
     if (progressRef.current.done.includes(s)) return;
     update(p => ({ ...p, done: [...p.done, s], viewed: p.viewed.includes(s) ? p.viewed : [...p.viewed, s] }));
-    const n = secs.filter(x => progressRef.current.done.includes(x.id)).length;
-    setToast(doneMessage[s] + ' · ' + n + ' of ' + secs.length);
-    clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(''), 2600);
   };
-  useEffect(() => () => clearTimeout(toastTimer.current), []);
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver(entries => {
@@ -108,128 +67,95 @@ export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress,
     for (const el of Object.values(refs.current)) if (el) io.observe(el);
     return () => io.disconnect();
   }, [t.id]);
-  const go = (s: Section) => refs.current[s]?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
   const toggleCap = (id: string, on: boolean) => onCaps(on ? [...new Set([...caps, id])] : caps.filter(x => x !== id));
-  const interact = () => {
-    const n = (progressRef.current.interactions ?? 0) + 1;
-    update(p => ({ ...p, interactions: n }));
-    if (n >= 2) markDone('try');
-  };
-  const doneCount = secs.filter(s => progress.done.includes(s.id)).length;
   const values = { ...defaultValue(t), ...estimate.value };
-  const worth = economics(t, caps, estimate).clientValue;
-  const noun = surfaceNoun(t);
-  const Next = ({ from }: { from: Section }) => {
-    const n = secs[secs.findIndex(s => s.id === from) + 1];
-    return n ? <button type="button" className={'next-btn' + (progress.done.includes(from) ? ' primary' : '')} onClick={() => go(n.id)}>{n.go} <ArrowDown size={16}/></button> : null;
-  };
-  const Head = ({ s }: { s: Section }) => <header className="sec-head">
-    <span className={'sec-num' + (progress.done.includes(s) ? ' done' : '')}>{progress.done.includes(s) ? <Check size={14}/> : secs.findIndex(x => x.id === s) + 1}</span>
-    <h2>{sections.find(x => x.id === s)!.title}</h2>
-  </header>;
-  const register = (s: Section) => (el: HTMLElement | null) => { refs.current[s] = el; };
+  const register = (s: Section | 'video') => (el: HTMLElement | null) => { refs.current[s] = el; };
+  const Head = ({ s, lede }: { s: Section; lede?: ReactNode }) => <header className="sec-head"><h2>{sectionTitle[s]}</h2>{lede && <p>{lede}</p>}</header>;
 
   return <div className="opp-detail" style={{ ['--hue' as string]: t.hue }}>
-    {hero && <div className="opp-hero">
-      <h1>{client.name}’s {noun}</h1>
-    </div>}
-    <nav className="sec-nav" aria-label="Opportunity sections">
-      <ol>{secs.map((s, i) => {
-        const done = progress.done.includes(s.id), seen = progress.viewed.includes(s.id);
-        return <li key={s.id}><button type="button" className={(done ? 'done' : seen ? 'seen' : '')} onClick={() => go(s.id)} aria-label={s.label + (done ? ', completed' : seen ? ', viewed' : '')}>
-          <span className="dot" aria-hidden="true">{done ? <Check size={11}/> : i + 1}</span>{s.label}</button></li>;
-      })}</ol>
-      <span className="sec-meter" aria-label={doneCount + ' of ' + secs.length + ' sections completed'}><i style={{ width: doneCount / secs.length * 100 + '%' }}/></span>
-      {toast && <span className="sec-toast" role="status"><Sparkles size={13}/>{toast}</span>}
-    </nav>
+    <section className="sec sec-video" ref={register('video')}>
+      <div data-avoid-dock><WalkthroughVideo t={t} caps={caps} label={frame.name}/></div>
+    </section>
 
     <section className="sec sec-problem" id="sec-problem" data-section="problem" ref={register('problem')}>
       <Head s="problem"/>
-      <ProblemSection client={client} t={t} match={match} fits={fits} sentence={t.value.sentence(values)} worth={worth}/>
-      <div className="confirm-row">
-        <span>Does this sound like {client.name}?</span>
-        <button type="button" className={'choice' + (progress.done.includes('problem') ? ' on' : '')} onClick={() => markDone('problem')}><ThumbsUp size={16}/> Yes, sounds right</button>
-        <button type="button" className="choice" onClick={() => { markDone('problem'); onAlternative && window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); }}><ThumbsDown size={16}/> Not quite, show others</button>
-      </div>
-      <Next from="problem"/>
+      <ProblemSection client={client} t={t} caps={caps} match={match} fits={fits} problem={problem} onProblem={text => { onProblem?.(text); markDone('problem'); }}/>
     </section>
 
     <section className="sec sec-how" id="sec-how" data-section="how" ref={register('how')}>
-      <Head s="how"/>
-      <SolutionDiagram t={t} caps={caps} clientName={client.name} view={view} onView={setView} onToggle={toggleCap} onInteract={() => markDone('how')}/>
-      <Next from="how"/>
+      <Head s="how" lede="Switch between the business view and the technical view. Toggle a capability to see what changes."/>
+      <div data-avoid-dock><SolutionDiagram t={t} caps={caps} clientName={client.name} view={view} onView={setView} onToggle={toggleCap} onInteract={() => markDone('how')}/></div>
     </section>
-
-    {inlineDemo && <section className="sec sec-try" id="sec-try" data-section="try" ref={register('try')}>
-      <Head s="try"/>
-      <div className="try-bar">
-        <span className="fine">Simulated with sample data</span>
-        <button type="button" role="switch" aria-checked={steps} className={'cap-switch' + (steps ? ' on' : '')} onClick={() => setSteps(!steps)}><span className="knob" aria-hidden="true"/>Show the steps behind each reply</button>
-      </div>
-      <Demo key={t.id} t={t} client={demoClientFor(client)} caps={caps} assistantName={client.name + ' assistant'} approval site={client.site} share=""
-        canvas={steps} view={view} onView={setView} memoryKey={(client.id || client.website) + ':' + t.id} onInteract={interact} onTourDone={() => markDone('try')}/>
-      <Next from="try"/>
-    </section>}
 
     <section className="sec sec-understand" id="sec-understand" data-section="understand" ref={register('understand')}>
       <Head s="understand"/>
-      <Understand client={client} t={t} caps={caps} toggleCap={toggleCap} match={match} sentence={t.value.sentence(values)} opened={progress.opened ?? []}
+      <Understand client={client} t={t} caps={caps} toggleCap={toggleCap} opened={progress.opened ?? []}
         onOpen={id => { const opened = [...new Set([...(progressRef.current.opened ?? []), id])]; update(p => ({ ...p, opened })); if (opened.length >= 2) markDone('understand'); }}/>
-      <Next from="understand"/>
     </section>
 
     <section className="sec sec-ask" id="sec-ask" data-section="ask" ref={register('ask')}>
-      <Head s="ask"/>
+      <Head s="ask" lede="Ask a question, challenge an assumption or change the solution. Changes carry through to the demo, diagram and economics."/>
       <Ask client={client} t={t} caps={caps} toggleCap={toggleCap} alternatives={recommended.filter(m => m.template.id !== t.id)} value={t.value.sentence(values)} onAsked={() => markDone('ask')} onAlternative={onAlternative} onEconomics={onEconomics}/>
     </section>
 
-    {cta && <Dock>{cta}</Dock>}
+    {cta && <Dock inline={inline}>{cta}</Dock>}
   </div>;
 }
 
-function ProblemSection({ client, t, match, fits, sentence, worth }: { client: Client; t: Template; match?: Match; fits: boolean; sentence: string; worth: number }) {
+function ProblemSection({ client, t, caps, match, fits, problem, onProblem }: { client: Client; t: Template; caps: string[]; match?: Match; fits: boolean; problem?: string; onProblem?: (text: string) => void }) {
+  const frame = framingFor(t, caps);
   const reasons = match?.reasons ?? [];
-  const observed = reasons.filter(isObserved);
-  const told = reasons.filter(e => !isObserved(e));
+  const unique = reasons.filter((e, i) => reasons.findIndex(x => x.label === e.label) === i);
+  const observed = unique.filter(isObserved);
+  const told = unique.filter(e => !isObserved(e));
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(problem ?? frame.problem);
   const site = client.site;
-  return <div className="problem-grid">
-    <div className="facts">
-      <h3><Eye size={15}/> What we observed</h3>
-      {observed.length ? <EvidenceList client={client} items={observed}/> : <p className="muted">{site?.status === 'read' || site?.status === 'fictional' ? 'Nothing on the homepage points to this directly.' : 'We couldn’t read the website, so nothing here is observed.'}</p>}
-      {told.length > 0 && <><h3><User size={15}/> What you told us</h3><EvidenceList client={client} items={told} source={false}/></>}
-      {!fits && <p className="caution">We haven’t found strong evidence that {client.name} needs this. Confirm the need with them first.</p>}
+  function save(e: FormEvent) {
+    e.preventDefault();
+    const text = draft.trim();
+    onProblem?.(text === frame.problem ? '' : text);
+    setEditing(false);
+  }
+  const evidence = [...observed, ...told].slice(0, 4);
+  return <div className="problem">
+    {editing ? <form className="refine" onSubmit={save}>
+      <label className="mini-field"><span>The problem, in your words</span><textarea autoFocus rows={3} maxLength={600} value={draft} onChange={e => setDraft(e.target.value)}/></label>
+      <div className="actions"><button className="btn-primary" disabled={!draft.trim()}>Save</button><button type="button" className="btn-ghost" onClick={() => { setDraft(problem ?? frame.problem); setEditing(false); }}>Cancel</button>
+        {sampleProblems[t.id] && <FillDemo onFill={() => setDraft(sampleProblems[t.id])}/>}
+        {problem && <button type="button" className="btn-link sm" onClick={() => { onProblem?.(''); setDraft(frame.problem); setEditing(false); }}>Use the original</button>}</div>
+    </form> : <>
+      <blockquote className="problem-line">{problem || frame.problem}</blockquote>
+      <p className="problem-change"><ArrowRight size={16} aria-hidden="true"/>{frame.outcome}</p>
+      <button type="button" className="btn-link sm refine-btn" onClick={() => { setDraft(problem || frame.problem); setEditing(true); }}><Pencil size={13}/> {problem ? 'Edit your version' : 'Refine the problem'}</button>
+    </>}
+    <div className="evidence-row">
+      <span className="ev-title">Why we think so</span>
+      {evidence.length ? evidence.map((e, i) => <details key={i} className="ev-chip">
+        <summary>{isObserved(e) ? <Eye size={13} aria-hidden="true"/> : <User size={13} aria-hidden="true"/>}{e.label}</summary>
+        <div className="ev-pop">{(e.source === 'site' || e.source === 'note' || e.source === 'file') && e.quote && <q>{e.quote.replace(/^“|”$/g, '')}</q>}<small>{isObserved(e) ? sourceLabel(e, site) : 'What you told us'}</small></div>
+      </details>) : <span className="muted">{site?.status === 'read' || site?.status === 'fictional' ? 'Nothing on the homepage points to this directly.' : 'We couldn’t read the website, so nothing here is observed.'}</span>}
     </div>
-    <div className="inferred">
-      <h3><Sparkles size={15}/> What we think the opportunity is</h3>
-      <p className="problem-line">{t.problem}</p>
-      <div className="change"><ArrowRight size={16}/><p>{t.outcome}</p></div>
-      <div className="worth"><strong>≈ {usd(worth)}<small>/month</small></strong><span>{sentence}. Estimate, not a promise.</span></div>
-    </div>
+    {!fits && <p className="caution">We haven’t found strong evidence that {client.name} needs this. Confirm the need with them first.</p>}
   </div>;
-}
-
-function EvidenceList({ client, items, source = true }: { client: Client; items: Evidence[]; source?: boolean }) {
-  return <ul className="evidence">{items.map((e, i) => <li key={i}><strong>{e.label}</strong>{(e.source === 'site' || e.source === 'note' || e.source === 'file') && e.quote && <q>{e.quote.replace(/^“|”$/g, '')}</q>}{source && <small>{sourceLabel(e, client.site)}</small>}</li>)}</ul>;
 }
 
 type QA = { id: string; q: string; a: ReactNode };
 
-function Understand({ client, t, caps, toggleCap, match, sentence, opened, onOpen }: { client: Client; t: Template; caps: string[]; toggleCap: (id: string, on: boolean) => void; match?: Match; sentence: string; opened: string[]; onOpen: (id: string) => void }) {
+function Understand({ client, t, caps, toggleCap, opened, onOpen }: { client: Client; t: Template; caps: string[]; toggleCap: (id: string, on: boolean) => void; opened: string[]; onOpen: (id: string) => void }) {
   const enabled = enabledCapabilities(t, caps);
-  const needed = new Set(requiredIntegrations(t, caps).map(i => i.id));
+  const frame = framingFor(t, caps);
+  const needed = requiredIntegrations(t, caps);
   const hours = buildHours(t, caps);
   const level = hours <= 26 ? 1 : hours <= 40 ? 2 : 3;
   const starter = startersFor({ t, client: demoClientFor(client), caps, assistantName: client.name + ' assistant', approval: true })[0]?.label;
   const items: QA[] = [
-    { id: 'does', q: 'What does this solution do?', a: <><p>{t.outcome}</p><ul className="pill-list">{enabled.map(c => <li key={c.id}>{c.name}</li>)}</ul></> },
-    { id: 'why', q: `Why would ${client.name} need it?`, a: <><p>{t.problem}</p>{match?.reasons.length ? <ul className="plain">{match.reasons.slice(0, 3).map((r, i) => <li key={i}>{r.label} <small className="muted">({isObserved(r) ? 'observed' : 'from you'})</small></li>)}</ul> : <p className="muted">We don’t have evidence for this yet. Ask {client.name} first.</p>}</> },
-    { id: 'use', q: 'How would people use it?', a: <div className="use-flow"><span className="uf"><User size={15}/>{t.users}</span><ArrowRight size={14}/><span className="uf"><Bot size={15}/>{t.surfaceLabel.split(' · ')[0]}</span>{starter && <><ArrowRight size={14}/><span className="uf quote">“{starter}”</span></>}</div> },
-    { id: 'value', q: 'What business value could it generate?', a: <><p>{sentence}.</p><p className="muted">Based on starting assumptions ({t.value.inputs.map(i => i.label.toLowerCase()).join(', ')}). You can change them in the economics step. Not a guaranteed return.</p></> },
-    { id: 'systems', q: 'What systems or integrations are required?', a: <ul className="sys-grid">{t.integrations.map(i => <li key={i.id} className={needed.has(i.id) ? 'on' : 'off'}><Database size={15}/><div><strong>{i.name}</strong><small>{i.examples}</small><small className="scope">{needed.has(i.id) ? 'Access: ' + i.scope : 'Not needed by this configuration'}</small></div></li>)}</ul> },
-    { id: 'mcp', q: 'What is the role of MCP?', a: <><div className="mcp-mini"><span><Bot size={15}/>AI assistant</span><i/><span className="mid"><Server size={15}/>MCP server<small>lists the allowed tools</small></span><i/><span><Database size={15}/>{client.name}’s systems</span></div><p>The Model Context Protocol is how the assistant reaches systems safely. It can only call the tools listed on the server, with the inputs and permissions defined there. It runs as an MCP server hosted on NitroStack.</p></> },
-    { id: 'custom', q: 'What can be customized?', a: <><ul className="cap-toggles">{t.capabilities.filter(c => !c.core).map(c => { const on = enabled.some(e => e.id === c.id); return <li key={c.id}><button type="button" role="switch" aria-checked={on} className={'cap-switch' + (on ? ' on' : '')} onClick={() => toggleCap(c.id, !on)}><span className="knob" aria-hidden="true"/>{c.name}</button><small>{c.detail}</small></li>; })}</ul><p className="muted">The assistant’s name, tone and approved answers are set during the build. Changes here update the diagram, demo and economics.</p></> },
-    { id: 'limits', q: 'What are its limitations and prerequisites?', a: <div className="two-col"><div><h4>You’ll need</h4><ul className="plain">{t.prerequisites.map(x => <li key={x}>{x}</li>)}</ul></div><div><h4>Be upfront that</h4><ul className="plain">{t.limitations.map(x => <li key={x}>{x}</li>)}</ul></div></div> },
-    { id: 'effort', q: 'How difficult would implementation be?', a: <><div className="difficulty" aria-label={['', 'Light', 'Moderate', 'Substantial'][level] + ' effort'}>{[1, 2, 3].map(n => <i key={n} className={n <= level ? 'on' : ''}/>)}<strong>{['', 'Light', 'Moderate', 'Substantial'][level]}</strong><span>about {hours} hours · {requiredIntegrations(t, caps).length} connections</span></div><ol className="steps-list">{t.build.map(x => <li key={x}>{x}</li>)}</ol><p className="muted">No developers? Implementation Assistance can build most of it.</p></> },
+    { id: 'does', q: 'What does it do?', a: <><p>{frame.outcome}</p><div className="use-flow"><span className="uf"><User size={15}/>{t.users}</span><ArrowRight size={14}/><span className="uf"><Bot size={15}/>{t.surfaceLabel.split(' · ')[0]}</span>{starter && <><ArrowRight size={14}/><span className="uf quote">“{starter}”</span></>}</div><ul className="pill-list">{enabled.map(c => <li key={c.id}>{c.name}</li>)}</ul></> },
+    { id: 'systems', q: `What does ${client.name} need to provide?`, a: <><ul className="sys-grid">{needed.map(i => <li key={i.id} className="on"><Database size={15}/><div><strong>{i.name}</strong><small>{i.examples}</small><small className="scope">Access: {i.scope}</small></div></li>)}</ul><ul className="plain">{t.prerequisites.map(x => <li key={x}>{x}</li>)}</ul></> },
+    { id: 'mcp', q: 'What does it depend on?', a: <><div className="mcp-mini"><span><Bot size={15}/>AI assistant</span><i/><span className="mid"><Server size={15}/>MCP server<small>lists the allowed tools</small></span><i/><span><Database size={15}/>{client.name}’s systems</span></div><p>The assistant reaches {client.name}’s systems only through the tools listed on an MCP server hosted on NitroStack, with the inputs and permissions defined there. It also depends on a model provider and on each connected system being available.</p></> },
+    { id: 'custom', q: 'What can be customised?', a: <><ul className="cap-toggles">{t.capabilities.filter(c => !c.core).map(c => { const on = enabled.some(e => e.id === c.id); return <li key={c.id}><button type="button" role="switch" aria-checked={on} className={'cap-switch' + (on ? ' on' : '')} onClick={() => toggleCap(c.id, !on)}><span className="knob" aria-hidden="true"/>{c.name}</button><small>{c.detail}</small></li>; })}</ul><p className="muted">Name, tone and approved answers are set during the build. Changes here update the demo, diagram and economics.</p></> },
+    { id: 'limits', q: 'What are the limitations?', a: <ul className="plain">{t.limitations.map(x => <li key={x}>{x}</li>)}</ul> },
+    { id: 'effort', q: 'How much work is it to build?', a: <><div className="difficulty" aria-label={['', 'Light', 'Moderate', 'Substantial'][level] + ' effort'}>{[1, 2, 3].map(n => <i key={n} className={n <= level ? 'on' : ''}/>)}<strong>{['', 'Light', 'Moderate', 'Substantial'][level]}</strong><span>about {hours} hours · {needed.length} connection{needed.length === 1 ? '' : 's'}</span></div><ol className="steps-list">{t.build.map(x => <li key={x}>{x}</li>)}</ol></> },
   ];
   return <div className="qa">{items.map(item => <details key={item.id} className="qa-item" onToggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) onOpen(item.id); }}>
     <summary><span>{item.q}</span>{opened.includes(item.id) && <Check size={14} className="seen-tick" aria-label="Opened"/>}<ChevronDown size={18} aria-hidden="true"/></summary>
@@ -241,56 +167,109 @@ function Ask({ client, t, caps, toggleCap, alternatives, value, onAsked, onAlter
   const [log, setLog] = useState<{ q: string; r: AdvisorReply }[]>([]);
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
+  const questions = sampleQuestionsFor(enabledCapabilities(t, caps).map(c => c.id));
   useEffect(() => { if (log.length) end.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' }); }, [log.length]);
   function ask(q: string) {
     const question = q.trim();
     if (!question) return;
-    setLog(l => [...l, { q: question, r: advise({ t, caps, clientName: client.name, alternatives, value }, question) }]);
+    const r = advise({ t, caps, clientName: client.name, alternatives, value }, question);
+    if (r.apply) toggleCap(r.apply.capability, r.apply.on);
+    setLog(l => [...l, { q: question, r }]);
     setText('');
     onAsked();
   }
   const submit = (e: FormEvent) => { e.preventDefault(); ask(text); };
   return <div className="ask">
-    <div className="ask-log" aria-live="polite">
+    {log.length > 0 && <div className="ask-log" aria-live="polite">
       {log.map((x, i) => <div key={i} className="ask-turn">
         <p className="ask-q">{x.q}</p>
         <div className="ask-a"><p>{x.r.text}</p>
           {x.r.points && <ul className="plain">{x.r.points.map(p => <li key={p}>{p}</li>)}</ul>}
-          {x.r.actions && x.r.actions.length > 0 && <div className="chip-row">{x.r.actions.map(a => { const on = caps.includes(a.capability) || enabledCapabilities(t, caps).some(c => c.id === a.capability); const applied = a.on === on; return <button key={a.capability} type="button" className="chip" disabled={applied} onClick={() => toggleCap(a.capability, a.on)}>{applied ? <><Check size={13}/> Done</> : a.label}</button>; })}</div>}
+          {x.r.apply && i === log.length - 1 && enabledCapabilities(t, caps).some(c => c.id === x.r.apply!.capability) === x.r.apply.on && <button type="button" className="chip" onClick={() => toggleCap(x.r.apply!.capability, !x.r.apply!.on)}>Undo</button>}
+          {x.r.actions && x.r.actions.length > 0 && <div className="chip-row">{x.r.actions.map(a => { const on = enabledCapabilities(t, caps).some(c => c.id === a.capability); const applied = a.on === on; return <button key={a.capability} type="button" className="chip" disabled={applied} onClick={() => toggleCap(a.capability, a.on)}>{applied ? <><Check size={13}/> Applied</> : a.label}</button>; })}</div>}
           {x.r.link === 'alternative' && x.r.alternative && onAlternative && <button type="button" className="btn-link" onClick={() => onAlternative(x.r.alternative!)}>Look at {templateById(x.r.alternative)?.name} <ArrowRight size={14}/></button>}
           {x.r.link === 'economics' && onEconomics && <button type="button" className="btn-link" onClick={onEconomics}>Open the economics <ArrowRight size={14}/></button>}
         </div>
       </div>)}
       <div ref={end}/>
-    </div>
-    <div className="chip-row suggestions">{sampleAdvisorQuestions.map(q => <button key={q} type="button" className="chip" onClick={() => ask(q)}>{q}</button>)}</div>
+    </div>}
+    <div className="chip-row suggestions">{questions.map(q => <button key={q} type="button" className="chip" onClick={() => ask(q)}>{q}</button>)}</div>
     <form className="ask-box" onSubmit={submit}>
       <input value={text} onChange={e => setText(e.target.value)} placeholder="Ask a question or suggest a change" aria-label="Ask about this solution" maxLength={300}/>
-      <FillDemo className="inline" label="Fill" count={sampleAdvisorQuestions.length} onFill={i => setText(sampleAdvisorQuestions[i])}/>
+      <FillDemo className="inline" label="Fill" count={questions.length} onFill={i => setText(questions[i])}/>
       <button className="send" aria-label="Ask" disabled={!text.trim()}><ArrowUp size={16}/></button>
     </form>
     <p className="fine">Scripted helper: it answers from this template’s specification and what we found. It isn’t a live AI model.</p>
   </div>;
 }
 
-/** List and detail together, used in onboarding and the workspace. */
-export function Opportunities({ client, templateId, onTemplate, capsFor, onCaps, estimateFor, progressFor, onProgress, cta, onEconomics, heading, inlineDemo }: {
+/** A short, one-time transition while the client is matched against every template; the matches stay lit. */
+function Assembling({ client, matched, onDone }: { client: Client; matched: string[]; onDone: () => void }) {
+  useEffect(() => {
+    if (reduceMotion()) { onDone(); return; }
+    const id = window.setTimeout(onDone, 2500);
+    return () => clearTimeout(id);
+  }, []);
+  const n = templates.length;
+  return <div className="assembling" role="status" aria-live="polite">
+    <span className="sr-only">Matching what we learned about {client.name} to {n} solution templates</span>
+    <div className={'matcher' + (matched.length ? '' : ' none')} aria-hidden="true">
+      <i className="m-ring"/><i className="m-sweep"/>
+      {templates.map((t, i) => <i key={t.id} className={'m-node' + (matched.includes(t.id) ? ' hit' : '')} style={{ ['--a' as string]: (i / n) * 360 - 90 + 'deg', ['--i' as string]: i, ['--hue' as string]: t.hue }}><b/></i>)}
+      <i className="m-core"/>
+    </div>
+  </div>;
+}
+
+/** A small info button that reveals a sentence on hover, focus or click. Escape closes it. */
+function InfoTip({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return <span className={'infotip' + (open ? ' open' : '')} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+    <span role="button" tabIndex={0} className="info-btn" aria-label={'About ' + label} aria-expanded={open} aria-describedby={open ? id : undefined}
+      onClick={e => { e.stopPropagation(); setOpen(true); }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setOpen(o => !o); } if (e.key === 'Escape') setOpen(false); }}
+      onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}><Info size={14} aria-hidden="true"/></span>
+    {open && <span role="tooltip" id={id} className="tip">{children}</span>}
+  </span>;
+}
+
+/** The opportunity options and the selected one's story, used in onboarding and the workspace. */
+export function Opportunities({ client, templateId, onTemplate, capsFor, onCaps, estimateFor, progressFor, onProgress, problemFor, onProblem, cta, onEconomics, heading, assembled = true, onAssembled, onMoreContext }: {
   client: Client; templateId: string; onTemplate: (id: string) => void; capsFor: (t: Template) => string[]; onCaps: (t: Template, ids: string[]) => void;
-  estimateFor: (t: Template) => Estimate; progressFor: (t: Template) => Progress; onProgress: (t: Template, p: Progress) => void; cta?: (t: Template) => ReactNode; onEconomics?: () => void; heading?: ReactNode; inlineDemo?: boolean;
+  estimateFor: (t: Template) => Estimate; progressFor: (t: Template) => Progress; onProgress: (t: Template, p: Progress) => void;
+  problemFor?: (t: Template) => string | undefined; onProblem?: (t: Template, text: string) => void;
+  cta?: (t: Template) => ReactNode; onEconomics?: () => void; heading?: ReactNode; assembled?: boolean; onAssembled?: () => void;
+  /** Offered first when nothing fits clearly, before the closest fits. */
+  onMoreContext?: () => void;
 }) {
-  const [filter, setFilter] = useState<Filter>('recommended');
-  const { recommended } = useMemo(() => rankedFor(client), [client]);
+  const { options, strong } = useMemo(() => optionsFor(client), [client]);
   const t = templateById(templateId);
   const top = useRef<HTMLDivElement>(null);
-  const select = (id: string) => { onTemplate(id); requestAnimationFrame(() => top.current?.nextElementSibling?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' })); };
+  const inlineCta = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(assembled);
+  const [browse, setBrowse] = useState(Boolean(t) || !onMoreContext);
+  const shown = t && !options.some(m => m.template.id === t.id) ? [...options, { template: t, score: 0, reasons: [], confidence: 'possible' } as Match] : options;
+  const select = (id: string) => { if (id === templateId) return; onTemplate(id); requestAnimationFrame(() => top.current?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' })); };
+  if (!ready) return <Assembling client={client} matched={strong ? options.map(m => m.template.id) : []} onDone={() => { setReady(true); onAssembled?.(); }}/>;
+  if (!strong && !browse) return <div className="opportunities no-match">
+    <h1 className="opp-title">No clear opportunity for {client.name} yet</h1>
+    <p className="lede">Nothing we found points to one solution. A sentence about where {client.name} loses time usually changes that.</p>
+    <div className="actions center"><button className="btn-primary lg" onClick={onMoreContext}>Add more context <ArrowRight size={18}/></button><button className="btn-ghost lg" onClick={() => setBrowse(true)}>See the closest fits</button></div>
+  </div>;
   return <div className="opportunities">
     <div className="opp-top" ref={top}>
-      {heading ?? <h1 className="opp-title">{recommended.length ? <>We found <em>{recommended.length} {recommended.length === 1 ? 'opportunity' : 'opportunities'}</em> for {client.name}</> : <>No clear opportunity for {client.name} yet</>}</h1>}
-      {!recommended.length && <p className="lede">Nothing we found points clearly to one of the seven solutions. Pick a category if you already know what they need.</p>}
-      <OpportunityList client={client} selected={templateId} onSelect={select} filter={filter} onFilter={setFilter}/>
+      {heading ?? <h1 className="opp-title">{strong ? <>We found {options.length === 1 ? 'one opportunity' : <em>{options.length} opportunities</em>} for {client.name}</> : <>The closest fits for {client.name}</>}</h1>}
+      {!strong && <p className="lede">Nothing points clearly to one solution, so confirm the need with {client.name} first.</p>}
+      <div className="opp-options" role="radiogroup" aria-label="Opportunities">{shown.map((m, i) => { const f = framingFor(m.template, capsFor(m.template)); const on = m.template.id === templateId; return <div key={m.template.id} className={'opp-option' + (on ? ' on' : '')} style={{ ['--hue' as string]: m.template.hue, ['--i' as string]: i }}>
+        <button type="button" role="radio" aria-checked={on} className="oo-pick" onClick={() => select(m.template.id)}>
+          <span className="oo-mark" aria-hidden="true">{on && <Check size={12}/>}</span>{f.name}
+        </button>
+        <InfoTip label={f.name}>{f.tagline}.</InfoTip>
+      </div>; })}</div>
+      {t && cta && <div className="inline-cta" ref={inlineCta}>{cta(t)}</div>}
     </div>
     {t && <OpportunityDetail key={t.id} client={client} t={t} caps={capsFor(t)} onCaps={ids => onCaps(t, ids)} estimate={estimateFor(t)} progress={progressFor(t)} onProgress={p => onProgress(t, p)}
-      cta={cta?.(t)} inlineDemo={inlineDemo} onEconomics={onEconomics} onAlternative={id => { onTemplate(id); window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); }}/>}
+      problem={problemFor?.(t)} onProblem={text => onProblem?.(t, text)} cta={cta?.(t)} inline={inlineCta} onEconomics={onEconomics} onAlternative={id => select(id)}/>}
   </div>;
 }
 

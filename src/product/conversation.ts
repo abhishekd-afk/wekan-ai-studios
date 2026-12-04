@@ -17,7 +17,9 @@ export type Widget =
   | { type: 'checklist'; title: string; items: { label: string; done: boolean }[] }
   | { type: 'metrics'; title: string; rows: { label: string; value: string; change: string; flag?: boolean }[]; source: string }
   | { type: 'route'; title: string; steps: { who: string; status: string; active?: boolean }[] }
-  | { type: 'notice'; text: string; capability: string };
+  | { type: 'notice'; text: string; capability: string }
+  | { type: 'data'; title: string; source: string; columns: string[]; rows: { cells: string[]; tone?: 'ok' | 'muted' | 'flag' }[]; note?: string }
+  | { type: 'quote'; title: string; customer: string; lines: { sku: string; item: string; qty: number; unit: string; price: number }[]; discount?: number; status: string; note: string };
 
 /** One step of a simulated execution. "tool" steps are MCP tool calls; "model" steps happen inside the assistant. */
 export type StepStatus = 'ok' | 'held' | 'skipped' | 'failed' | 'not-run';
@@ -32,12 +34,13 @@ type Memory = DemoState['memory'];
 type Reply = Omit<Msg, 'id' | 'from'>;
 type Call = { cap: string; input: Record<string, string | number>; output: string; business: string; tool?: string };
 type Tracer = { call: (cap: string, input: Call['input'], output: string, business: string, tool?: string) => void; value: (text: string) => void };
+type TourStep = { action: string; label: string; caption: string };
 type Script = {
   greeting: (c: DemoContext) => string;
   starters: (c: DemoContext) => Chip[];
   intents: [RegExp, string][];
   handle: (c: DemoContext, m: Memory, action: string, arg: string, tr: Tracer) => Reply[];
-  tour: { action: string; label: string; caption: string }[];
+  tour: TourStep[] | ((c?: DemoContext) => TourStep[]);
 };
 
 let sequence = 0;
@@ -70,6 +73,7 @@ function gate(c: DemoContext, m: Memory, tr: Tracer, key: string, title: string,
 }
 
 const vocab: Record<Kind, { services: [string, string][]; staff: [string, string]; person: string; noun: string }> = {
+  supplier: { services: [['Product consultation', '30 min'], ['Account review', '45 min'], ['Call back', '10 min']], staff: ['Alex', 'Jordan'], person: 'customer', noun: 'order' },
   beauty: { services: [['Haircut', '45 min'], ['Colour', '2 h'], ['Blow-dry', '30 min']], staff: ['Maya', 'Jonah'], person: 'client', noun: 'visit' },
   health: { services: [['New patient check-up', '45 min'], ['Hygiene appointment', '30 min'], ['Consultation', '20 min']], staff: ['Dr Patel', 'Dr Kim'], person: 'patient', noun: 'appointment' },
   home: { services: [['Free quote visit', '30 min'], ['Repair call-out', '1 h'], ['Installation survey', '45 min']], staff: ['Sam', 'Priya'], person: 'customer', noun: 'visit' },
@@ -220,13 +224,61 @@ const shopify: Script = {
   ],
 };
 
+/** Synthetic catalogue data for the data and quote extensions: medical supplies for suppliers, general supplies otherwise. */
+function stock(c: DemoContext) {
+  const med = c.client.kind === 'supplier';
+  return {
+    customer: med ? 'Lakeside Health (sample account)' : 'Brightway Offices (sample account)',
+    main: med ? { sku: 'NG-2040M', item: 'Nitrile exam gloves, powder-free, M · case of 1,000', short: 'nitrile exam gloves', price: 86.4 } : { sku: 'CP-1010', item: 'Copy paper, A4 · case of 5 reams', short: 'copy paper', price: 32.5 },
+    second: med ? { sku: 'IG-3310', item: 'Isolation gowns, AAMI level 2 · case of 50', short: 'isolation gowns', price: 64 } : { sku: 'TN-2200', item: 'Toner cartridge, black · each', short: 'toner', price: 58 },
+    subs: med ? [['NG-2045M · Nitrile, textured, M', '4,800 cases', '$88.10'], ['NG-1990M · Nitrile, extended cuff, M', '1,950 cases', '$94.75']] as [string, string, string][] : [['CP-1020 · Recycled A4', '820 cases', '$34.00'], ['CP-1005 · Economy A4', '1,400 cases', '$29.90']] as [string, string, string][],
+    centres: [['Chicago, IL', '0', 'Backordered · due in 6 days', 'flag'], ['Indianapolis, IN', '2,140', 'Ships next day', 'ok'], ['Columbus, OH', '860', 'Ships in 2 days', 'ok']] as [string, string, string, 'ok' | 'flag'][],
+  };
+}
+const usd = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 const knowledge: Script = {
-  greeting: c => `Hi, I’m ${who(c.assistantName)}. Ask me anything covered by ${c.client.name}’s approved documents.`,
-  starters: () => [{ label: 'What can I expense on a work trip?', action: 'expense' }, { label: 'I’ve lost VPN access', action: 'access' }, { label: 'Book a meeting with IT', action: 'meeting' }],
-  intents: [[/expense|travel|trip|receipt|per diem|meal/i, 'expense'], [/vpn|access|password|login|locked|laptop/i, 'access'], [/meet|calendar|book/i, 'meeting'], [/salary|pay band|compensation|bonus/i, 'restricted'], [/update|change my|phone|address|record/i, 'record'], [/holiday|leave|vacation|pto/i, 'leave']],
+  greeting: c => has(c, 'data')
+    ? `Hi, I’m ${who(c.assistantName)}. Ask about ${c.client.name}’s products, stock, orders or policies. I answer from approved data and documents, and show where each answer came from.`
+    : `Hi, I’m ${who(c.assistantName)}. Ask me anything covered by ${c.client.name}’s approved documents.`,
+  starters: c => has(c, 'data')
+    ? [{ label: `Is ${stock(c).main.short} in stock near Chicago?`, action: 'stock' }, { label: 'Find an approved substitute', action: 'substitute' }, { label: 'Contract pricing for ' + stock(c).customer.split(' (')[0], action: 'contract' }]
+    : [{ label: 'What can I expense on a work trip?', action: 'expense' }, { label: 'I’ve lost VPN access', action: 'access' }, { label: 'Book a meeting with IT', action: 'meeting' }],
+  intents: [[/expense|travel|trip|receipt|per diem|meal/i, 'expense'], [/vpn|access|password|login|locked|laptop/i, 'access'], [/meet|calendar|book/i, 'meeting'], [/salary|pay band|compensation|bonus/i, 'restricted'], [/update|change my|phone|address|record/i, 'record'], [/holiday|leave|vacation|pto/i, 'leave'],
+    [/substitut|alternative|equivalent|instead/i, 'substitute'], [/contract|pricing|price (for|list)/i, 'contract'], [/notify|tell (the )?(customer|account)|backorder ticket/i, 'backorder'], [/stock|inventory|on hand|distribution|warehouse|available/i, 'stock']],
   handle(c, m, action, _arg, tr) {
     const doc = (name: string) => c.client.name + ' ' + name;
     const search = (query: string, found: string) => { tr.call('search', { query, role: 'Employee' }, found, 'Searched only the documents this person may see'); };
+    if (['stock', 'substitute', 'contract', 'backorder'].includes(action)) {
+      const d = stock(c);
+      const query = (sql: string, found: string, business: string) => tr.call('data', { query: sql, role: 'Sales rep', access: 'read-only' }, has(c, 'data') ? found : '', business);
+      if (action === 'stock') {
+        query(`stock for ${d.main.sku} by distribution center`, '3 rows · inventory.on_hand', 'Read live stock for the product across nearby distribution centers');
+        if (!has(c, 'data')) return [off(c, 'data', 'I can only answer from approved documents here, so I can’t check live stock.')];
+        search(d.main.short + ' specification', '1 passage · product spec sheet'); tr.call('cite', { passages: 1 }, '1 citation attached', 'Attached the spec sheet passage');
+        tr.value('A stock answer in seconds, from live data, without asking the supply team.');
+        m.stocked = true;
+        return [bot(`Chicago is out of ${d.main.short} until next week, but Indianapolis has 2,140 cases and ships next day.`, { type: 'data', title: d.main.item, source: 'Inventory database · inventory.on_hand · sample data, as of 09:40', columns: ['Distribution center', 'On hand', 'Availability'], rows: d.centres.map(([dc, qty, note, tone]) => ({ cells: [dc, qty, note], tone })), note: 'Spec sheet: ' + d.main.sku + ', ' + d.main.item.split(' · ')[0] + '.' }, [{ label: 'Find an approved substitute', action: 'substitute' }, { label: 'Notify the account team', action: 'backorder' }])];
+      }
+      if (action === 'substitute') {
+        query(`approved substitutes for ${d.main.sku}`, '2 approved substitutes', 'Found substitutes approved in the product data');
+        if (!has(c, 'data')) return [off(c, 'data', 'I can’t look up substitutes without access to product data.')];
+        tr.call('cite', { passages: 1 }, '1 citation attached', 'Cited the substitution list');
+        tr.value('Reps offer an approved alternative instead of a delay.');
+        return [bot('Two approved substitutes are in stock nearby:', { type: 'compare', columns: ['Product', 'In stock nearby', 'List price / case'], rows: d.subs }, [{ label: 'Notify the account team', action: 'backorder' }, { label: 'Contract pricing for ' + d.customer.split(' (')[0], action: 'contract' }])];
+      }
+      if (action === 'contract') {
+        query(`contract price for ${d.customer.split(' (')[0]}`, 'Restricted · contract pricing needs the Account manager role', 'Checked permissions before reading contract pricing');
+        if (!has(c, 'data')) return [off(c, 'data', 'Contract pricing lives in business data this configuration can’t read.')];
+        tr.value('Sensitive pricing stays with the people allowed to see it.');
+        return [bot('I can show list prices, but contract pricing is limited to account managers. I’ve left it out of this answer.', { type: 'table', title: 'Permission check', columns: ['Data', 'Your access'], rows: [{ cells: ['List prices', 'Permitted'], tone: 'ok' }, { cells: ['Stock by distribution center', 'Permitted'], tone: 'ok' }, { cells: ['Contract pricing · ' + d.customer.split(' (')[0], 'Account managers only'], tone: 'flag' }] }, [{ label: 'Notify the account team', action: 'backorder' }])];
+      }
+      tr.call('tickets', { queue: 'Customer service', summary: 'Backorder · ' + d.main.sku }, has(c, 'tickets') ? 'Ticket prepared' : '', 'Prepared a backorder follow-up');
+      if (!has(c, 'tickets')) return [off(c, 'tickets', 'Creating tickets isn’t switched on, so let the account team know directly.')];
+      tr.value('The answer turns into a follow-up without switching tools.');
+      return gate(c, m, tr, 'ticket', 'Create backorder follow-up', [['Queue', 'Customer service'], ['Customer', d.customer], ['Product', d.main.sku + ' · ships from Indianapolis']], bot('Done. The account team has the backorder and the Indianapolis option.', { type: 'done', title: 'Ticket CS-2281 created', lines: [['Queue', 'Customer service'], ['Customer', d.customer]], note: 'Sample ticket. No real ticketing system was changed.' }), [
+        { cap: 'tickets', input: { queue: 'Customer service', summary: 'Backorder · ' + d.main.sku }, output: 'Ticket CS-2281 created', business: 'Filed the follow-up ticket' }]);
+    }
     if (action === 'expense') {
       search('meal and travel expenses', '2 passages · Travel & Expenses Policy');
       tr.call('cite', { passages: 2 }, '2 citations attached', 'Attached the exact passages');
@@ -271,7 +323,13 @@ const knowledge: Script = {
     }
     return [];
   },
-  tour: [
+  tour: c => c && has(c, 'data') ? [
+    { action: 'stock', label: `Is ${stock(c).main.short} in stock near Chicago?`, caption: 'A rep asks in plain words; the assistant reads live stock and cites the spec sheet.' },
+    { action: 'substitute', label: 'Find an approved substitute', caption: 'Interactive results compare approved substitutes that are in stock.' },
+    { action: 'contract', label: 'Contract pricing for ' + stock(c).customer.split(' (')[0], caption: 'Permissions hold: restricted pricing is never shown to the wrong role.' },
+    { action: 'backorder', label: 'Notify the account team', caption: 'The assistant moves from answer to action and prepares a ticket.' },
+    { action: 'confirm:ticket', label: 'Confirm', caption: 'A person approves before anything is created.' },
+  ] : [
     { action: 'expense', label: 'What can I expense on a work trip?', caption: 'An employee asks a policy question and gets a cited answer.' },
     { action: 'restricted', label: 'What about salary bands?', caption: 'Search respects permissions: restricted sources are never used.' },
     { action: 'access', label: 'I’ve lost VPN access', caption: 'The assistant moves from answer to action and prepares a ticket.' },
@@ -428,10 +486,44 @@ const briefing: Script = {
 };
 
 const requests: Script = {
-  greeting: c => `Hi, I’m ${who(c.assistantName)}. I’ll collect your request, check it’s complete and send it to the right approver at ${c.client.name}.`,
-  starters: () => [{ label: 'Request a software licence', action: 'licence' }, { label: 'Raise a $1,200 purchase order', action: 'po' }, { label: 'Status of my request', action: 'status' }],
-  intents: [[/licen[cs]e|software|tool|subscription/i, 'licence'], [/purchase|po\b|order|buy|\$\d/i, 'po'], [/status|where|progress|update on/i, 'status'], [/without|skip|bypass|no approver/i, 'bypass'], [/cost cent(er|re)|ops-99|invalid/i, 'invalid']],
+  greeting: c => has(c, 'quote')
+    ? `Hi, I’m ${who(c.assistantName)}. Tell me what the customer needs and I’ll build the quote from ${c.client.name}’s price book, apply the discount rules and draft it for your review.`
+    : `Hi, I’m ${who(c.assistantName)}. I’ll collect your request, check it’s complete and send it to the right approver at ${c.client.name}.`,
+  starters: c => {
+    const status = has(c, 'status') ? [{ label: 'Status of my request', action: 'status' }] : [];
+    return has(c, 'quote')
+      ? [{ label: `Quote 40 cases of ${stock(c).main.short} for ${stock(c).customer.split(' (')[0]}`, action: 'quote' }, { label: 'Request a software licence', action: 'licence' }, ...(status.length ? status : [{ label: 'Raise a $1,200 purchase order', action: 'po' }])]
+      : [{ label: 'Request a software licence', action: 'licence' }, { label: 'Raise a $1,200 purchase order', action: 'po' }, ...status];
+  },
+  intents: [[/(create|generate|draft|send|prepare) (the |a |my )?(quote|quotation|proposal)/i, 'draft'], [/discount|% off|\d+ ?%/i, 'discount'], [/\bquot(e|ation)\b|cases? of/i, 'quote'],
+    [/licen[cs]e|software|tool|subscription/i, 'licence'], [/purchase|po\b|order|buy|\$\d/i, 'po'], [/status|where|progress|update on/i, 'status'], [/without|skip|bypass|no approver/i, 'bypass'], [/cost cent(er|re)|ops-99|invalid/i, 'invalid']],
   handle(c, m, action, arg, tr) {
+    if (['quote', 'discount', 'draft'].includes(action)) {
+      const d = stock(c);
+      const lines = [{ ...d.main, qty: 40, unit: 'case' }, { ...d.second, qty: 10, unit: 'case' }].map(({ sku, item, qty, unit, price }) => ({ sku, item, qty, unit, price }));
+      const discount = Number(m.discount || 0);
+      const card = (status: string, note: string, pct = discount): Widget => ({ type: 'quote', title: 'Quotation · draft', customer: d.customer, lines, discount: pct || undefined, status, note });
+      if (!has(c, 'quote')) { tr.call('quote', { customer: d.customer }, '', 'Would have searched the price book'); return [off(c, 'quote', 'Building quotes isn’t switched on in this configuration, so I can only collect internal requests.')]; }
+      if (action === 'quote') {
+        tr.call('quote', { customer: d.customer, items: '2 products' }, '2 price-book matches · list prices', 'Found both products and their list prices in the price book', 'search_price_book');
+        tr.call('intake', { type: 'Quotation', lines: 2 }, 'All fields filled', 'Built the line items from the request');
+        tr.value('A priced quote in seconds instead of rebuilding it by hand.');
+        m.quoted = true;
+        return [bot(`Here’s the quote at list price for ${d.customer.split(' (')[0]}. Their contract allows a discount; want me to apply it?`, card('Draft · list price', 'Prices from the sample price book. Nothing has been sent.'), [{ label: 'Apply the 15% contract discount', action: 'discount' }, { label: 'Create the quote', action: 'draft' }])];
+      }
+      if (action === 'discount') {
+        if (!m.quoted) return [bot('Tell me what the customer needs first, then I’ll apply their discount.', undefined, [{ label: `Quote 40 cases of ${d.main.short}`, action: 'quote' }])];
+        tr.call('validate', { discount: '15%', rep_limit: '10%' }, 'Above the rep limit · needs a sales manager', 'Checked the discount against the pricing rules');
+        tr.call('route', { approver: 'Sales manager', reason: 'Discount above 10%' }, 'Approved by Dana Wells (simulated)', 'Routed the discount to the sales manager');
+        tr.value('Discounts follow the rules every time, and larger ones get the right approval.');
+        m.discount = 15;
+        return [bot('15% is above a rep’s 10% limit, so I routed it to the sales manager. In this demo it’s approved straight away.', { type: 'route', title: 'Discount approval · 15%', steps: [{ who: 'Rep limit · up to 10%', status: 'Exceeded' }, { who: 'Dana Wells · Sales manager', status: 'Approved (simulated)' }] }), bot('Updated quote:', card('Draft · discount approved', 'Contract discount applied after approval. Nothing has been sent.', 15), [{ label: 'Create the quote', action: 'draft' }])];
+      }
+      if (!m.quoted) return [bot('There’s no quote to draft yet. Tell me what the customer needs.', undefined, [{ label: `Quote 40 cases of ${d.main.short}`, action: 'quote' }])];
+      tr.value('The quotation is ready for review without copying numbers between tools.');
+      return gate(c, m, tr, 'quote', 'Create quotation draft', [['Customer', d.customer], ['Lines', String(lines.length)], ['Discount', discount ? discount + '% (approved)' : 'None']], bot('Quotation Q-2041 is drafted and waiting for your review.', card('Q-2041 · ready for review', 'Draft for review. Nothing was sent to the customer.'), [{ label: 'Status of my request', action: 'status' }]), [
+        { cap: 'quote', input: { customer: d.customer, discount: discount + '%' }, output: 'Quotation Q-2041 drafted', business: 'Created the quotation draft', tool: 'create_quote_draft' }]);
+    }
     if (action === 'licence') {
       m.kind = 'licence';
       tr.call('intake', { type: 'Software licence', software: 'Figma' }, '3 of 4 fields filled', 'Filled in the request from the conversation');
@@ -470,7 +562,12 @@ const requests: Script = {
     }
     return [];
   },
-  tour: [
+  tour: c => c && has(c, 'quote') ? [
+    { action: 'quote', label: `Quote 40 cases of ${stock(c).main.short} for ${stock(c).customer.split(' (')[0]}`, caption: 'A rep describes the order; the desk finds each product in the price book.' },
+    { action: 'discount', label: 'Apply the 15% contract discount', caption: 'Discount rules apply automatically, and larger discounts go to a manager.' },
+    { action: 'draft', label: 'Create the quote', caption: 'The quotation is drafted only after the rep confirms.' },
+    { action: 'confirm:quote', label: 'Confirm', caption: 'A person approves before anything is created. Nothing is sent to the customer.' },
+  ] : [
     { action: 'licence', label: 'Request a software licence', caption: 'An employee asks for software; the desk fills in the structured request.' },
     { action: 'centre:OPS-99', label: 'OPS-99', caption: 'Validation catches a wrong cost centre before it reaches anyone.' },
     { action: 'centre:OPS-12', label: 'OPS-12', caption: 'The complete request routes to the right approver.' },
@@ -496,7 +593,7 @@ function tokensFor(c: DemoContext, steps: TraceStep[], replies: Reply[]) {
   return { input: Math.round(c.t.usage.inputTokens / 3) + steps.length * 120, output: Math.ceil(text.length / 4) };
 }
 
-const widgetLabel = (r?: Reply) => !r?.widget ? 'Text reply' : ({ slots: 'Time-slot picker', confirm: 'Confirmation card', done: 'Result card', products: 'Product cards', compare: 'Comparison table', cart: 'Cart widget', sources: 'Cited sources', table: 'Summary table', draft: 'Email draft', checklist: 'Checklist', metrics: 'Metrics card', route: 'Approval route', notice: 'Notice' } as Record<Widget['type'], string>)[r.widget.type];
+const widgetLabel = (r?: Reply) => !r?.widget ? 'Text reply' : ({ slots: 'Time-slot picker', confirm: 'Confirmation card', done: 'Result card', products: 'Product cards', compare: 'Comparison table', cart: 'Cart widget', sources: 'Cited sources', table: 'Summary table', draft: 'Email draft', checklist: 'Checklist', metrics: 'Metrics card', route: 'Approval route', notice: 'Notice', data: 'Data results', quote: 'Quotation' } as Record<Widget['type'], string>)[r.widget.type];
 
 export type ActOptions = { fail?: boolean };
 
@@ -558,6 +655,6 @@ export function act(c: DemoContext, state: DemoState, input: { action?: string; 
   return { memory, messages, traces: [...state.traces, trace] };
 }
 
-export const tourFor = (templateId: string) => scripts[templateId]?.tour ?? [];
+export const tourFor = (templateId: string, c?: DemoContext) => { const t = scripts[templateId]?.tour; return typeof t === 'function' ? t(c) : t ?? []; };
 export const startersFor = (c: DemoContext) => scripts[c.t.id].starters(c);
 export const hasScript = (id: string) => Boolean(scripts[id] && templateById(id));

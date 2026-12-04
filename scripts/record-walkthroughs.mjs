@@ -1,7 +1,7 @@
 // Records each template's guided walkthrough from the running demo into public/walkthroughs.
 // Needs `npm run dev` and Chrome. Run with `npm run record:walkthroughs`.
 import { chromium } from 'playwright-core';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 
 const base = process.env.BASE ?? 'http://127.0.0.1:5173/';
 const out = 'public/walkthroughs';
@@ -17,12 +17,17 @@ await list.goto(base + '#/demo/templates');
 const ids = await list.$$eval('a.tpl-title, .template-grid a[href*="templates/"]', as => [...new Set(as.map(a => a.getAttribute('href').split('templates/')[1]).filter(Boolean))]);
 await list.close();
 
-const manifest = {};
-for (const id of ids) {
+/** Extensions that reframe a template get their own recording, named <template>-<capability>. */
+const clips = [...ids.map(id => ({ id, path: id })), { id: 'knowledge-data', path: 'knowledge?with=data' }, { id: 'requests-quote', path: 'requests?with=quote' }];
+/** ONLY=a,b re-records just those clips and keeps the rest of the manifest. */
+const only = process.env.ONLY?.split(',').filter(Boolean);
+const previous = only ? JSON.parse((await readFile('src/product/walkthroughs.ts', 'utf8')).match(/= (\{[\s\S]*\});/)[1]) : {};
+const manifest = { ...previous };
+for (const { id, path } of clips.filter(c => !only || only.includes(c.id))) {
   const context = await browser.newContext({ viewport: size, recordVideo: { dir: out + '/tmp', size } });
   const began = Date.now();
   const page = await context.newPage();
-  await page.goto(base + '#/demo/templates/' + id);
+  await page.goto(base + '#/demo/templates/' + path);
   await page.addStyleTag({ content: frame });
   await page.locator('.demo').waitFor();
   await page.waitForTimeout(400);

@@ -23,6 +23,7 @@ export const published = {
 export type Plan = keyof typeof published.plans;
 export type ModelId = keyof typeof published.models;
 export type Builder = 'team' | 'consultation' | 'implementation';
+export type Help = { consultation: boolean; implementation: boolean };
 
 /** Agency-specific assumptions. Every default is illustrative and editable. */
 export type Estimate = {
@@ -32,7 +33,10 @@ export type Estimate = {
   model: ModelId;
   plan: Plan;
   rate: number;
+  /** The main way it gets built; kept in step with `help` for older records. */
   builder: Builder;
+  /** Optional assistance, which can be combined. Absent on older records, where `builder` decides. */
+  help?: Partial<Help>;
   consultHours: number;
   consultRate: number;
   implShare: number;
@@ -52,6 +56,15 @@ export const assistance = {
   consultation: { name: 'Developer Consultation', short: 'Consultation', detail: 'A specialist reviews your plan and guides your developers through the tricky parts. Your team still builds it.', deliverables: ['Architecture review call', 'Connector and permissions advice', 'Answers during the build'], prerequisite: 'A developer on your team who will do the build' },
   implementation: { name: 'Implementation Assistance', short: 'Implementation', detail: 'Engineers build and connect most of the solution. Your team coordinates with the client and owns the relationship.', deliverables: ['Configured and connected solution', 'Passing tests', 'Handover session'], prerequisite: 'Client access approvals and a named client contact' },
 } as const;
+
+export const helpOf = (e: Pick<Estimate, 'builder' | 'help'>): Help => e.help
+  ? { consultation: Boolean(e.help.consultation), implementation: Boolean(e.help.implementation) }
+  : { consultation: e.builder === 'consultation', implementation: e.builder === 'implementation' };
+
+export function withHelp(e: Estimate, key: keyof Help, on: boolean): Estimate {
+  const help = { ...helpOf(e), [key]: on };
+  return { ...e, help, builder: help.implementation ? 'implementation' : help.consultation ? 'consultation' : 'team' };
+}
 
 export function defaultEstimate(t: Template, builder: Builder = 'team'): Estimate {
   return {
@@ -89,11 +102,13 @@ export function economics(t: Template, capabilities: string[], e: Estimate, volu
   const volume = safe(volumeOverride ?? e.volume);
   const rate = safe(e.rate, 1e5);
   const hours = buildHours(t, capabilities);
-  const share = e.builder === 'implementation' ? safe(e.implShare, 100) / 100 : 0;
+  const help = helpOf(e);
+  const share = help.implementation ? safe(e.implShare, 100) / 100 : 0;
   const agencyHours = hours * (1 - share);
   const labour = agencyHours * rate;
-  const assistanceFee = e.builder === 'consultation' ? safe(e.consultHours, 1e4) * safe(e.consultRate, 1e5)
-    : e.builder === 'implementation' ? hours * share * safe(e.implRate, 1e5) : 0;
+  const consultFee = help.consultation ? safe(e.consultHours, 1e4) * safe(e.consultRate, 1e5) : 0;
+  const implFee = help.implementation ? hours * share * safe(e.implRate, 1e5) : 0;
+  const assistanceFee = consultFee + implFee;
   const extras = safe(e.oneTimeExtras);
   const oneTimeCost = labour + assistanceFee + extras;
 
@@ -116,7 +131,7 @@ export function economics(t: Template, capabilities: string[], e: Estimate, volu
   const clientValue = Math.max(0, t.value.monthly({ ...defaultValue(t), ...e.value }) || 0);
   const net = clientValue - monthlyPrice;
   return {
-    volume, hours, agencyHours, labour, assistanceFee, extras, oneTimeCost,
+    volume, hours, agencyHours, labour, consultFee, implFee, assistanceFee, extras, oneTimeCost,
     calls, requests, hosting: host, model, maintenance, monthlyExtras, monthlyCost,
     setupPrice, monthlyPrice, suggestedSetup, suggestedMonthly,
     setupProfit, setupMargin: margin(setupProfit, setupPrice),

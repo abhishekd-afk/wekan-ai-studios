@@ -6,9 +6,11 @@ export type SiteRead = {
   status: 'read' | 'failed' | 'fictional' | 'unavailable';
   url?: string; title?: string; description?: string; siteName?: string; headings?: string[]; links?: string[]; excerpt?: string;
   tech?: Tech[]; products?: Product[]; productSource?: string; error?: string; at: string;
+  /** Set when the page text was prepared for the demo instead of read live. Shown wherever the read is cited. */
+  prepared?: string;
 };
 export type Evidence = { templateId: string; label: string; quote: string; source: 'site' | 'told' | 'note' | 'answer' | 'file'; weight: number };
-export type Kind = 'beauty' | 'health' | 'home' | 'professional' | 'retail' | 'organization' | 'general';
+export type Kind = 'supplier' | 'beauty' | 'health' | 'home' | 'professional' | 'retail' | 'organization' | 'general';
 
 export type ClientFacts = { name: string; website: string; site?: SiteRead; told: string[]; note: string; files?: { name: string; text?: string }[]; extra?: Evidence[] };
 
@@ -25,6 +27,8 @@ const signals: Signal[] = [
   { template: 'onboarding', label: 'Onboards new customers, staff or vendors', pattern: /\b(onboard\w*|new (client|patient|customer|starter|hire|vendor|supplier) (forms?|onboarding|packs?)|apply now|application form|enrol\w*|enroll\w*|registration|client portal|upload (your )?documents?|kyc)\b/i, weight: 3 },
   { template: 'knowledge', label: 'Has a sizable team or several offices', pattern: /\b(\d{3,}\+? (employees|staff|people|team members|colleagues)|offices (in|across)|our (people|teams?) across|careers|join our team|we'?re hiring)\b/i, weight: 2 },
   { template: 'knowledge', label: 'Relies on internal knowledge or policies', pattern: /\b(knowledge base|internal (knowledge|wiki|documentation)|intranet|staff handbook|policies and procedures|help (center|centre)|documentation)\b/i, weight: 2 },
+  { template: 'knowledge', label: 'Runs a large product catalogue with inventory', pattern: /\b(product catalog(ue)?s?|inventory|stock levels?|distribution (centers?|centres?|network)|product (data|specifications|spec sheets))\b/i, weight: 3 },
+  { template: 'requests', label: 'Prices through quotes, contracts or price lists', pattern: /\b(contract pricing|price (books?|lists?)|quot(es|ations?) for (customers|accounts|health systems)|volume pricing|tiered pricing|bulk pricing)\b/i, weight: 3 },
   { template: 'briefing', label: 'Runs several locations or reports on performance', pattern: /\b(\d+ (locations|stores|branches|sites|clinics)|multi[- ]location|franchis\w+|kpis?|weekly reports?|management reports?|dashboards?|reporting)\b/i, weight: 2 },
   { template: 'requests', label: 'Handles internal requests and approvals', pattern: /\b(approvals?|purchase (orders?|requests?)|procurement|access requests?|service desk|it requests?|leave requests?|expense (claims?|approvals?)|facilities requests?)\b/i, weight: 2 },
   { template: 'requests', label: 'Operates logistics, field or facilities teams', pattern: /\b(logistics|warehous\w+|fleet|field (teams?|service)|facilities management|depots?)\b/i, weight: 1 },
@@ -114,6 +118,7 @@ export function rank(facts: ClientFacts): Match[] {
 export const discover = (facts: ClientFacts): Match[] => rank(facts).filter(m => m.score >= 3);
 
 const kinds: [Kind, RegExp][] = [
+  ['supplier', /\b(medical[- ]surgical|medical (supplies|products)|wholesale|distributors?|manufactur\w+ and distribut\w+|supply chain solutions)\b/i],
   ['beauty', /\b(salon|hair|barber|beauty|spa|nails?|lash|brow|stylist|massage)\b/i],
   ['health', /\b(dental|dentist|clinic|physio\w*|chiropract\w*|medical|health|therapy|patients?|vet(erinary)?|optometr\w+)\b/i],
   ['home', /\b(plumb\w+|electric\w+|roof\w*|hvac|landscap\w+|cleaning|renovat\w+|builder|repairs?|install\w*)\b/i],
@@ -128,7 +133,7 @@ export function kindOf(facts: ClientFacts): Kind {
 }
 
 export const kindLabel: Record<Kind, string> = {
-  beauty: 'Salon or beauty business', health: 'Health practice', home: 'Home services', professional: 'Professional services',
+  supplier: 'Supplier or distributor', beauty: 'Salon or beauty business', health: 'Health practice', home: 'Home services', professional: 'Professional services',
   retail: 'Retail or e-commerce', organization: 'Mid-sized organization', general: 'Business',
 };
 
@@ -210,10 +215,30 @@ export function fictionalRead(host: string): SiteRead | undefined {
   return { ...rest, status: 'fictional', url: 'https://' + host + '/', at: new Date().toISOString() };
 }
 
-export async function readSite(website: string, signal?: AbortSignal): Promise<SiteRead> {
+/**
+ * Synthetic page text for the illustrative Fill demo data scenario. It describes a real company's kind of business in general terms
+ * and is never presented as a live read; typing the same website by hand reads the real homepage instead.
+ */
+const preparedSites: Record<string, Omit<SiteRead, 'status' | 'at' | 'prepared'>> = {
+  'medline.com': {
+    siteName: 'Medline', title: 'Medline — Medical-surgical products and supply chain solutions',
+    description: 'Medical supplies, clinical programs and supply chain solutions for hospitals, health systems, physician offices and post-acute care.',
+    headings: ['Shop medical-surgical products', 'Supply chain solutions', 'Contract pricing for health systems', 'Product catalogue and spec sheets', 'Careers'],
+    excerpt: 'Browse the product catalogue by category, check stock levels and download product specifications. Account teams build quotes for health systems from their contract price lists. Purchase orders and approvals are managed through each customer account.',
+  },
+};
+
+export function preparedRead(host: string): SiteRead | undefined {
+  const site = preparedSites[host];
+  return site && { ...site, status: 'fictional', url: 'https://' + host + '/', at: new Date().toISOString(), prepared: 'Illustrative page summary prepared for this demo, not a live read of ' + host };
+}
+
+export async function readSite(website: string, signal?: AbortSignal, sample = false): Promise<SiteRead> {
   const host = hostOf(website);
   const at = new Date().toISOString();
   if (!host) return { status: 'failed', error: 'That doesn’t look like a website address.', at };
+  const prepared = sample ? preparedRead(host) : undefined;
+  if (prepared) return prepared;
   const fictional = fictionalRead(host);
   if (fictional) return fictional;
   if (isFictionalHost(host)) return { status: 'unavailable', error: 'This is a placeholder address, so there is no page to read.', at };
@@ -230,6 +255,19 @@ export async function readSite(website: string, signal?: AbortSignal): Promise<S
 
 export const sourceLabel = (e: Evidence, site?: SiteRead) =>
   e.source === 'told' ? 'You told us' : e.source === 'answer' ? 'Your answer' : e.source === 'note' ? 'From your note' : e.source === 'file' ? 'From your file'
-  : site?.status === 'fictional' ? 'Fictional example site' : 'Read from their homepage';
+  : siteSource(site);
+
+/** Where a site read came from, in plain words. */
+export const siteSource = (site?: SiteRead) => site?.prepared ? 'Illustrative sample, prepared for this demo' : site?.status === 'fictional' ? 'Fictional example site' : 'Read from their homepage';
 
 export const isObserved = (e: Evidence) => e.source === 'site';
+
+/** What the homepage read says about the business: its own description first, then the strongest signals. */
+export function siteFindings(facts: ClientFacts): string[] {
+  const s = facts.site;
+  if (!s || (s.status !== 'read' && s.status !== 'fictional')) return [];
+  const about = s.description?.split(/(?<=\.)\s/)[0]?.trim() || s.title?.split(/\s[—–|-]\s/)[1]?.trim();
+  const signals = new Map<string, number>();
+  for (const m of rank(facts)) for (const r of m.reasons) if (r.source === 'site') signals.set(r.label, Math.max(r.weight, signals.get(r.label) ?? 0));
+  return [...(about ? [about] : []), ...[...signals].sort((a, b) => b[1] - a[1]).map(([label]) => label)];
+}

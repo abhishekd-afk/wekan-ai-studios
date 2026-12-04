@@ -1,4 +1,9 @@
+import type { Kind } from './discovery';
+
 export type Surface = 'website' | 'chatgpt' | 'internal' | 'console';
+
+/** How an opportunity reads when an extension capability is switched on. */
+export type Framing = { name?: string; noun?: string; problem?: string; outcome?: string; tagline?: string };
 
 export type Capability = {
   id: string;
@@ -13,6 +18,9 @@ export type Capability = {
   /** MCP tool name shown in the technical view. Capabilities with no platform calls run inside the model. */
   tool: string;
   test: string;
+  /** Extensions start switched on for clients of these kinds. */
+  suggest?: Kind[];
+  framing?: Framing;
 };
 
 export type Integration = { id: string; name: string; examples: string; scope: string };
@@ -64,6 +72,8 @@ export const templates: Template[] = [
     capabilities: [
       { id: 'search', name: 'Permission-aware search', detail: 'Searches only the sources each person is allowed to see.', core: true, on: true, hours: 10, calls: 1, needs: 'docs', tool: 'search_documents', test: 'A user without access to HR files gets no HR content.' },
       { id: 'cite', name: 'Answers with citations', detail: 'Every answer links to the passage it came from.', core: true, on: true, hours: 4, calls: 0, tool: 'cite_sources', test: 'Each answer includes at least one source excerpt.' },
+      { id: 'data', name: 'Query business data', detail: 'Answers from product, inventory and order data, read-only and filtered by role, with the source table and time shown.', on: false, hours: 10, calls: 1, needs: 'database', tool: 'query_database', test: 'A stock question returns figures with their source and timestamp, and restricted fields stay hidden.', suggest: ['supplier'],
+        framing: { noun: 'knowledge & action assistant', tagline: 'Cited answers from product, inventory and order data, with permissions respected and actions one step away', problem: 'Sales and service teams wait on colleagues, or switch between systems, to answer product, stock and order questions, then switch tools again to act on the answer.', outcome: 'Anyone can ask in plain words and get a cited answer from live product, inventory and order data, with permissions respected, then act on it without leaving the conversation.' } },
       { id: 'tickets', name: 'Create tickets', detail: 'Prepares a ticket and files it after approval.', on: true, hours: 6, calls: 1, needs: 'ticketing', consequential: true, tool: 'create_ticket', test: 'A ticket is filed only after the user approves it.' },
       { id: 'meetings', name: 'Book meetings', detail: 'Finds a free slot and books after approval.', on: false, hours: 6, calls: 1, needs: 'calendar', consequential: true, tool: 'book_meeting', test: 'A meeting is booked only after the user approves it.' },
       { id: 'records', name: 'Update records', detail: 'Edits an approved field in a connected system.', on: false, hours: 8, calls: 1, needs: 'records', consequential: true, tool: 'update_record', test: 'Record changes show a before-and-after for approval.' },
@@ -71,6 +81,7 @@ export const templates: Template[] = [
     ],
     integrations: [
       { id: 'docs', name: 'Knowledge sources', examples: 'Google Drive, SharePoint, Confluence', scope: 'Read access to approved folders, with per-user permissions' },
+      { id: 'database', name: 'Business database', examples: 'ERP, inventory or order database (SAP, Oracle, PostgreSQL, Snowflake)', scope: 'Read-only access to approved tables and views' },
       { id: 'ticketing', name: 'Ticketing', examples: 'Jira Service Management, Zendesk, Freshservice', scope: 'Create tickets in one queue' },
       { id: 'calendar', name: 'Calendar', examples: 'Google Calendar, Outlook', scope: 'Read availability and create events' },
       { id: 'records', name: 'System of record', examples: 'HubSpot, Salesforce, an HRIS', scope: 'Update a short list of approved fields' },
@@ -267,6 +278,8 @@ export const templates: Template[] = [
     hue: '#d0623f',
     capabilities: [
       { id: 'intake', name: 'Structured requests', detail: 'Collects each request type with its required fields.', core: true, on: true, hours: 5, calls: 0, tool: 'request_form', test: 'A request type asks for every required field.' },
+      { id: 'quote', name: 'Quotes from the price book', detail: 'Finds products in the price book, builds line items, applies discount rules and drafts a quotation for review.', on: false, hours: 12, calls: 1, needs: 'pricebook', consequential: true, tool: 'build_quote', test: 'Line items use price-book prices, discounts follow the rules, and a draft is created only after the rep confirms.', suggest: ['supplier'],
+        framing: { name: 'Quote & Proposal Desk', noun: 'quote & proposal desk', tagline: 'Builds quotes from the price book, applies discount rules and drafts the quotation for review', problem: 'Reps rebuild quotes by hand from price lists and spreadsheets, discounts are applied inconsistently, and approvals for larger discounts stall in email.', outcome: 'A rep describes what the customer needs; the desk pulls products from the price book, applies the discount rules, routes larger discounts for approval and drafts the quotation for review.' } },
       { id: 'validate', name: 'Validate information', detail: 'Checks amounts, codes and attachments before submission.', core: true, on: true, hours: 3, calls: 0, tool: 'validate_request', test: 'An invalid cost centre is caught before submission.' },
       { id: 'route', name: 'Approval routing', detail: 'Routes by amount, department and the client’s approval matrix.', core: true, on: true, hours: 5, calls: 1, needs: 'directory', tool: 'lookup_approver', test: 'A request above the threshold reaches the second approver.' },
       { id: 'status', name: 'Status tracking', detail: 'Lets requesters check status in the conversation.', on: true, hours: 3, calls: 1, needs: 'system', tool: 'get_status', test: 'Status reflects the system of record.' },
@@ -275,6 +288,7 @@ export const templates: Template[] = [
     integrations: [
       { id: 'directory', name: 'Identity directory', examples: 'Google Workspace, Microsoft Entra ID', scope: 'Read managers and roles' },
       { id: 'system', name: 'Request system', examples: 'Jira, ServiceNow, Freshservice', scope: 'Create requests, read status, run approved actions' },
+      { id: 'pricebook', name: 'Price book', examples: 'Salesforce CPQ, SAP, NetSuite or a price-list spreadsheet', scope: 'Read products, list prices and discount rules' },
     ],
     usage: { unit: 'requests', volume: 900, inputTokens: 2000, outputTokens: 300, calls: 2 },
     baseHours: 12, maintenanceHours: 3,
@@ -356,3 +370,15 @@ export function callsPerUnit(t: Template, ids: string[]) {
 }
 
 export const defaultValue = (t: Template) => Object.fromEntries(t.value.inputs.map(i => [i.key, i.value]));
+
+const nouns: Record<string, string> = { leads: 'booking assistant', shopify: 'shopping app', knowledge: 'internal assistant', reactivation: 'follow-up engine', onboarding: 'onboarding assistant', briefing: 'briefing assistant', requests: 'request desk' };
+
+/** Name, noun, problem and outcome for a configuration. An enabled extension reframes the template it extends. */
+export function framingFor(t: Template, ids: string[]) {
+  const f = enabledCapabilities(t, ids).reduce<Framing>((acc, c) => ({ ...acc, ...c.framing }), {});
+  return { name: f.name ?? t.name, noun: f.noun ?? nouns[t.id] ?? 'assistant', problem: f.problem ?? t.problem, outcome: f.outcome ?? t.outcome, tagline: f.tagline ?? t.tagline, base: f.name ? t.name : undefined };
+}
+
+/** Default capabilities plus the extensions suggested for this kind of client. */
+export const suggestedCapabilities = (t: Template, kind?: Kind) =>
+  [...defaultCapabilities(t), ...t.capabilities.filter(c => kind && c.suggest?.includes(kind)).map(c => c.id)].filter((id, i, all) => all.indexOf(id) === i);

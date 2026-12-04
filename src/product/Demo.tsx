@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, Check, CirclePause, CirclePlay, Link2, Lock, RotateCcw, ShoppingBag, WandSparkles } from 'lucide-react';
+import { ArrowUp, Check, CirclePause, CirclePlay, Database, FileText, Link2, Lock, RotateCcw, ShoppingBag, WandSparkles } from 'lucide-react';
 import type { Template } from './catalogue';
 import { act, startDemo, tourFor, type Chip, type DemoClient, type DemoContext, type DemoState, type Msg, type Widget } from './conversation';
 import { ExecutionCanvas, type View } from './Diagram';
 import type { SiteRead } from './discovery';
-import { sampleMessages } from './samples';
+import { sampleMessagesFor } from './samples';
 import { reduceMotion } from './ui';
 
 export type DemoProps = {
@@ -16,7 +16,28 @@ export type DemoProps = {
   memoryKey?: string;
   /** Incrementing this number starts the guided walkthrough. */
   play?: number; onTourDone?: () => void;
+  /** Starts the guided walkthrough once, as soon as the demo appears. */
+  autoplay?: boolean;
 };
+
+const money = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function Quote({ w }: { w: Extract<Widget, { type: 'quote' }> }) {
+  const subtotal = w.lines.reduce((n, l) => n + l.qty * l.price, 0);
+  const off = w.discount ? subtotal * w.discount / 100 : 0;
+  return <div className="w w-quote">
+    <div className="wq-head"><span><FileText size={15}/><strong>{w.title}</strong></span><em>{w.status}</em></div>
+    <small>{w.customer}</small>
+    <table><thead><tr><th scope="col">Item</th><th scope="col">Qty</th><th scope="col">Unit</th><th scope="col">Total</th></tr></thead>
+      <tbody>{w.lines.map(l => <tr key={l.sku}><th scope="row"><strong>{l.item}</strong><small>{l.sku}</small></th><td>{l.qty}</td><td>{money(l.price)}</td><td>{money(l.qty * l.price)}</td></tr>)}</tbody></table>
+    <dl className="wq-sum">
+      <div><dt>Subtotal</dt><dd>{money(subtotal)}</dd></div>
+      {w.discount ? <div className="disc"><dt>Contract discount · {w.discount}%</dt><dd>−{money(off)}</dd></div> : null}
+      <div className="total"><dt>Total</dt><dd>{money(subtotal - off)}</dd></div>
+    </dl>
+    <small className="w-source">{w.note}</small>
+  </div>;
+}
 
 const memory = new Map<string, { key: string; state: DemoState }>();
 
@@ -57,13 +78,16 @@ function Card({ w, spent, run }: { w: Widget; spent?: boolean; run: (c: Chip) =>
     case 'metrics': return <div className="w w-metrics"><small>{w.title}</small><table><tbody>{w.rows.map(r => <tr key={r.label} className={r.flag ? 'tone-flag' : ''}><th scope="row">{r.label}</th><td>{r.value}</td><td className={/^[−-]/.test(r.change) ? 'neg' : 'pos'}>{r.change}</td></tr>)}</tbody></table><small className="w-source">{w.source}</small></div>;
     case 'route': return <div className="w w-route"><small>{w.title}</small><ol>{w.steps.map(s => <li key={s.who} className={s.active ? 'active' : s.status === 'Approved' ? 'done' : ''}><strong>{s.who}</strong><span>{s.status}</span></li>)}</ol></div>;
     case 'notice': return <div className="w w-notice" role="note">{w.text}</div>;
+    case 'data': return <div className="w w-table w-data"><small>{w.title}</small><table><thead><tr>{w.columns.map(c => <th key={c} scope="col">{c}</th>)}</tr></thead><tbody>{w.rows.map((r, i) => <tr key={i} className={r.tone ? 'tone-' + r.tone : ''}>{r.cells.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>
+      <small className="w-source"><Database size={12}/> {w.source}</small>{w.note && <small className="w-source">{w.note}</small>}</div>;
+    case 'quote': return <Quote w={w}/>;
   }
 }
 
 function Chat({ ctx, state, shown, run, placeholder, compact, immersive, typing, onInspect, inspected }: { ctx: DemoContext; state: DemoState; shown: number; run: (input: { action?: string; text?: string; label?: string }) => void; placeholder: string; compact?: boolean; immersive?: boolean; typing: boolean; onInspect?: (id: number) => void; inspected?: number }) {
   const [text, setText] = useState('');
   const fills = useRef(0);
-  const samples = sampleMessages[ctx.t.id] ?? [];
+  const samples = sampleMessagesFor(ctx.t.id, ctx.caps);
   const log = useRef<HTMLDivElement>(null);
   const visible = state.messages.slice(0, shown);
   const last = visible.at(-1);
@@ -96,7 +120,7 @@ function Chat({ ctx, state, shown, run, placeholder, compact, immersive, typing,
   </div>;
 }
 
-export function Demo({ t, client, caps, assistantName, approval, variant = 'stage', site, share, onInteract, canvas, view: viewProp, onView, memoryKey, play: playSignal, onTourDone }: DemoProps) {
+export function Demo({ t, client, caps, assistantName, approval, variant = 'stage', site, share, onInteract, canvas, view: viewProp, onView, memoryKey, play: playSignal, onTourDone, autoplay }: DemoProps) {
   const ctx: DemoContext = useMemo(() => ({ t, client, caps, assistantName: assistantName.trim() || 'Assistant', approval }), [t, client.name, client.kind, client.host, client.products?.length, caps.join(','), assistantName, approval]);
   const configKey = [t.id, client.name, client.kind, [...caps].sort().join(','), approval, assistantName.trim()].join('|');
   const remembered = memoryKey ? memory.get(memoryKey) : undefined;
@@ -114,7 +138,7 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
   const [drawer, setDrawer] = useState(false);
   const shownKey = useRef(configKey);
   const timer = useRef<number>();
-  const steps = useMemo(() => tourFor(t.id).filter(s => approval || !s.action.startsWith('confirm:')), [t.id, approval]);
+  const steps = useMemo(() => tourFor(t.id, ctx).filter(s => approval || !s.action.startsWith('confirm:')), [ctx, approval]);
 
   useEffect(() => {
     if (shownKey.current === configKey) return;
@@ -156,6 +180,7 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
   function reset() { clearTimeout(timer.current); setState(startDemo(ctx)); setShown(1); setTyping(false); setTour(null); setInspected(undefined); }
   const lastPlay = useRef(playSignal);
   useEffect(() => { if (playSignal !== undefined && playSignal !== lastPlay.current) { lastPlay.current = playSignal; play(); } }, [playSignal]);
+  useEffect(() => { if (autoplay) play(); }, []);
   function play() {
     if (tour && !tour.playing && tour.step < steps.length && tour.step > 0) { setTour({ ...tour, playing: true }); return; }
     clearTimeout(timer.current); setState(startDemo(ctx)); setShown(1); setTyping(false); setTour({ playing: true, step: 0 });
@@ -170,8 +195,9 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
   const placeholder = t.surface === 'chatgpt' ? 'Ask ' + client.name + ' anything' : 'Type a message';
   const visibleTraces = state.messages.slice(0, shown).filter(m => m.trace).map(m => m.trace!);
   const trace = visibleTraces.find(x => x.id === inspected) ?? visibleTraces.at(-1);
+  const session = { turns: visibleTraces.length, input: visibleTraces.reduce((n, x) => n + x.tokens.input, 0), output: visibleTraces.reduce((n, x) => n + x.tokens.output, 0) };
   const chat = <Chat ctx={ctx} state={state} shown={shown} run={run} placeholder={placeholder} compact={variant === 'compact'} typing={typing} onInspect={canvas ? setInspected : undefined} inspected={canvas ? trace?.id : undefined}/>;
-  const exec = canvas && <ExecutionCanvas t={t} trace={typing ? undefined : trace} view={view} onView={v => { setOwnView(v); onView?.(v); }} failNext={failNext} onFailNext={setFailNext} count={visibleTraces.length}/>;
+  const exec = canvas && <ExecutionCanvas t={t} trace={typing ? undefined : trace} view={view} onView={v => { setOwnView(v); onView?.(v); }} failNext={failNext} onFailNext={setFailNext} count={visibleTraces.length} session={session} caps={caps}/>;
   const controls = <div className="demo-controls">
     {tour?.playing ? <button className="btn-ghost sm" onClick={() => setTour({ ...tour, playing: false })}><CirclePause size={16}/> Pause</button>
       : <button className="btn-ghost sm" onClick={play}><CirclePlay size={16}/> {tour && tour.step >= steps.length ? 'Replay walkthrough' : tour && tour.step > 0 ? 'Resume walkthrough' : 'Play guided walkthrough'}</button>}
@@ -195,7 +221,7 @@ export function Demo({ t, client, caps, assistantName, approval, variant = 'stag
       <div className="imm-split">
         <Chat ctx={ctx} state={state} shown={shown} run={run} placeholder={placeholder} immersive typing={typing} onInspect={inspect} inspected={drawer ? trace?.id : undefined}/>
         {drawer && <aside className="imm-drawer" aria-label="Technical details">
-          <ExecutionCanvas t={t} trace={typing ? undefined : trace} view={view} onView={v => { setOwnView(v); onView?.(v); }} failNext={failNext} onFailNext={setFailNext} count={visibleTraces.length}/>
+          <ExecutionCanvas t={t} trace={typing ? undefined : trace} view={view} onView={v => { setOwnView(v); onView?.(v); }} failNext={failNext} onFailNext={setFailNext} count={visibleTraces.length} session={session} caps={caps}/>
         </aside>}
       </div>
     </section>;

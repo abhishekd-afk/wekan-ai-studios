@@ -566,11 +566,163 @@ test('billing counts only verified live releases and separates manual expenses',
   if (other) assert.deepEqual(k.clientLedger(w, other.id).expenses ?? [], []);
 });
 
-test('demo data samples are fictional and editable starting points', () => {
-  for (const c of k.sampleClients) assert.ok(k.isFictionalHost(k.hostOf(c.website)) || !c.website, c.name);
+test('demo data samples are fictional, or an illustrative scenario that is labelled as one', () => {
+  for (const c of k.sampleClients) assert.ok(k.isFictionalHost(k.hostOf(c.website)) || !c.website || (c.illustrative && k.preparedRead(k.hostOf(c.website))), c.name);
+  const prepared = k.preparedRead('medline.com');
+  assert.match(prepared.prepared, /not a live read/);
+  assert.match(k.siteSource(prepared), /Illustrative sample/);
+  assert.equal(k.sampleBuild('medline.com', 'Medline').contact, 'ops@medline.example', 'sample contacts never use a real domain');
   for (const a of k.sampleAccounts) assert.match(a.email, /\.example$/);
   assert.equal(k.agencyFromEmail('sam@brightlane.example'), 'Brightlane');
   assert.match(k.sampleImportCsv, /\.example/);
+});
+
+/* Medline scenario: illustrative sample data, hypothetical opportunities */
+
+const medline = async () => ({ ...k.blankClient(), name: 'Medline', website: 'medline.com', sample: true, site: await k.readSite('medline.com', undefined, true) });
+
+test('the Medline sample reads a prepared, labelled page and never fetches when filled from demo data', async () => {
+  const site = await k.readSite('medline.com', undefined, true);
+  assert.equal(site.status, 'fictional');
+  assert.ok(site.prepared);
+  assert.equal(k.kindOf(k.clientFacts({ ...k.blankClient(), name: 'Medline', website: 'medline.com', site })), 'supplier');
+});
+
+test('the Medline scenario: context comes first and shapes the questions, then exactly the knowledge assistant and the quote desk', async () => {
+  let c = await medline();
+  const before = k.questionAt(k.baseFacts(c), {}, 0);
+  const extra = k.sampleExtra('supplier', 'Medline');
+  c = { ...c, note: extra.note, files: [extra.file], links: [extra.link] };
+  const first = k.questionAt(k.baseFacts(c), {}, 0);
+  assert.notDeepEqual([first.id, first.options.map(o => o.id)], [before.id, before.options.map(o => o.id)], 'the additional context changes what is asked');
+  for (let i = 0; i < 3; i++) {
+    const q = k.questionAt(k.baseFacts(c), c.answers ?? {}, i);
+    if (!q) break;
+    c = { ...c, answers: k.answerAt(c.answers ?? {}, i, q.id, k.demoAnswer(k.baseFacts(c), c.answers ?? {}, q)) };
+  }
+  const ids = k.optionsFor(c).options.map(m => m.template.id);
+  assert.deepEqual([...ids].sort(), ['knowledge', 'requests']);
+  assert.ok(Object.keys(c.answers).length <= 3);
+  assert.ok(k.capabilitiesFor(t('knowledge'), c).includes('data'), 'database queries are suggested for a supplier');
+  assert.ok(k.capabilitiesFor(t('requests'), c).includes('quote'), 'quoting is suggested for a supplier');
+  assert.equal(k.framingFor(t('requests'), k.capabilitiesFor(t('requests'), c)).name, 'Quote & Proposal Desk');
+  assert.equal(k.framingFor(t('requests'), k.defaultCapabilities(t('requests'))).name, 'Request & Approval Desk', 'quoting is an extension, not a new template');
+  assert.equal(k.templates.length, 7);
+});
+
+test('the question count is the number actually asked, with or without context', async () => {
+  const base = await medline();
+  const extra = k.sampleExtra('supplier', 'Medline');
+  for (const c0 of [base, { ...base, note: extra.note, files: [extra.file], links: [extra.link] }, { ...k.blankClient(), name: 'Quiet Co', website: 'quiet.example', site: { status: 'failed', error: 'x' } }]) {
+    let answers = {};
+    const facts = k.baseFacts(c0);
+    const projected = k.questionCount(facts, answers, 0);
+    let asked = 0;
+    for (let i = 0; i < 3; i++) {
+      const q = k.questionAt(facts, answers, i);
+      if (!q) break;
+      assert.equal(k.questionCount(facts, answers, i), projected, 'the projection holds at every step');
+      answers = k.answerAt(answers, i, q.id, k.demoAnswer(facts, answers, q));
+      asked++;
+    }
+    assert.equal(asked, projected);
+    assert.ok(projected >= 1 && projected <= 3);
+  }
+});
+
+test('site findings lead with the description, then the strongest signals, and need a read', async () => {
+  const c = await medline();
+  const f = k.siteFindings(k.baseFacts(c));
+  assert.match(f[0], /^Medical supplies/);
+  assert.ok(f.includes('Prices through quotes, contracts or price lists'));
+  assert.equal(new Set(f).size, f.length, 'no repeats');
+  assert.deepEqual(k.siteFindings(k.baseFacts({ ...c, site: { status: 'failed', error: 'x' } })), []);
+});
+
+test('a client with no evidence has no clear opportunity, only closest fits', () => {
+  const c = { ...k.blankClient(), name: 'Quiet Co', website: 'quiet.example', site: { status: 'failed', error: 'x' }, answers: { effort: 'unsure', audience: 'unsure' } };
+  const { options, strong } = k.optionsFor(c);
+  assert.equal(strong, false);
+  assert.ok(options.length > 0 && options.length <= 3);
+});
+
+test('explore further applies a named change, and explains why a core part stays', () => {
+  const tpl = t('requests');
+  const caps = [...k.defaultCapabilities(tpl), 'quote'];
+  const ctx = { t: tpl, caps, clientName: 'Medline', alternatives: [], value: '' };
+  assert.deepEqual(k.advise(ctx, 'Remove status tracking').apply, { capability: 'status', on: false });
+  assert.deepEqual(k.advise({ ...ctx, caps: caps.filter(c => c !== 'status') }, 'add status tracking back').apply, { capability: 'status', on: true });
+  const core = k.advise(ctx, 'Remove the request form');
+  assert.equal(core.apply, undefined);
+  assert.match(core.text, /Structured requests is the core/);
+  const off = ctxFor(tpl, { caps: caps.filter(c => c !== 'status'), client: { name: 'Medline', host: 'medline.com', kind: 'supplier' } });
+  assert.ok(!k.startersFor(off).some(s => s.action === 'status'), 'the preview stops offering a removed part');
+  for (const q of k.sampleQuestionsFor(['data'])) assert.ok(k.advise({ ...ctx, t: t('knowledge'), caps: [...k.defaultCapabilities(t('knowledge')), 'data'] }, q).text.length > 10, q);
+});
+
+test('the quote flow prices from the price book, routes a large discount and only drafts after confirmation', () => {
+  const tpl = t('requests');
+  const ctx = ctxFor(tpl, { caps: [...k.defaultCapabilities(tpl), 'quote'], client: { name: 'Medline', host: 'medline.com', kind: 'supplier' } });
+  const tour = k.tourFor('requests', ctx);
+  assert.equal(tour[0].action, 'quote');
+  let s = k.startDemo(ctx);
+  for (const step of tour) s = k.act(ctx, s, { action: step.action, label: step.label });
+  const quotes = s.messages.filter(m => m.widget?.type === 'quote').map(m => m.widget);
+  assert.ok(quotes[0].lines.every(l => l.price > 0) && !quotes[0].discount);
+  assert.equal(quotes.at(-1).discount, 15);
+  assert.ok(s.messages.some(m => m.widget?.type === 'route' && /Sales manager/.test(JSON.stringify(m.widget))));
+  assert.match(quotes.at(-1).note, /Nothing was sent to the customer/);
+  const results = k.runScenarios(k.suiteContext(tpl, ctx.caps, 'A', true));
+  for (const r of results) assert.ok(r.passed, r.name + ' — ' + r.actual);
+});
+
+test('the data flow answers stock with a source, keeps contract pricing restricted and gates the follow-up', () => {
+  const tpl = t('knowledge');
+  const ctx = ctxFor(tpl, { caps: [...k.defaultCapabilities(tpl), 'data'], client: { name: 'Medline', host: 'medline.com', kind: 'supplier' } });
+  let s = k.startDemo(ctx);
+  for (const step of k.tourFor('knowledge', ctx)) s = k.act(ctx, s, { action: step.action, label: step.label });
+  const data = s.messages.find(m => m.widget?.type === 'data').widget;
+  assert.match(data.source, /sample data/);
+  assert.ok(s.messages.some(m => m.widget?.type === 'table' && m.widget.rows.some(r => r.tone === 'flag' && /Contract pricing/.test(r.cells[0]))));
+  assert.ok(s.messages.some(m => m.widget?.type === 'done' && /CS-2281/.test(m.widget.title)));
+  for (const r of k.runScenarios(k.suiteContext(tpl, ctx.caps, 'A', true))) assert.ok(r.passed, r.name + ' — ' + r.actual);
+  for (const text of k.sampleMessagesFor('knowledge', ctx.caps)) assert.ok(k.intentFor('knowledge', text), text);
+  for (const text of k.sampleMessagesFor('requests', ['quote'])) assert.ok(k.intentFor('requests', text), text);
+});
+
+test('a saved draft carries its configuration and refined problem into the workspace', async () => {
+  const s = k.emptyWorkspace();
+  const c = await medline();
+  const d = { ...k.blankDraft(), client: c, templateId: 'requests', caps: { requests: [...k.defaultCapabilities(t('requests')), 'quote'] }, problems: { requests: 'Quotes take days.' } };
+  const dest = k.saveDraft(s, d);
+  const w = s.work[0];
+  assert.match(dest, /^solutions\/.+\/build/);
+  assert.ok(w.config.capabilities.includes('quote'));
+  assert.equal(w.problem, 'Quotes take days.');
+  k.recordTests(w, t('requests'));
+  assert.ok(k.deployable(w), 'the sample setup passes every critical test, including the quote extension');
+});
+
+test('developer consultation and implementation assistance can be combined, and each fee counts once', () => {
+  const tpl = t('requests');
+  const caps = k.defaultCapabilities(tpl);
+  const base = k.defaultEstimate(tpl);
+  const consult = k.economics(tpl, caps, k.withHelp(base, 'consultation', true));
+  const impl = k.economics(tpl, caps, k.withHelp(base, 'implementation', true));
+  const both = k.economics(tpl, caps, k.withHelp(k.withHelp(base, 'consultation', true), 'implementation', true));
+  assert.equal(both.assistanceFee, consult.consultFee + impl.implFee);
+  assert.equal(both.agencyHours, impl.agencyHours, 'implementation still replaces the delivered share of your hours');
+  assert.equal(both.oneTimeCost, impl.oneTimeCost + consult.consultFee);
+  const off = k.withHelp(k.withHelp(base, 'consultation', true), 'consultation', false);
+  assert.equal(k.economics(tpl, caps, off).assistanceFee, 0);
+  assert.equal(off.builder, 'team');
+  assert.deepEqual(k.helpOf({ builder: 'consultation' }), { consultation: true, implementation: false }, 'older records keep their single choice');
+});
+
+test('elapsed time is formatted from the measured value', () => {
+  assert.equal(k.formatDuration(14_000), '14 seconds');
+  assert.equal(k.formatDuration(61_000), '1 minute 1 second');
+  assert.equal(k.formatDuration(3_720_000), '1 hour 2 minutes');
 });
 
 test('scenario tests run the scripted conversation for every template and pass by default', () => {

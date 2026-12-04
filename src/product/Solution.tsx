@@ -11,7 +11,7 @@ import {
   needsAppReview, nextStep, previewed, recordTests, simulateIncident, simulateTraffic, stageLabel, stages, verified, verifyRelease,
   type Client, type Connection, type Env, type Release, type Stage, type TestResult, type Work, type Workspace,
 } from './model';
-import { assistance, economics, num, pct, usdc, type Builder } from './pricing';
+import { assistance, economics, helpOf, num, pct, usdc, withHelp } from './pricing';
 import { sampleBuild } from './samples';
 import { Dialog, Disclosure, Dock, FillDemo, Flash, Segmented, Status, Toggle, reduceMotion, useFlash } from './ui';
 
@@ -160,7 +160,7 @@ function Build({ w, t, client, change, go, focus }: { w: Work; t: Template; clie
             <label className="mini-field"><span>Assistant name</span><input value={c.assistantName} maxLength={60} onChange={e => change(x => { x.config.assistantName = e.target.value; })}/></label>
             <label className="mini-field" id="contact"><span>Escalation email <small>Who hears about errors and handoffs</small></span><input type="email" value={c.contact} placeholder={'ops@' + (hostOf(client.website) || 'client.com')} onChange={e => change(x => { x.config.contact = e.target.value; })}/></label>
           </div>}
-          {tab === 'help' && <HelpChoice w={w} change={change} onPick={b => setFlash(assistance[b].name + ' selected. See Economics for the cost.')}/>}
+          {tab === 'help' && <HelpChoice w={w} change={change} onPick={setFlash}/>}
         </div>
       </div>
       <aside className="studio-preview" aria-label="Live preview"><div className="preview-label"><span className="live-dot" aria-hidden="true"/>Live preview <small>draft · simulated</small></div>
@@ -170,11 +170,13 @@ function Build({ w, t, client, change, go, focus }: { w: Work; t: Template; clie
   </section>;
 }
 
-function HelpChoice({ w, change, onPick }: { w: Work; change: Change; onPick: (b: Builder) => void }) {
-  return <div id="assistance"><h3>Who builds it</h3><div className="help-options">{(Object.keys(assistance) as Builder[]).map(k => <button key={k} type="button" className={'help-option' + (w.estimate.builder === k ? ' on' : '')} aria-pressed={w.estimate.builder === k}
-    onClick={() => { if (w.estimate.builder === k) return; change(x => { x.estimate = { ...x.estimate, builder: k }; }); onPick(k); }}>
-    <strong>{assistance[k].name}</strong><span>{assistance[k].detail}</span><small>{assistance[k].deliverables.join(' · ')}</small></button>)}</div>
-    <p className="fine">Choosing an option updates your estimate. It doesn’t book or charge anything.</p></div>;
+function HelpChoice({ w, change, onPick }: { w: Work; change: Change; onPick: (message: string) => void }) {
+  const help = helpOf(w.estimate);
+  return <div id="assistance"><h3>Optional assistance</h3><p className="muted">{assistance.team.detail} Add either or both kinds of help.</p>
+    <div className="help-options">{(['consultation', 'implementation'] as const).map(k => <button key={k} type="button" role="switch" className={'help-option' + (help[k] ? ' on' : '')} aria-checked={help[k]}
+      onClick={() => { change(x => { x.estimate = withHelp(x.estimate, k, !help[k]); }); onPick(assistance[k].name + (help[k] ? ' removed.' : ' added. See Economics for the cost.')); }}>
+      <strong>{assistance[k].name}</strong><span>{assistance[k].detail}</span><small>{assistance[k].deliverables.join(' · ')}</small></button>)}</div>
+    <p className="fine">Changing this updates your estimate. It doesn’t book or charge anything.</p></div>;
 }
 
 function ToolInspector({ t, w }: { t: Template; w: Work }) {

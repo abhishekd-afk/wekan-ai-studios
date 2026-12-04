@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Download, ExternalLink, FileUp, Globe, Home as HomeIcon, LayoutGrid, Loader2, Play, Plus, Receipt, RotateCcw, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, ExternalLink, FileUp, Globe, Home as HomeIcon, LayoutGrid, Loader2, Plus, Receipt, RotateCcw, Trash2, Users } from 'lucide-react';
 import { defaultCapabilities, templateById, templates, type Template } from './catalogue';
 import { Demo } from './Demo';
 import type { DemoClient } from './conversation';
-import { walkthroughs } from './walkthroughs';
-import { hostOf, needs, readSite, type SiteRead } from './discovery';
+import { WalkthroughVideo } from './Video';
+import { hostOf, needs, readSite, siteSource, type SiteRead } from './discovery';
 import { olderWorkspaces } from './legacy';
 import {
-  applySampleSetup, blankClient, demoClientFor, estimateFor, findClient, health, latestRelease, liveRelease, matchesFor, nextStep, removeWork, startWork, upsertClient,
+  applySampleSetup, blankClient, blankDraft, capabilitiesFor, draftStages, legacyStages, saveDraft, type DraftStage, demoClientFor, estimateFor, findClient, health, latestRelease, liveRelease, matchesFor, nextStep, removeWork, startWork, upsertClient,
   stageLabel, stageOf, stages, verified, type Client, type Expense, type Progress, type Stage, type Work, type Workspace,
 } from './model';
 import { emptyProgress, Opportunities, rankedFor, surfaceNoun } from './Opportunity';
@@ -18,6 +18,7 @@ import { defaultEstimate, economics, illustrative, num, pct, published, usd, usd
 import { Solution } from './Solution';
 import { csvParse, importRows, xlsxRows } from './tabular';
 import { Dialog, Disclosure, FillDemo, Flash, Status, useFlash } from './ui';
+import { allowedStage, Onboarding } from './Onboarding';
 
 type Edit = (fn: (s: Workspace) => void) => void;
 type Ctx = { state: Workspace; link: (p?: string) => string; edit: Edit; mode: string; query: URLSearchParams };
@@ -33,6 +34,7 @@ export function WorkspacePage({ state, parts, link, edit, mode, query }: Ctx & {
   const [section = '', a, b] = parts;
   const ctx: Ctx = { state, link, edit, mode, query };
   useEffect(() => { window.scrollTo({ top: 0 }); }, [section, a]);
+  if (section === 'intake' || (section === 'clients' && a === 'new' && !b)) return <Intake {...ctx} asked={section === 'intake' ? a : undefined}/>;
   let page: ReactNode;
   if (section === 'clients' && a === 'new') page = <AddClient {...ctx} templateId={b}/>;
   else if (section === 'clients' && a) page = <ClientDetail key={a} {...ctx} id={a}/>;
@@ -226,6 +228,33 @@ function AddClient({ state, link, edit, templateId }: Ctx & { templateId?: strin
   </section>;
 }
 
+/** Adding a client from the workspace: the onboarding journey and its components, with registration skipped. */
+function Intake({ state, link, edit, asked }: Ctx & { asked?: string }) {
+  const draft = state.intake;
+  const named = legacyStages[asked ?? ''] ?? asked;
+  useEffect(() => { if (!draft || (!asked && draft.stage === 'save')) edit(s => { s.intake = blankDraft(); }); }, [Boolean(draft)]);
+  if (!draft) return null;
+  const wanted = draftStages.includes(named as DraftStage) ? named as DraftStage : draft.stage;
+  const stage = allowedStage(draft, wanted) ? wanted : allowedStage(draft, draft.stage) ? draft.stage : 'client';
+  const to = (s: DraftStage) => link('intake/' + s);
+  const go = (s: DraftStage, options?: { replace?: boolean }) => { edit(w => { if (w.intake) w.intake.stage = s; }); if (options?.replace) location.replace(to(s)); else location.hash = to(s); };
+  return <>
+    {asked !== stage && <Replace to={to(stage)}/>}
+    <Onboarding key="intake" variant="workspace" draft={draft} agency={state.agency} stage={stage} go={go}
+      setDraft={fn => edit(w => { w.intake = fn(w.intake ?? blankDraft()); })}
+      save={() => {
+        let dest = '';
+        edit(w => { if (!w.intake) return; dest = saveDraft(w, w.intake); delete w.intake; });
+        location.hash = link(dest);
+      }}/>
+  </>;
+}
+
+function Replace({ to }: { to: string }) {
+  useEffect(() => { if (location.hash !== to) location.replace(to); }, [to]);
+  return null;
+}
+
 function useSiteReading(client: Client | undefined, edit: Edit) {
   const [reading, setReading] = useState(false);
   const [tick, setTick] = useState(0);
@@ -234,7 +263,7 @@ function useSiteReading(client: Client | undefined, edit: Edit) {
     const controller = new AbortController();
     const id = client.id;
     setReading(true);
-    readSite(client.website, controller.signal)
+    readSite(client.website, controller.signal, client.sample)
       .then(site => edit(s => { const c = s.clients.find(x => x.id === id); if (c) c.site = site; }))
       .catch(() => {})
       .finally(() => { if (!controller.signal.aborted) setReading(false); });
@@ -246,7 +275,7 @@ function useSiteReading(client: Client | undefined, edit: Edit) {
 function SiteSummary({ site, reading, reread, hasWebsite }: { site?: SiteRead; reading: boolean; reread: () => void; hasWebsite: boolean }) {
   if (reading) return <p className="muted"><Loader2 size={14} className="spin"/> Reading their homepage…</p>;
   if (!site) return <p className="muted">{hasWebsite ? 'Not read yet.' : 'No website to read.'} Add what they need below.</p>;
-  const label = site.status === 'read' ? 'Read from their homepage' : site.status === 'fictional' ? 'Fictional example site' : site.status === 'unavailable' ? 'Homepage reading unavailable' : 'Couldn’t read the homepage';
+  const label = site.status === 'read' || site.status === 'fictional' ? siteSource(site) : site.status === 'unavailable' ? 'Homepage reading unavailable' : 'Couldn’t read the homepage';
   return <div className="site-summary">
     <small>{label}{site.at && site.status === 'read' ? ' · ' + new Date(site.at).toLocaleDateString() : ''}</small>
     {(site.status === 'read' || site.status === 'fictional') ? <>
@@ -303,7 +332,7 @@ function ClientDetail({ state, link, edit, id }: Ctx & { id: string }) {
     {reading && !client.site ? <div className="block"><p className="muted"><Loader2 size={14} className="spin"/> Reading their homepage…</p></div>
       : <Opportunities client={client} templateId={shownId} onTemplate={setTemplateId}
         heading={<h2 className="opp-title sm">{fresh.length ? <>Opportunities for {client.name}</> : work.length ? <>No other clear opportunity</> : <>No clear opportunity yet</>}</h2>}
-        capsFor={t => caps[t.id] ?? work.find(w => w.templateId === t.id)?.config.capabilities ?? defaultCapabilities(t)} onCaps={(t, ids) => setCaps(c => ({ ...c, [t.id]: ids }))}
+        capsFor={t => caps[t.id] ?? work.find(w => w.templateId === t.id)?.config.capabilities ?? capabilitiesFor(t, client)} onCaps={(t, ids) => setCaps(c => ({ ...c, [t.id]: ids }))}
         estimateFor={t => estimates[t.id] ?? work.find(w => w.templateId === t.id)?.estimate ?? estimateFor(t, client, state.agency)}
         progressFor={t => progress[t.id] ?? work.find(w => w.templateId === t.id)?.progress ?? emptyProgress()} onProgress={(t, p) => setProgress(x => ({ ...x, [t.id]: p }))}
         cta={t => { const existing = work.find(w => w.templateId === t.id); return <button className="btn-primary xl" onClick={() => begin(t)}>{existing ? 'Open ' + client.name + '’s ' + surfaceNoun(t) : 'Save and continue with ' + client.name + '’s ' + surfaceNoun(t)} <ArrowRight size={20}/></button>; }}/>}
@@ -313,29 +342,6 @@ function ClientDetail({ state, link, edit, id }: Ctx & { id: string }) {
 /* ---------------- Templates ---------------- */
 
 const sampleClient = (t: Template): DemoClient => ({ name: t.id === 'shopify' ? 'Sample store' : 'Sample business', host: '', kind: t.id === 'shopify' ? 'retail' : t.id === 'leads' ? 'beauty' : 'general' });
-
-/** A recording of the template's guided walkthrough, captured from the simulated demo. */
-function WalkthroughVideo({ t }: { t: Template }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  const [state, setState] = useState<'idle' | 'playing' | 'paused' | 'ended'>('idle');
-  const clip = walkthroughs[t.id];
-  function play() {
-    const v = ref.current;
-    if (!v || !clip) return;
-    if (state !== 'paused') v.currentTime = clip.start;
-    v.play().catch(() => setState('idle'));
-  }
-  return <div className={'video ' + state}>
-    <video ref={ref} src={'walkthroughs/' + t.id + '.webm'} poster={'walkthroughs/' + t.id + '.jpg'} muted playsInline preload="none"
-      aria-label={'Walkthrough of ' + t.name} controls={state === 'playing' || state === 'paused'}
-      onPlay={() => setState('playing')} onPause={e => { if (!e.currentTarget.ended) setState('paused'); }} onEnded={() => setState('ended')}/>
-    {state !== 'playing' && state !== 'paused' && <button type="button" className="video-play" onClick={play} aria-label={(state === 'ended' ? 'Replay walkthrough: ' : 'Play walkthrough: ') + t.name}>
-      <span className="play-disc" aria-hidden="true">{state === 'ended' ? <RotateCcw size={22}/> : <Play size={24} fill="currentColor"/>}</span>
-      {clip && <span className="video-len">{clip.length}s</span>}
-    </button>}
-    <span className="video-tag">Recorded simulation · sample data</span>
-  </div>;
-}
 
 function Templates({ link }: Ctx) {
   return <section className="page">
@@ -351,12 +357,13 @@ function Templates({ link }: Ctx) {
   </section>;
 }
 
-function TemplateDetail({ state, link, id, clientId }: Ctx & { id: string; clientId?: string }) {
+function TemplateDetail({ state, link, id, clientId, query }: Ctx & { id: string; clientId?: string }) {
   const t = templateById(id);
   const [forClient, setForClient] = useState(clientId ?? '');
   if (!t) return <section className="page"><h1>Template not found</h1><a className="btn-primary" href={link('templates')}>All templates</a></section>;
   const client = state.clients.find(c => c.id === forClient);
-  const caps = defaultCapabilities(t);
+  const extension = t.capabilities.find(c => c.id === query.get('with') && !c.core);
+  const caps = extension ? [...defaultCapabilities(t), extension.id] : defaultCapabilities(t);
   const r = economics(t, caps, defaultEstimate(t));
   const existing = client && state.work.find(w => w.clientId === client.id && w.templateId === t.id);
   return <section className="page template-page" style={{ ['--hue' as string]: t.hue }}>
@@ -369,7 +376,7 @@ function TemplateDetail({ state, link, id, clientId }: Ctx & { id: string; clien
         : <a className="btn-primary" href={link('clients/' + client.id)}>See the fit for {client.name} <ArrowRight size={16}/></a>
         : <a className="btn-primary" href={link('clients/new/' + t.id)}>Start building <ArrowRight size={16}/></a>}
     </div>
-    <Demo key={forClient} t={t} client={client ? demoClientFor(client) : sampleClient(t)} caps={caps} assistantName={client ? client.name + ' assistant' : 'Assistant'} approval site={client?.site} share="" canvas/>
+    <Demo key={forClient} t={t} client={client ? demoClientFor(client) : extension?.suggest ? { name: 'Sample supplier', host: '', kind: extension.suggest[0] } : sampleClient(t)} caps={caps} assistantName={client ? client.name + ' assistant' : 'Assistant'} approval site={client?.site} share="" canvas/>
     <div className="facts-grid">
       <div><h3>Who buys it</h3><p>{t.buyer}</p></div>
       <div><h3>The problem</h3><p>{t.problem}</p></div>

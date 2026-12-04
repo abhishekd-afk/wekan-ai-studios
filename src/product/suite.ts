@@ -8,7 +8,7 @@ export function suiteContext(t: Template, caps: string[], assistantName: string,
   return { t, caps, assistantName: assistantName.trim() || 'Assistant', approval, client: { name: 'Sample client', host: '', kind: t.id === 'shopify' ? 'retail' : 'general' } };
 }
 
-const tourSteps = (c: DemoContext) => tourFor(c.t.id).filter(s => c.approval || !s.action.startsWith('confirm:'));
+const tourSteps = (c: DemoContext) => tourFor(c.t.id, c).filter(s => c.approval || !s.action.startsWith('confirm:'));
 const consequential = (c: DemoContext) => new Set(enabledCapabilities(c.t, c.caps).filter(x => x.consequential).map(x => x.id));
 const ranConsequential = (c: DemoContext, trace?: Trace) => Boolean(trace?.steps.some(s => s.status === 'ok' && consequential(c).has(s.cap)));
 

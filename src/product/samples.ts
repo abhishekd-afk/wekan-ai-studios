@@ -1,11 +1,12 @@
 import type { Kind } from './discovery';
 
 /**
- * Fictional data used by every "Fill demo data" button. Nothing here describes a real business or person.
- * Hosts use the reserved .example domain so they can never resolve to a real website.
+ * Data used by every "Fill demo data" button. The first client is an illustrative scenario about a real company's kind of
+ * business: its page text, notes, data and opportunities are synthetic and hypothetical, never Medline's actual requirements.
+ * Every other sample is fictional and uses the reserved .example domain so it can never resolve to a real website.
  */
 export const sampleClients = [
-  { name: 'Maple & Main Salon', website: 'mapleandmain.example' },
+  { name: 'Medline', website: 'medline.com', illustrative: true },
   { name: 'Fernwood Outdoor', website: 'fernwood.example' },
   { name: 'Harbor Works', website: 'harbor.example' },
   { name: 'Juniper Dental', website: 'juniperdental.example' },
@@ -14,6 +15,7 @@ export const sampleClients = [
 ];
 
 const notes: Record<Kind, string> = {
+  supplier: 'Account reps wait on the supply team to confirm stock across distribution centers before they can answer a customer. Quotes for health systems are built by hand from contract price lists, and discounts above a rep’s limit wait in email for approval.',
   beauty: 'The owner says the front desk misses calls on Saturdays, and about a third of last year’s clients haven’t rebooked.',
   health: 'Reception spends mornings returning voicemails. New patients often arrive without their forms completed.',
   home: 'Quote requests come in by phone while the team is on site, and many go unanswered until the evening.',
@@ -24,9 +26,17 @@ const notes: Record<Kind, string> = {
 };
 
 export function sampleExtra(kind: Kind, clientName: string) {
-  const text = `Notes from a call with ${clientName} (fictional sample)\n\nDecision maker: the owner.\nThey want something they can try before committing, and a short pilot first.`;
-  return { note: notes[kind], file: { name: 'call-notes-sample.txt', size: text.length, type: 'text/plain', text, sample: true } };
+  const text = kind === 'supplier'
+    ? `Discovery call notes: ${clientName} (illustrative sample, synthetic)\n\nSponsor: VP of sales operations.\nPilot idea: one regional sales team, read-only inventory first, then quoting.\nConcern: contract pricing must stay visible only to the right people.`
+    : `Notes from a call with ${clientName} (fictional sample)\n\nDecision maker: the owner.\nThey want something they can try before committing, and a short pilot first.`;
+  return { note: notes[kind], file: { name: 'discovery-call-notes-sample.txt', size: text.length, type: 'text/plain', text, sample: true }, link: 'https://drive.example/' + (clientName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'client') + '-pricing-process' };
 }
+
+/** Sample refinements for the problem statement, written the way an agency would after a call. */
+export const sampleProblems: Record<string, string> = {
+  knowledge: 'Reps can’t see stock across distribution centers or which substitutes are approved, so customers wait while they ask the supply team.',
+  requests: 'Health-system quotes are rebuilt by hand from contract price lists, and discounts above a rep’s limit wait in email for a manager.',
+};
 
 export const sampleAccounts = [
   { name: 'Alex Morgan', email: 'alex@alderstudio.example', agency: 'Alder Studio' },
@@ -57,7 +67,19 @@ export const sampleMessages: Record<string, string[]> = {
   requests: ['I need a Figma licence', 'Raise a purchase order for $1,200', 'Where is my request?'],
 };
 
-export const sampleAdvisorQuestions = ['What if they don’t use a calendar?', 'What are the alternatives?', 'How long would it take to build?', 'What could go wrong?'];
+export const sampleAdvisorQuestions = ['What can I change?', 'What if they don’t use a calendar?', 'What are the alternatives?', 'How long would it take to build?', 'What could go wrong?'];
+
+/** Prompts for an extension, so the sample conversation shows the extension at work. */
+const extensionMessages: Record<string, string[]> = {
+  data: ['Do we have nitrile exam gloves in stock near Chicago?', 'What can we substitute if it’s backordered?', 'Show contract pricing for Lakeside Health'],
+  quote: ['Quote 40 cases of nitrile gloves and 10 of isolation gowns for Lakeside Health', 'Apply the 15% contract discount', 'Create the quote'],
+};
+const extensionQuestions: Record<string, string[]> = {
+  data: ['Remove ticket creation', 'What if they don’t share inventory data?', 'Who can see contract pricing?', 'What could go wrong?'],
+  quote: ['Remove status tracking', 'What happens above a rep’s discount limit?', 'What if they don’t have a price book?', 'What could go wrong?'],
+};
+export const sampleMessagesFor = (templateId: string, caps: string[]) => extensionMessages[caps.find(c => extensionMessages[c]) ?? ''] ?? sampleMessages[templateId] ?? [];
+export const sampleQuestionsFor = (caps: string[]) => extensionQuestions[caps.find(c => extensionQuestions[c]) ?? ''] ?? sampleAdvisorQuestions;
 
 export const sampleImportCsv = `name,website,notes
 Cedar Physio,cedarphysio.example,Patients call to rebook after every session
@@ -71,4 +93,4 @@ export const sampleExpenses = [
   { label: 'Extra QA review', amount: 320, kind: 'one-time' as const },
 ];
 
-export const sampleBuild = (host: string, clientName: string) => ({ assistantName: clientName + ' assistant', contact: 'ops@' + (host || 'client.example') });
+export const sampleBuild = (host: string, clientName: string) => ({ assistantName: clientName + ' assistant', contact: 'ops@' + (host.endsWith('.example') ? host : (host.split('.')[0] || 'client') + '.example') });

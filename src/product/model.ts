@@ -1,5 +1,5 @@
-import { defaultCapabilities, enabledCapabilities, requiredIntegrations, templateById, type Template } from './catalogue';
-import { discover, fictionalRead, fictionalSites, hostOf, kindOf, type SiteRead } from './discovery';
+import { defaultCapabilities, enabledCapabilities, suggestedCapabilities, requiredIntegrations, templateById, type Template } from './catalogue';
+import { discover, rank, fictionalRead, fictionalSites, hostOf, kindOf, type SiteRead } from './discovery';
 import { defaultEstimate, type Builder, type Estimate, type ModelId } from './pricing';
 import type { DemoClient } from './conversation';
 import { answerEvidence, valueOverrides, type Answers } from './intake';
@@ -13,7 +13,11 @@ export type Developers = 'yes' | 'some' | 'no';
 export type Agency = { focus?: AgencyFocus; developers?: Developers };
 
 export type ClientFile = { name: string; size: number; type: string; text?: string; sample?: boolean };
-export type Client = { id: string; name: string; website: string; told: string[]; note: string; site?: SiteRead; createdAt: string; origin?: 'fictional' | 'imported' | 'earlier'; answers?: Answers; files?: ClientFile[] };
+export type Client = { id: string; name: string; website: string; told: string[]; note: string; site?: SiteRead; createdAt: string; origin?: 'fictional' | 'imported' | 'earlier'; answers?: Answers; files?: ClientFile[];
+  /** Filled from illustrative Fill demo data rather than typed. */
+  sample?: boolean;
+  /** Extra context links the agency added. Stored as given; never fetched. */
+  links?: string[] };
 
 export type Connection = 'none' | 'sandbox' | 'unavailable';
 export type Config = {
@@ -42,8 +46,10 @@ export type Work = {
   previewed?: string;
   /** Sandbox connections, an escalation address and a sample approval were pre-filled for the demo. */
   sampleSetup?: boolean;
+  /** The agency’s own wording of the problem, when they refined it. */
+  problem?: string;
 };
-export type DraftStage = 'client' | 'reading' | 'questions' | 'extra' | 'opportunities' | 'try' | 'economics' | 'save';
+export type DraftStage = 'client' | 'reading' | 'questions' | 'extra' | 'opportunities' | 'preview' | 'economics' | 'save';
 export type Section = 'problem' | 'how' | 'try' | 'understand' | 'ask';
 export type Progress = { viewed: Section[]; done: Section[]; opened?: string[]; interactions?: number };
 export type Registration = { step: 'account' | 'details'; name: string; email: string; agency: string; owner: string };
@@ -55,10 +61,16 @@ export type Draft = {
   /** Time measured while the tab was visible and in use. */
   activeMs: number; firstValueMs?: number; economicsSeen?: boolean;
   registration?: Registration;
+  /** The agency’s refined problem statement per template. */
+  problems?: Record<string, string>;
+  /** The opportunities assembling transition has played. */
+  assembled?: boolean;
 };
 export type Account = { method: 'google-simulated' | 'local'; name: string; email?: string; owner?: string; at: string };
 export type Expense = { id: string; clientId: string; workId?: string; label: string; amount: number; kind: 'one-time' | 'monthly'; at: string };
-export type Workspace = { version: 8; name: string; agency: Agency; clients: Client[]; work: Work[]; draft?: Draft; ready?: boolean; account?: Account; expenses?: Expense[] };
+export type Workspace = { version: 8; name: string; agency: Agency; clients: Client[]; work: Work[]; draft?: Draft;
+  /** A client being added from the workspace, using the onboarding journey without registration. */
+  intake?: Draft; ready?: boolean; account?: Account; expenses?: Expense[] };
 
 export const stages: Stage[] = ['earnings', 'build', 'test', 'preview', 'deploy', 'verify', 'maintain'];
 export const stageLabel: Record<Stage, string> = { earnings: 'Economics', build: 'Build', test: 'Test', preview: 'Preview', deploy: 'Deploy', verify: 'Verify', maintain: 'Maintain' };
@@ -75,7 +87,10 @@ const id = () => crypto.randomUUID();
 export const blankClient = (): Client => ({ id: '', name: '', website: '', told: [], note: '', createdAt: now() });
 export const blankDraft = (): Draft => ({ stage: 'client', client: blankClient(), templateId: '', startedAt: now(), updatedAt: now(), qStep: 0, estimates: {}, caps: {}, progress: {}, activeMs: 0 });
 
-const oldStages: Record<string, DraftStage> = { opportunity: 'opportunities', demo: 'opportunities', earnings: 'economics' };
+export const draftStages: DraftStage[] = ['client', 'reading', 'questions', 'extra', 'opportunities', 'preview', 'economics', 'save'];
+/** Stage names used by earlier builds, in links and saved drafts. */
+export const legacyStages: Record<string, DraftStage> = { opportunity: 'opportunities', demo: 'opportunities', earnings: 'economics', try: 'preview' };
+const oldStages = legacyStages;
 /** Brings a draft saved by an earlier build up to the current shape without losing the client or estimate. */
 export function normalizeDraft(d: Draft & { estimate?: Estimate }): Draft {
   const out: Draft = { ...blankDraft(), ...d, client: { ...blankClient(), ...d.client } };
@@ -90,7 +105,7 @@ export const builderFor = (agency: Agency): Builder => agency.developers === 'no
 
 export function defaultConfig(t: Template, client?: Client): Config {
   return {
-    capabilities: defaultCapabilities(t), assistantName: client?.name ? client.name + ' assistant' : 'Assistant',
+    capabilities: client ? capabilitiesFor(t, client) : defaultCapabilities(t), assistantName: client?.name ? client.name + ' assistant' : 'Assistant',
     contact: '', approval: true, dataAccess: false, connections: {},
   };
 }
@@ -107,6 +122,8 @@ export function estimateFor(t: Template, c: Client, agency: Agency): Estimate {
 }
 export const matchesFor = (c: Client) => discover(clientFacts(c));
 export const clientKind = (c: Client) => kindOf(clientFacts(c));
+/** Starting capabilities for a client: the defaults plus extensions suggested for their kind of business. */
+export const capabilitiesFor = (t: Template, c: Client) => suggestedCapabilities(t, clientKind(c));
 
 export function findClient(state: Workspace, input: { name: string; website: string }) {
   const host = hostOf(input.website);
@@ -132,6 +149,20 @@ export function startWork(state: Workspace, clientId: string, t: Template, estim
   };
   state.work = [...state.work, work];
   return work;
+}
+
+/** Saves a finished draft: the client, and the chosen solution with everything configured on the way. Returns the path to open next. */
+export function saveDraft(state: Workspace, d: Draft) {
+  const client = upsertClient(state, { ...d.client, id: '' });
+  const t = templateById(d.templateId);
+  if (!t) return 'clients/' + client.id;
+  const work = startWork(state, client.id, t, d.estimates[t.id] ?? estimateFor(t, d.client, state.agency));
+  work.config.capabilities = d.caps[t.id] ?? capabilitiesFor(t, d.client);
+  if (d.progress[t.id]) work.progress = d.progress[t.id];
+  if (d.problems?.[t.id]) work.problem = d.problems[t.id];
+  applySampleSetup(work, t, client);
+  work.stage = 'build';
+  return 'solutions/' + work.id + '/build?welcome';
 }
 
 export function removeWork(state: Workspace, workId: string) {
@@ -452,4 +483,25 @@ export const capabilityList = (t: Template, ids: string[]) => enabledCapabilitie
 
 export function demoClientFor(c: Client): DemoClient {
   return { name: c.name || 'Your client', host: hostOf(c.website), kind: clientKind(c), products: c.site?.products, productSource: c.site?.productSource };
+}
+
+/** All seven templates ranked for a client; only those with enough evidence count as recommended. */
+export function rankedFor(c: Client) {
+  const all = rank(clientFacts(c));
+  return { all, recommended: all.filter(m => m.score >= 3 || (m.score >= 2 && m.reasons.length > 0)) };
+}
+
+/** The options shown for a client: the recommended ones, or the three closest fits when nothing is recommended. */
+export function optionsFor(c: Client) {
+  const { all, recommended } = rankedFor(c);
+  return { options: recommended.length ? recommended : all.slice(0, 3), strong: recommended.length > 0 };
+}
+
+/** A measured duration in words, e.g. “2 minutes 14 seconds”. */
+export function formatDuration(ms: number) {
+  const s = Math.max(1, Math.round(ms / 1000));
+  if (s < 60) return s + ' second' + (s === 1 ? '' : 's');
+  const m = Math.floor(s / 60), r = s % 60;
+  if (m >= 60) { const h = Math.floor(m / 60), mm = m % 60; return h + ' hour' + (h === 1 ? '' : 's') + (mm ? ' ' + mm + ' minute' + (mm === 1 ? '' : 's') : ''); }
+  return m + ' minute' + (m === 1 ? '' : 's') + (r ? ' ' + r + ' second' + (r === 1 ? '' : 's') : '');
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Check, ChevronDown, WandSparkles } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
@@ -97,8 +97,34 @@ export function FillDemo({ onFill, count = 1, label = 'Fill demo data', classNam
 export const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The persistent footer for guided steps, portalled so transformed ancestors can't capture it. Secondary actions first, the one primary action last. */
-export function Dock({ children, note }: { children: ReactNode; note?: ReactNode }) {
-  return createPortal(<div className="step-dock" role="region" aria-label="Next step"><div className="step-dock-inner">{note && <span className="step-dock-note">{note}</span>}<span className="spacer"/>{children}</div></div>, document.body);
+/** The floating next step. It steps aside over [data-avoid-dock] content, and while `inline` (the same action placed in the page) is on screen. */
+export function Dock({ children, note, inline }: { children: ReactNode; note?: ReactNode; inline?: RefObject<HTMLElement> }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [tucked, setTucked] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const d = ref.current?.getBoundingClientRect();
+      if (!d) return;
+      const a = inline?.current?.getBoundingClientRect();
+      const shown = Boolean(a && a.bottom > 0 && a.top < innerHeight);
+      setTucked(shown || [...document.querySelectorAll('[data-avoid-dock]')].some(el => { const r = el.getBoundingClientRect(); return r.left < d.right && r.right > d.left && r.top < d.bottom && r.bottom > d.top; }));
+    };
+    const soon = () => { if (!frame) frame = requestAnimationFrame(check); };
+    addEventListener('scroll', soon, { passive: true }); addEventListener('resize', soon);
+    check();
+    return () => { removeEventListener('scroll', soon); removeEventListener('resize', soon); cancelAnimationFrame(frame); };
+  }, []);
+  useEffect(() => { ref.current?.toggleAttribute('inert', tucked); }, [tucked]);
+  return createPortal(<div ref={ref} className={'step-dock' + (tucked ? ' tucked' : '')} role="region" aria-label="Next step"><div className="step-dock-inner">{note && <span className="step-dock-note">{note}</span>}<span className="spacer"/>{children}</div></div>, document.body);
+}
+
+/** Renders into the top bar's slot, so a flow's progress shares the one header row. */
+export function TopbarSlot({ children }: { children: ReactNode }) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  useEffect(() => setEl(document.getElementById('topbar-slot')), []);
+  return el ? createPortal(children, el) : null;
 }
 
 export function WeKanMark({ size = 26 }: { size?: number }) {

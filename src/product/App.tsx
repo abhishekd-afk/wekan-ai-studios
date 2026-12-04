@@ -4,7 +4,7 @@ import { defaultCapabilities, templateById } from './catalogue';
 import { Demo } from './Demo';
 import { kindLabel, type Kind } from './discovery';
 import { allowedStage, Onboarding } from './Onboarding';
-import { applySampleSetup, blankDraft, estimateFor, isDraftEmpty, startWork, upsertClient, type DraftStage, type Mode, type Workspace } from './model';
+import { blankDraft, draftStages, isDraftEmpty, legacyStages, saveDraft, type DraftStage, type Mode, type Workspace } from './model';
 import { load, resetDemo, update, useWorkspace } from './session';
 import { Dialog, WeKanMark } from './ui';
 import { WorkspacePage } from './Workspace';
@@ -13,8 +13,6 @@ function subscribe(listener: () => void) {
   addEventListener('hashchange', listener);
   return () => removeEventListener('hashchange', listener);
 }
-const draftStages: DraftStage[] = ['client', 'reading', 'questions', 'extra', 'opportunities', 'try', 'economics', 'save'];
-const legacyStages: Record<string, DraftStage> = { opportunity: 'opportunities', demo: 'opportunities', earnings: 'economics' };
 
 function useOnline() {
   return useSyncExternalStore(fn => { addEventListener('online', fn); addEventListener('offline', fn); return () => { removeEventListener('online', fn); removeEventListener('offline', fn); }; }, () => navigator.onLine);
@@ -74,26 +72,21 @@ export function App() {
     const named = legacyStages[parts[0]] ?? parts[0];
     const asked = draftStages.includes(named as DraftStage) ? named as DraftStage : area === 'start' ? draft.stage : 'client';
     const stage = allowedStage(draft, asked) ? asked : allowedStage(draft, draft.stage) ? draft.stage : 'client';
-    const go = (s: DraftStage) => { update('onboarding', w => { if (w.draft) w.draft.stage = s; }); location.hash = s === 'client' ? '#/' : '#/start/' + s; };
+    const go = (s: DraftStage, options?: { replace?: boolean }) => {
+      update('onboarding', w => { if (w.draft) w.draft.stage = s; });
+      const to = s === 'client' ? '#/' : '#/start/' + s;
+      if (options?.replace) location.replace(to); else location.hash = to;
+    };
     page = <>
       {asked !== stage && <Redirect to={stage === 'client' ? '#/' : '#/start/' + stage}/>}
-      <Onboarding key="onboarding" state={state} stage={stage} go={go}
+      <Onboarding key="onboarding" draft={draft} agency={state.agency} stage={stage} go={go}
         setDraft={fn => edit(w => { w.draft = fn(w.draft ?? blankDraft()); })}
         save={details => {
           let dest = '';
           const saved = update('onboarding', w => {
             const d = w.draft;
             if (!d) return;
-            const client = upsertClient(w, { ...d.client, id: '' });
-            const t = templateById(d.templateId);
-            if (t) {
-              const work = startWork(w, client.id, t, d.estimates[t.id] ?? estimateFor(t, d.client, w.agency));
-              if (d.caps[t.id]) work.config.capabilities = d.caps[t.id];
-              if (d.progress[t.id]) work.progress = d.progress[t.id];
-              applySampleSetup(work, t, client);
-              work.stage = 'build';
-              dest = 'solutions/' + work.id + '/build?welcome';
-            } else dest = 'clients/' + client.id;
+            dest = saveDraft(w, d);
             if (details.agency.trim()) w.name = details.agency.trim();
             const at = new Date().toISOString();
             w.account ??= details.method === 'google'
@@ -114,6 +107,7 @@ export function App() {
     <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
     <header className="topbar">
       <a className="wordmark" href={mode === 'onboarding' ? (state.ready && area === 'saved' ? '#/saved' : '#/') : link()}><WeKanMark/><span>WeKan <b>AI Kit</b></span></a>
+      <div className="topbar-slot" id="topbar-slot"/>
       <span className="spacer"/>
       {savedHasDraft && <a className="btn-link sm" href="#/start">Resume onboarding</a>}
       {area !== 'share' && <PrototypeMenu onChoose={choose}/>}

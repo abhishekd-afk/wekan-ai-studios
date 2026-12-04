@@ -35,7 +35,8 @@ Every frontend change follows these rules. Tokens live in the `v16` and `v17` de
 
 ## Actions
 - Onboarding forms put a full-width primary below the inputs (opening screen, account details).
-- Sequential steps put progression in `<Dock>` (`ui.tsx`): a persistent footer, primary bottom-right, secondary to its left, a short note on the far left.
+- Sequential steps put progression in `<Dock>` (`ui.tsx`): a floating button bottom-right, secondary to its left, no footer bar. It steps aside over content marked `data-avoid-dock` (videos, chats, diagrams) and, when given `inline`, while the same action is visible in the page, so one primary CTA shows at a time.
+- Flow progress renders in the top bar's single row through `<TopbarSlot>`; on small screens it reduces to icons and the current step's name.
 - Template cards: primary **Start building**, secondary **Explore template**, beneath the title and one-line outcome.
 - Labels name the outcome. Back and Skip are never primary.
 - Buttons keep their size in every state. While working, the label stays and an icon of the same size becomes a spinner, with `aria-busy`.
@@ -49,7 +50,7 @@ Every frontend change follows these rules. Tokens live in the `v16` and `v17` de
 ## Layout stability
 - Chats have a fixed height. The log scrolls, the composer is anchored, and messages, widgets and traces never resize the frame or the page. Absolutely positioned helpers inside a log are contained by it (`.chat-log` is `position: relative`).
 - Async content reserves its final space. Skeletons match final dimensions.
-- Content clears the dock: `html` has `scroll-padding-bottom`, and pages pad by `--dock-h`.
+- The dock floats, so `--dock-h` is 0; keep a page's last element clear of the bottom-right corner.
 - Anything `position: fixed` that may sit inside an animated or transformed ancestor is portalled to `body`.
 - Check class names for collisions before adding one (`.dock`, `.inspector` and `.thumb` already exist).
 
