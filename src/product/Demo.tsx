@@ -1,3 +1,4 @@
+import { EnquiryCard } from './Enquiry';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowUp, Check, CirclePause, CirclePlay, Database, FileText, Link2, Lock, RotateCcw, ShoppingBag, WandSparkles } from 'lucide-react';
 import type { Template } from './catalogue';
@@ -22,7 +23,7 @@ export type DemoProps = {
 
 const money = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function Quote({ w }: { w: Extract<Widget, { type: 'quote' }> }) {
+export function Quote({ w }: { w: Extract<Widget, { type: 'quote' }> }) {
   const subtotal = w.lines.reduce((n, l) => n + l.qty * l.price, 0);
   const off = w.discount ? subtotal * w.discount / 100 : 0;
   return <div className="w w-quote">
@@ -32,7 +33,7 @@ function Quote({ w }: { w: Extract<Widget, { type: 'quote' }> }) {
       <tbody>{w.lines.map(l => <tr key={l.sku}><th scope="row"><strong>{l.item}</strong><small>{l.sku}</small></th><td>{l.qty}</td><td>{money(l.price)}</td><td>{money(l.qty * l.price)}</td></tr>)}</tbody></table>
     <dl className="wq-sum">
       <div><dt>Subtotal</dt><dd>{money(subtotal)}</dd></div>
-      {w.discount ? <div className="disc"><dt>Contract discount · {w.discount}%</dt><dd>−{money(off)}</dd></div> : null}
+      {w.discount ? <div className="disc"><dt>Discount · {w.discount}%</dt><dd>−{money(off)}</dd></div> : null}
       <div className="total"><dt>Total</dt><dd>{money(subtotal - off)}</dd></div>
     </dl>
     <small className="w-source">{w.note}</small>
@@ -41,12 +42,14 @@ function Quote({ w }: { w: Extract<Widget, { type: 'quote' }> }) {
 
 const memory = new Map<string, { key: string; state: DemoState }>();
 
-export function shareLink(t: Template, client: DemoClient, caps: string[], approval: boolean) {
+export function shareLink(t: Template, client: DemoClient, caps: string[], approval: boolean, rules?: Record<string, number>) {
   const q = new URLSearchParams({ n: client.name, h: client.host, k: client.kind, c: caps.join(','), a: approval ? '1' : '0' });
+  const set = Object.entries(rules ?? {}).filter(([, v]) => Number.isFinite(v));
+  if (set.length) q.set('r', set.map(([k, v]) => k + ':' + v).join(','));
   return location.origin + location.pathname + '#/share/' + t.id + '?' + q.toString();
 }
 
-function labelFor(messages: Msg[], action: string) {
+export function labelFor(messages: Msg[], action: string) {
   for (const m of [...messages].reverse()) {
     const chip = m.chips?.find(c => c.action === action);
     if (chip) return chip.label;
@@ -57,8 +60,9 @@ function labelFor(messages: Msg[], action: string) {
   return undefined;
 }
 
-function Card({ w, spent, run }: { w: Widget; spent?: boolean; run: (c: Chip) => void }) {
+export function Card({ w, spent, run, ctx }: { ctx?: DemoContext; w: Widget; spent?: boolean; run: (c: Chip) => void }) {
   switch (w.type) {
+    case 'enquiry': return ctx ? <EnquiryCard ctx={ctx} initial={w.values} disabled={spent} run={input => run({ action: input.action!, label: input.label! })}/> : null;
     case 'slots': return <div className="w w-slots"><small>{w.title}</small><div>{w.slots.map(s => <button key={s.action} disabled={spent} onClick={() => run({ label: s.label + ' ' + s.detail, action: s.action })}><strong>{s.label}</strong><span>{s.detail}</span></button>)}</div></div>;
     case 'confirm': return <div className="w w-confirm"><strong>{w.title}</strong><dl>{w.lines.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       <div className="w-actions"><button className="btn-primary sm" disabled={spent} onClick={() => run(w.confirm)}>{w.confirm.label}</button><button className="btn-ghost sm" disabled={spent} onClick={() => run(w.cancel)}>{w.cancel.label}</button></div></div>;
@@ -71,7 +75,7 @@ function Card({ w, spent, run }: { w: Widget; spent?: boolean; run: (c: Chip) =>
     </div>)}</div><small className="w-source">{w.source}</small></div>;
     case 'compare': return <div className="w w-table"><table><thead><tr>{w.columns.map((c, i) => <th key={i} scope="col">{c}</th>)}</tr></thead><tbody>{w.rows.map(([label, ...cells]) => <tr key={label}><th scope="row">{label}</th>{cells.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody></table></div>;
     case 'cart': return <div className="w w-cart"><strong><ShoppingBag size={15}/> Cart</strong>{w.items.map(i => <div key={i.title} className="cart-line"><span>{i.title}</span><span>{i.price}</span></div>)}<button className="btn-primary sm" disabled>Continue to checkout</button><small>{w.note}</small></div>;
-    case 'sources': return <div className="w w-sources">{w.sources.map(s => <blockquote key={s.title}><cite>{s.title}</cite><p>{s.excerpt}</p></blockquote>)}</div>;
+    case 'sources': return <div className="w w-sources">{w.sources.map(s => <blockquote key={s.title}><cite>{s.url ? <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : s.title}</cite><p>{s.excerpt}</p></blockquote>)}</div>;
     case 'table': return <div className="w w-table"><small>{w.title}</small><table><tbody>{w.rows.map((r, i) => <tr key={i} className={r.tone ? 'tone-' + r.tone : ''}>{r.cells.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>{w.note && <small className="w-source">{w.note}</small>}</div>;
     case 'draft': return <div className="w w-draft"><small>To {w.to}</small><strong>{w.subject}</strong><p>{w.body}</p><small className="w-source">{w.note}</small></div>;
     case 'checklist': return <div className="w w-check"><small>{w.title} · {w.items.filter(i => i.done).length} of {w.items.length}</small><ul>{w.items.map(i => <li key={i.label} className={i.done ? 'done' : ''}><span aria-hidden="true">{i.done ? <Check size={13}/> : null}</span>{i.label}<span className="sr-only">{i.done ? ' (done)' : ' (missing)'}</span></li>)}</ul></div>;
@@ -84,10 +88,10 @@ function Card({ w, spent, run }: { w: Widget; spent?: boolean; run: (c: Chip) =>
   }
 }
 
-function Chat({ ctx, state, shown, run, placeholder, compact, immersive, typing, onInspect, inspected }: { ctx: DemoContext; state: DemoState; shown: number; run: (input: { action?: string; text?: string; label?: string }) => void; placeholder: string; compact?: boolean; immersive?: boolean; typing: boolean; onInspect?: (id: number) => void; inspected?: number }) {
+export function Chat({ ctx, state, shown, run, placeholder, compact, immersive, typing, onInspect, inspected }: { ctx: DemoContext; state: DemoState; shown: number; run: (input: { action?: string; text?: string; label?: string }) => void; placeholder: string; compact?: boolean; immersive?: boolean; typing: boolean; onInspect?: (id: number) => void; inspected?: number }) {
   const [text, setText] = useState('');
   const fills = useRef(0);
-  const samples = sampleMessagesFor(ctx.t.id, ctx.caps);
+  const samples = sampleMessagesFor(ctx.t.id, ctx.caps, ctx.client.kind);
   const log = useRef<HTMLDivElement>(null);
   const visible = state.messages.slice(0, shown);
   const last = visible.at(-1);
@@ -108,7 +112,7 @@ function Chat({ ctx, state, shown, run, placeholder, compact, immersive, typing,
     </div> : <div className="chat-log" ref={log} role="log" aria-live="polite" aria-label="Conversation">
       {visible.map(m => <div key={m.id} className={'msg ' + m.from}>
         {m.text && <p>{m.text}</p>}
-        {m.widget && <Card w={m.widget} spent={m.spent || typing} run={c => run({ action: c.action, label: c.label })}/>}
+        {m.widget && <Card ctx={ctx} w={m.widget} spent={m.spent || typing} run={c => run({ action: c.action, label: c.label })}/>}
         {onInspect && m.trace && <button type="button" className={'how-link' + (inspected === m.trace.id ? ' on' : '')} onClick={() => onInspect(m.trace!.id)}>{inspected === m.trace.id ? 'Shown on the right' : 'How this worked'}</button>}
       </div>)}
       {typing && <div className="msg bot typing" aria-label="Assistant is typing"><span/><span/><span/></div>}

@@ -1,0 +1,15 @@
+
+> agency-kit@1.0.0 test:browser
+> node tests/browser.mjs
+
+PASS refinement: multi-turn insurance, editable widgets, cancelled outcome and persistence
+PASS refinement: illustration motion settles on form interaction and product uses shared bounds
+FAIL refinement: guided manual takeover, explanation progress and reduced motion 
+   page.waitForFunction: TypeError: Cannot read properties of undefined (reading 'viewed')
+       at eval (eval at predicate (eval at evaluate (:370:30)), <anonymous>:1:86)
+       at predicate (eval at evaluate (:370:30), <anonymous>:7:27)
+       at next (eval at evaluate (:370:30), <anonymous>:29:33)
+       at eval (eval at evaluate (:370:30), <anonymous>:42:13)
+       at UtilityScript.evaluate (<anonymous>:372:16)
+       at UtilityScript.<anonymous> (<anonymous>:1:44)
+1 journey(s) failed

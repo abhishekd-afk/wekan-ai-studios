@@ -16,7 +16,9 @@ export function ViewToggle({ view, onView }: { view: View; onView: (v: View) => 
 
 const surfaceShort = (t: Template) => ({ website: 'Website chat', chatgpt: 'ChatGPT', internal: 'Internal assistant', console: 'Campaign console' } as const)[t.surface];
 
-type Props = { t: Template; caps: string[]; clientName: string; view: View; onView: (v: View) => void; onToggle?: (capability: string, on: boolean) => void; onInteract?: () => void };
+type Props = { t: Template; caps: string[]; clientName: string; view: View; onView: (v: View) => void; onToggle?: (capability: string, on: boolean) => void; onInteract?: () => void;
+  /** Names the result instead of the illustrative value estimate, for screens that show no economics. */
+  artifact?: string };
 type Detail = { label: string; value: string };
 type Picked = { id: string; title: string; detail: Detail[]; capability?: string };
 
@@ -46,13 +48,13 @@ function Inspector({ t, caps, picked, close, onToggle, left }: { t: Template; ca
 const isSurface = (c: Capability) => c.tool === 'chatgpt_app';
 
 /** Business view: who asks, what happens for them step by step, and what the business gets. */
-function Journey({ t, caps, clientName, picked, pick, onView, onInteract }: Props & { picked: string; pick: (p: Picked) => void }) {
+function Journey({ t, caps, clientName, picked, pick, onView, onInteract, ...props }: Props & { picked: string; pick: (p: Picked) => void }) {
   const enabled = enabledCapabilities(t, caps);
   const steps = enabled.filter(c => !isSurface(c));
   const optional = t.capabilities.filter(c => !c.core && !enabled.some(e => e.id === c.id));
   const ask = sampleMessagesFor(t.id, caps)[0];
   const system = (c: Capability) => t.integrations.find(i => i.id === c.needs);
-  const benefit = t.value.sentence(defaultValue(t));
+  const benefit = props.artifact ?? t.value.sentence(defaultValue(t));
   const stepDetail = (c: Capability): Detail[] => [{ label: 'What happens', value: c.detail }, ...(c.consequential ? [{ label: 'Who decides', value: 'A person reviews it first. Nothing happens without their approval.' }] : []), ...(system(c) ? [{ label: 'Works with', value: system(c)!.examples }] : [])];
   const sel = (id: string) => picked === id ? ' selected' : '';
   return <>
@@ -83,9 +85,9 @@ function Journey({ t, caps, clientName, picked, pick, onView, onInteract }: Prop
       <i className="jm-link" aria-hidden="true"/>
       <section className="jm-stage jm-outcome">
         <h4>Outcome</h4>
-        <button type="button" className={'d-node jm-card jm-win' + sel('outcome')} aria-pressed={picked === 'outcome'} onClick={() => pick({ id: 'outcome', title: t.value.label, detail: [{ label: 'Outcome', value: t.outcome }, { label: 'Benefit', value: benefit + ' (illustrative)' }, { label: 'Before', value: t.problem }] })}>
+        <button type="button" className={'d-node jm-card jm-win' + sel('outcome')} aria-pressed={picked === 'outcome'} onClick={() => pick({ id: 'outcome', title: t.value.label, detail: [{ label: 'Outcome', value: t.outcome }, ...(props.artifact ? [] : [{ label: 'Benefit', value: benefit + ' (illustrative)' }]), { label: 'Before', value: t.problem }] })}>
           <span className="jm-icon"><Sparkles size={20}/></span>
-          <span className="jm-text"><small>{t.value.label} · illustrative</small><strong>{benefit}</strong></span>
+          <span className="jm-text"><small>{props.artifact ? 'Result' : t.value.label + ' · illustrative'}</small><strong>{benefit}</strong></span>
         </button>
         <p className="jm-result">{t.outcome}</p>
       </section>

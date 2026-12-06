@@ -1,4 +1,4 @@
-# WeKan AI Kit product notes (v8 foundation, v9 experience)
+# WeKan AI Studios product notes (v8 foundation, v9 experience, v23 projects, v25 onboarding, v26 experience, v27 four-stage projects)
 
 ## Product shape
 
@@ -6,13 +6,17 @@ Everything serves five founder questions. Navigation follows them:
 
 | Question | Where it's answered |
 | --- | --- |
-| What can I sell? | Onboarding opportunity, Clients, client detail (best fit with evidence) |
-| How can I sell it? | Opportunity page: problem, diagram, interactive demo with execution canvas, walkthrough, Q&A, share link |
-| How much can I make? | Economics calculator (per solution), Home, Billing overview and client billing |
-| How can I build it? | Build (capabilities, connections, approvals, who builds it), Test |
-| How can I ship it? | Deploy, Maintain |
+| What can I sell? | Onboarding (understanding, opportunities, reveal), Discover in a project (client, questions, understanding, solutions), client detail |
+| Can I show it working? | The experience on the opportunities screen and template pages; the reveal; the proposal's interactive experience and walkthrough video |
+| Is it feasible? | Discover → Scope (capabilities, rules, systems, acceptance criteria, responsibilities, custom requirements with feasibility) and Deliver → Setup & access |
+| How much can I make? | Sell → Economics; Billing at agency, client and project level. Never in onboarding. |
+| How do I build, ship and run it? | Deliver (setup & access, build, test, review, deploy, verify), then Live |
 
-Proposals, pitch decks, agreements, negotiation and client decision stages are gone from the served app. The founder shares a demo, the client says yes outside the app, and the founder clicks "Client said yes: start building".
+The domain is Client → Opportunity → Template → Project → Proposal → Deployment. A project holds one or more compatible templates (those facing the same people: the team, or the public); independent solutions become separate projects. A project moves through four stages, each with one outcome: **Discover** (a clearly scoped solution you can confidently offer), **Sell** (a proposal the client approves), **Deliver** (the approved solution built, tested, deployed and verified) and **Live** (a reliable solution that keeps delivering value).
+
+A proposal is a versioned bundle of four assets generated from the same scope and prices: walkthrough video, interactive experience, solution brief, estimate. The agency marks it shared and records the client's decision (approved, approved in part, changes requested, postponed, declined) with optional evidence and a follow-up date. Contracts, e-signature, negotiation, email sending and CRM stay out of the served app. The recorded approval is what Deploy checks before Production.
+
+There are two entry paths after sign-in. Path A (a real client) saves the draft into projects and opens `projects/<id>/discover/client?welcome`, with everything carried over. Path B (the fictional sample, `isSampleDraft`) saves nothing from the sample and opens `projects/new?first`.
 
 ## Architecture
 
@@ -21,18 +25,28 @@ Proposals, pitch decks, agreements, negotiation and client decision stages are g
 | `src/product/catalogue.ts` | The seven template definitions, the single source of truth: buyer, problem, outcome, capabilities (hours, tool calls, required integration, consequential flag, test expectation), integrations and scopes, usage, value model, prerequisites, limitations, build and maintenance steps. |
 | `src/product/pricing.ts` | Published rates, illustrative assumptions, assistance options and `economics()`. |
 | `src/product/discovery.ts` | Evidence signals, recommendations, fictional fixtures and the client for the homepage reader. |
-| `src/product/conversation.ts` | Demo engine: one script per template, a shared confirmation gate, guided tours. |
-| `src/product/model.ts` | Workspace types, records, test runner, fingerprinting, deployment state machine, health, demo workspace, v7 migration. |
+| `src/product/conversation.ts` | Chat engine: one script per template, a shared confirmation gate, guided tours. |
+| `src/product/sandbox.ts` | Executable sandboxes for the non-chat templates (workflow, documents, approvals and quotes, briefings) with traces and business-rule checks. |
+| `src/product/brief.ts` | Solution brief (Markdown), estimate rows and a text-only PDF writer for the sales kit. |
+| `src/product/model.ts` | Workspace types, projects (grouping, phases, next action, agreement and staleness), records, test runner, fingerprinting, deployment state machine, health, demo workspace, migrations. |
 | `src/product/session.ts` | Three isolated localStorage scopes (`agency-kit-v8:onboarding`, `:workspace`, `:demo`). |
 | `server/site-reader.mjs` | Vite dev/preview plugin serving `/api/site`. |
 | `src/product/App.tsx` | Hash routes, prototype menu, onboarding save, share page. |
-| `src/product/intake.ts` | Adaptive questions (one to three), answer evidence, value overrides, back-navigation rules, honest feedback. |
+| `src/product/intake.ts` | Discover's follow-up and system questions, answer evidence and value overrides (onboarding no longer asks). |
+| `src/product/story.ts` | Standard per-template demo fields, the opportunity signal, the five-act scenes (`sceneFor`) and the chat walkthrough (`guideFor`). |
+| `Experience.tsx` | The full-screen experience: context, the real sandbox, then (only after a validated outcome and the user's choice) the outcome and an illustrative comparison; with the guided walkthrough and the light Technical view. |
+| `Artifacts.tsx` | The business artifact each template produces, shown in the experience and on the reveal. |
+| `Brand.tsx` | The WeKan AI Studios lockup: the official WeKan logo, unchanged, with “AI Studios” beside it. |
 | `src/product/advisor.ts` | Scripted "Explore further" helper. Answers only from the template specification and client evidence. |
 | `src/product/billing.ts` | Portfolio and per-client ledgers (live releases only, manual expenses). |
-| `src/product/samples.ts` | Every Fill demo data value. All fictional, on reserved `.example` domains. |
-| `Onboarding.tsx`, `Opportunity.tsx`, `Diagram.tsx`, `Workspace.tsx`, `Solution.tsx`, `Demo.tsx`, `Earnings.tsx`, `ui.tsx`, `wekan.css` | Screens, the opportunity page, diagram and execution canvas, primitives and the WeKan visual layer. |
+| `src/product/samples.ts` | Every Fill demo data value: the Star Health Insurance scenario (a dated, labelled summary of its public homepage with sample advisors, calendars and policy wording) and the fictional Medline sample. Workspace fixtures stay on reserved `.example` domains. |
+| `Onboarding.tsx`, `Playground.tsx`, `Inspector.tsx`, `Explore.tsx`, `Replay.tsx`, `Context.tsx` | Onboarding screens, the playground, the technical inspector, the explore overlay, the session replay and the shared context input. |
+| `src/product/scope.ts` | Acceptance criteria, responsibilities, custom requirement feasibility, overlaps between solutions in one project, and the optional extras offered in Economics (never preselected; assistance is only suggested). |
+| `src/product/proposal.ts` | Proposal versions and their asset keys (`changedAssets`), generation, sharing, decisions, partial approval and the demo workspace's sales record (`seedDemoSales`). |
+| `Discover.tsx`, `Sell.tsx`, `Deliver.tsx`, `Live.tsx` | The four project stages. Deliver's Test, Deploy and Verify and Live's overview reuse the stage components in `Solution.tsx`. |
+| `Workspace.tsx`, `Project.tsx`, `Solution.tsx`, `Earnings.tsx`, `Diagram.tsx`, `Demo.tsx`, `ui.tsx`, `wekan.css` | The five destinations plus Settings and Help, the project shell (stage navigation, `Headline`, the step `Dock` with its note), the stage components, economics, diagrams, chat, primitives and the visual layer (v27 block for the authenticated product). |
 
-Routes: `#/` and `#/start/<step>` (onboarding), `#/saved/...` (workspace created by onboarding), `#/workspace/...` (clean), `#/demo/...` (sample), `#/share/<template>?n=&h=&k=&c=&a=` (client-facing demo, no economics).
+Routes: `#/` and `#/start/<step>` (onboarding), `…/projects/<id>/<stage>/<step>` (a project; without a step it resumes where you left off; eight-phase, `design`, `manage`, `sell/kit` and old `…/solutions/<id>/<stage>` links redirect through `legacyPhase`), `…/projects/new` (`?first` after the sample path, `?template=<id>` from a template), `…/settings/<tab>` and `…/help`, `#/saved/...` (workspace created by onboarding), `#/workspace/...` (clean), `#/demo/...` (sample), `#/share/<template>?n=&h=&k=&c=&a=` (client-facing demo, no economics).
 
 ## Key rules
 
@@ -42,9 +56,17 @@ Routes: `#/` and `#/start/<step>` (onboarding), `#/saved/...` (workspace created
 - **Testing.** Results are bound to a fingerprint of capabilities, assistant name, escalation contact, approval setting, data-access approval, required connections and model. Any change invalidates them, but price edits do not. Every critical check must pass before Deploy unlocks. ChatGPT app review is reported but not blocking.
 - **Deployment.** A release snapshots the configuration. A failed or interrupted release with the same fingerprint resumes at its failed step under the same version. Re-deploying an unchanged live configuration does nothing. A new version supersedes the old one only after it passes its health check.
 - **Billing.** Counts only verified live releases. Labels figures as Projected (your prices and the cost model), Manual (expenses you recorded), Simulated (demo or practice usage) and Actual (always empty). Pipeline work is shown separately and excluded.
-- **Intake (v9).** The first question confirms the leader when the site evidence is clear, otherwise asks where manual effort goes. Context is sufficient when the leader scores 3 or more, is confirmed, and leads by 3 or scores 9 or more. Never more than three questions. Changing an earlier answer drops the answers after it.
+- **Intake (v23, v25).** Onboarding no longer asks a question (v25); context comes from the findings editor. Confirmation and system questions move to Discover. A system the catalogue has no documented connector for adds 16 estimated build hours, labelled as a custom connector.
+- **Projects (v23; the sales kit and recorded scope became the v27 proposal and approval).** Saving groups kept opportunities by audience. The next action follows the phases: confirm the problem, scope it and confirm the template, price it and prepare the sales kit, then build. Changing the scope afterwards marks Discover and the recorded scope as stale; Production deploys wait until the scope and prices are recorded again, while Dev and Staging stay available.
+- **Phases (v24, superseded by the four stages in v27).** Discover → Sell → Build → Test → Review → Deploy → Verify → Manage. The Design and Deliver phases are gone: their steps live in Discover, and each delivery stage is its own phase. Stored and linked `design/<step>` and `deliver/<stage>` locations map forward (`legacyPhase`), and `sell/agree` maps to the kit.
+- **Session video (v24).** The reveal and the sales kit draw the sandbox runs onto a canvas and record it with MediaRecorder in real time, then offer it for download. Browsers without MediaRecorder get a labelled step-by-step replay of the same runs.
+- **Four stages (v27).** Discover → Sell → Deliver → Live replaces the eight phases. The next action (`projectNext`) walks client details, questions (only while one is open), solutions, scope, economics, the proposal, the client's decision, setup & access, build, test, review, deploy, verify and Live. Every page has one `Headline` and one primary action in the `Dock`; the dock note says what is missing.
+- **Discovery questions (v27).** A question is asked only while its answer would change the recommendation, scope or price. Answered, skipped and already-known systems close it; when nothing is open the step is skipped.
+- **Proposals (v27).** Generating before sharing updates the draft in place; after sharing, a change makes a new version and an unchanged scope is not re-versioned. Approval of the current version sets the project's recorded agreement; it goes stale when the scope or rounded prices change, which locks Production again while Development and Staging stay open.
+- **Setup and build (v27).** Access is simulated authorization or a copyable request for the client; no field accepts a password or key. Build is deterministic: it fails with the step and its fix (missing name, unavailable or custom system, access requested but not granted) and passes once those are fixed.
+- **Extras (v27).** Optional additions and Implementation Assistance are listed with their price change and are never preselected for any team size. "Suggested for you" is only a label.
 - **Recommendations (v9).** An opportunity is listed as recommended at score 3 or more, or score 2 with at least one quoted reason ("Possible fit"). `discover()` keeps the stricter threshold of 3 for workspace matches.
-- **Active time (v9).** Counted in whole seconds only while the tab is visible and there was input in the last 30 seconds. The save screen shows it only when it's under 10 minutes.
+- **Active time.** Counted in whole seconds only while the tab is visible and there was input in the last 30 seconds. Time to the first sandbox run is recorded the same way (`draft.firstRunMs`).
 
 ## Research basis
 
@@ -58,4 +80,4 @@ No adoption statistics, testimonials or customer outcomes appear anywhere in the
 
 ## Verification
 
-See the [v9 report](../review/v9/README.md) and the earlier [v8 report](../review/v8/README.md) for results, screenshots and limitations.
+Screenshots for v27 (every workspace and project page, 1440×900 and 390×844) are in [review/v27/after](../review/v27/after). The risks this version addresses are in the [pre-mortem](PREMORTEM.md). Onboarding screenshots for v26 are in [review/v26](../review/v26). Earlier reports: [v9](../review/v9/README.md), [v8](../review/v8/README.md).

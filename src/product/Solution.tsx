@@ -1,143 +1,79 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, ChevronRight, CircleAlert, CircleDashed, ExternalLink, Link2, Loader2, Plug, RotateCcw, ShieldCheck, Trash2, Wrench } from 'lucide-react';
-import { enabledCapabilities, requiredIntegrations, type Template } from './catalogue';
+import { enabledCapabilities, requiredIntegrations, ruleText, ruleValues, rulesFor, type Template } from './catalogue';
 import type { Trace } from './conversation';
-import { Demo, shareLink } from './Demo';
-import { Earnings } from './Earnings';
+import { shareLink } from './Demo';
+import { Playground } from './Playground';
 import { surfaceNoun } from './Opportunity';
 import { hostOf } from './discovery';
 import {
   advanceDeploy, beginDeploy, blocking, builderFor, currentTests, demoClientFor, deploySteps, deployable, envLabel, envOf, envs, fingerprint, health, latestRelease, liveRelease, log,
   needsAppReview, nextStep, previewed, recordTests, simulateIncident, simulateTraffic, stageLabel, stages, verified, verifyRelease,
-  type Client, type Connection, type Env, type Release, type Stage, type TestResult, type Work, type Workspace,
+  type Client, type Connection, type Requirement, type Env, type Release, type Stage, type TestResult, type Work, type Workspace,
 } from './model';
 import { assistance, economics, helpOf, num, pct, usdc, withHelp } from './pricing';
 import { sampleBuild } from './samples';
 import { Dialog, Disclosure, Dock, FillDemo, Flash, Segmented, Status, Toggle, reduceMotion, useFlash } from './ui';
 
-type Change = (fn: (w: Work) => void) => void;
-type Go = (s: Stage, query?: string) => void;
-type Props = { w: Work; t: Template; client: Client; state: Workspace; stage: Stage; link: (p: string) => string; change: Change; remove: () => void; welcome?: boolean; focus?: string; mode: string };
+export type Change = (fn: (w: Work) => void) => void;
+export type Go = (s: Stage, query?: string) => void;
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const objective: Record<Stage, string> = {
   earnings: 'Agree what you charge and confirm it pays.',
-  build: 'Configure the solution for your client.',
+  build: 'Connect the confirmed configuration to the client’s systems.',
   test: 'Prove it works before anyone relies on it.',
-  preview: 'Experience the configured solution end to end.',
+  preview: 'Try the tested solution end to end, as the client will.',
   deploy: 'Ship the tested configuration to an environment.',
   verify: 'Confirm the deployed version behaves like the tested one.',
   maintain: 'Keep it healthy and profitable.',
 };
 
-function StageHead({ stage, children }: { stage: Stage; children?: ReactNode }) {
+export function StageHead({ stage, children }: { stage: Stage; children?: ReactNode }) {
   return <header className="stage-head"><div><h2>{stageLabel[stage]}</h2><p className="lede">{objective[stage]}</p></div>{children}</header>;
-}
-
-export function Solution({ w, t, client, state, stage, link, change, remove, welcome, focus, mode }: Props) {
-  const go: Go = (s, query = '') => { change(x => { x.stage = s; }); location.hash = link('solutions/' + w.id + '/' + s + query); };
-  const live = liveRelease(w);
-  const anyLive = w.releases.some(r => r.status === 'live');
-  const h = health(w);
-  const reached = stages.indexOf(w.stage);
-  const done: Record<Stage, boolean> = {
-    earnings: reached > 0 || anyLive, build: Boolean(w.tests) || anyLive, test: deployable(w) || anyLive, preview: previewed(w) || anyLive,
-    deploy: anyLive, verify: w.releases.some(r => r.status === 'live' && verified(r)), maintain: false,
-  };
-  const delivery = stages.filter(s => s !== 'earnings');
-  const next = delivery.find(s => !done[s]);
-  return <div className="solution" style={{ ['--hue' as string]: t.hue }}>
-    <header className="sol-head">
-      <nav className="crumbs" aria-label="Breadcrumb"><a href={link('clients')}>Clients</a><ChevronRight size={13} aria-hidden="true"/><a className="eyebrow" href={link('clients/' + client.id)}>{client.name}</a></nav>
-      <div className="sol-title"><h1>{t.name}</h1>
-        {live && <Status tone={h.state === 'ok' ? 'ok' : 'warn'}>Live v{live.version}</Status>}
-        <span className="spacer"/>
-        <a className={'econ-link' + (stage === 'earnings' ? ' on' : '')} href={link('solutions/' + w.id + '/earnings')} aria-current={stage === 'earnings' ? 'page' : undefined} onClick={() => change(x => { x.stage = 'earnings'; })}>Economics</a></div>
-    </header>
-    <nav className="lifecycle" aria-label="Solution lifecycle"><ol>{delivery.map((s, i) => <li key={s}>
-      <a href={link('solutions/' + w.id + '/' + s)} aria-current={s === stage ? 'step' : undefined} className={(done[s] ? 'done' : '') + (s === next && s !== stage ? ' next' : '')} onClick={() => change(x => { x.stage = s; })}>
-        <span className="n" aria-hidden="true">{done[s] ? <Check size={12}/> : i + 1}</span>{stageLabel[s]}{s === next && s !== stage && <span className="sr-only"> (next)</span>}</a></li>)}</ol></nav>
-    {welcome && <p className="welcome-banner" role="status"><Check size={16}/> Saved to your workspace. When {client.name} agrees, configure it here.</p>}
-    <div className="sol-main" key={stage}>
-      {stage === 'earnings' && <Economics w={w} t={t} client={client} state={state} change={change} go={go} remove={remove}/>}
-      {stage === 'build' && <Build w={w} t={t} client={client} change={change} go={go} focus={focus}/>}
-      {stage === 'test' && <Test w={w} t={t} client={client} change={change} go={go}/>}
-      {stage === 'preview' && <Preview w={w} t={t} client={client} change={change} go={go}/>}
-      {stage === 'deploy' && <Deploy w={w} t={t} change={change} go={go} focus={focus}/>}
-      {stage === 'verify' && <Verify w={w} t={t} client={client} change={change} go={go} focus={focus}/>}
-      {stage === 'maintain' && <Maintain w={w} t={t} client={client} change={change} go={go} link={link} mode={mode}/>}
-    </div>
-  </div>;
-}
-
-/* ---------------- Economics ---------------- */
-
-function Economics({ w, t, client, state, change, go, remove }: { w: Work; t: Template; client: Client; state: Workspace; change: Change; go: Go; remove: () => void }) {
-  const [confirm, setConfirm] = useState(false);
-  const live = liveRelease(w);
-  return <section>
-    <StageHead stage="earnings"/>
-    <Earnings t={t} caps={w.config.capabilities} onCaps={live ? undefined : ids => change(x => { x.config.capabilities = ids; })} estimate={w.estimate} change={e => change(x => { x.estimate = e; })} clientName={client.name} recommended={state.agency.developers ? builderFor(state.agency) : undefined} full/>
-    <Dock>{live ? <button className="btn-primary lg" onClick={() => go('maintain')}>Back to operations <ArrowRight size={18}/></button> : <button className="btn-primary lg" onClick={() => go('build')}>Start building <ArrowRight size={18}/></button>}</Dock>
-    {!w.releases.length && <div className="quiet-actions"><button className="btn-link sm danger" onClick={() => setConfirm(true)}><Trash2 size={14}/> Not pursuing this</button></div>}
-    <Dialog open={confirm} onClose={() => setConfirm(false)} title="Remove this opportunity?">
-      <p className="muted">{client.name} stays in your clients, and you can start this solution again later. The configuration and estimate for it will be removed.</p>
-      <div className="actions"><button className="btn-danger" onClick={remove}>Remove opportunity</button><button className="btn-ghost" autoFocus onClick={() => setConfirm(false)}>Keep it</button></div>
-    </Dialog>
-  </section>;
 }
 
 /* ---------------- Build ---------------- */
 
-type BuildTab = 'capabilities' | 'integrations' | 'tools' | 'customize' | 'help';
+type BuildTab = 'capabilities' | 'integrations' | 'tools' | 'customize';
 const buildTabs: { id: BuildTab; label: string }[] = [
-  { id: 'capabilities', label: 'Capabilities & rules' }, { id: 'integrations', label: 'Integrations' }, { id: 'tools', label: 'Tools & resources' }, { id: 'customize', label: 'Customize' }, { id: 'help', label: 'Get help' },
+  { id: 'capabilities', label: 'Configuration' }, { id: 'integrations', label: 'Integrations' }, { id: 'tools', label: 'Tools & resources' }, { id: 'customize', label: 'Customize' },
 ];
 
 function Tabs<T extends string>({ tabs, value, onChange, label, badge }: { tabs: { id: T; label: string }[]; value: T; onChange: (t: T) => void; label: string; badge?: (t: T) => ReactNode }) {
   return <div className="tabs" role="tablist" aria-label={label}>{tabs.map(x => <button key={x.id} type="button" role="tab" id={'tab-' + x.id} aria-selected={value === x.id} onClick={() => onChange(x.id)}>{x.label}{badge?.(x.id)}</button>)}</div>;
 }
 
-function Build({ w, t, client, change, go, focus }: { w: Work; t: Template; client: Client; change: Change; go: Go; focus?: string }) {
+export function Build({ w, t, client, change, go, focus, onDesign, requirements = [] }: { w: Work; t: Template; client: Client; change: Change; go: Go; focus?: string; onDesign?: () => void; requirements?: Requirement[] }) {
   const [tab, setTab] = useState<BuildTab>(buildTabs.some(x => x.id === focus) ? focus as BuildTab : 'capabilities');
   const [flash, setFlash] = useFlash();
-  const [connecting, setConnecting] = useState('');
-  const timer = useRef<number>();
-  useEffect(() => () => clearTimeout(timer.current), []);
   const c = w.config;
   const needed = requiredIntegrations(t, c.capabilities);
   const missing = needed.filter(i => (c.connections[i.id] ?? 'none') !== 'sandbox').length + (c.dataAccess ? 0 : 1);
-  const toggleCap = (id: string, on: boolean) => {
-    const cap = t.capabilities.find(x => x.id === id)!;
-    change(x => { x.config.capabilities = on ? [...c.capabilities, id] : c.capabilities.filter(y => y !== id); });
-    const integration = cap.needs && t.integrations.find(i => i.id === cap.needs);
-    setFlash(`${on ? 'Added' : 'Removed'} ${cap.name} · ${on ? '+1 test' : '−1 test'}${on && integration && (c.connections[integration.id] ?? 'none') !== 'sandbox' ? ' · needs ' + integration.name : ''}`);
-  };
   const connect = (id: string, state: Connection) => {
-    if (connecting) return;
     if (state !== 'sandbox') { change(x => { x.config.connections[id] = state; }); return; }
-    setConnecting(id);
-    timer.current = window.setTimeout(() => {
-      change(x => { x.config.connections[id] = 'sandbox'; log(x, 'Connected ' + (t.integrations.find(i => i.id === id)?.name ?? id) + ' in the sandbox (simulated).'); });
-      setConnecting('');
-      setFlash('Sandbox connected (simulated).');
-    }, 900);
+    change(x => { x.config.connections[id] = 'sandbox'; log(x, 'Connected ' + (t.integrations.find(i => i.id === id)?.name ?? id) + ' in the sandbox (simulated).'); });
+    setFlash('Sandbox connected (simulated).');
   };
   const caps = enabledCapabilities(t, c.capabilities);
   return <section className="build">
     <StageHead stage="build"/>
-    <div className="studio">
+    <div className="studio solo">
       <div className="studio-main">
         <Tabs tabs={buildTabs} value={tab} onChange={setTab} label="Configuration" badge={id => id === 'integrations' && missing > 0 ? <em className="tab-badge">{missing}</em> : null}/>
         <Flash message={flash}/>
         <div className="tab-panel" role="tabpanel" aria-labelledby={'tab-' + tab}>
           {tab === 'capabilities' && <div id="capabilities">
             <h3>What it does</h3>
-            {t.capabilities.filter(x => x.core).map(cap => <Toggle key={cap.id} checked label={cap.name} detail={cap.detail} onChange={() => {}} locked="Always included"/>)}
-            {t.capabilities.filter(x => !x.core).map(cap => <Toggle key={cap.id} checked={c.capabilities.includes(cap.id)} label={cap.name} detail={cap.detail} onChange={on => toggleCap(cap.id, on)}/>)}
+            <ul className="scope-list">{caps.map(cap => <li key={cap.id}><Check size={14} aria-hidden="true"/><div><strong>{cap.name}</strong><small>{cap.detail}</small></div></li>)}</ul>
             <h3>Business rules</h3>
-            {caps.some(x => x.consequential) ? <Toggle checked={c.approval} label="Ask a person to confirm before consequential actions" detail={c.approval ? 'Bookings, sends, record changes and executed actions wait for confirmation.' : 'Actions run without confirmation. Tests will block deployment.'} onChange={v => change(x => { x.config.approval = v; })}/>
-              : <p className="muted">Nothing enabled can book, send or change records, so no confirmation rule is needed.</p>}
+            <ul className="scope-list">
+              {rulesFor(t, c.capabilities).map(r => <li key={r.id}><Check size={14} aria-hidden="true"/><div><strong>{r.label} {ruleText(r, ruleValues(t, c.capabilities, c.rules)[r.id])}</strong><small>{r.detail}</small></div></li>)}
+              {caps.some(x => x.consequential) && <li><Check size={14} aria-hidden="true"/><div><strong>{c.approval ? 'A person confirms consequential actions' : 'Actions run without confirmation'}</strong><small>{c.approval ? 'Bookings, sends, record changes and executed actions wait for confirmation.' : 'Tests will block deployment until this is turned back on.'}</small></div></li>}
+            </ul>
+            {requirements.length > 0 && <><h3>Requirements</h3>
+              <ul className="scope-list">{requirements.map(q => <li key={q.id}>{q.confirmed ? <Check size={14} aria-hidden="true"/> : <CircleAlert size={14} aria-hidden="true"/>}<div><strong>{q.text}</strong><small>{q.kind === 'constraint' ? 'Constraint' : 'Requirement'} · {q.confirmed ? 'confirmed by ' + client.name : 'to confirm with ' + client.name}</small></div></li>)}</ul></>}
+            {onDesign && <p className="muted">Build runs the configuration confirmed in Discovery. <button type="button" className="btn-link sm" onClick={onDesign}>Change it in Discovery</button></p>}
           </div>}
           {tab === 'integrations' && <div id="connections">
             <h3>Connect {client.name}’s systems</h3>
@@ -146,10 +82,9 @@ function Build({ w, t, client, change, go, focus }: { w: Work; t: Template; clie
               <Plug size={18} aria-hidden="true"/>
               <div className="connection-text"><strong>{i.name}</strong><small>{i.examples} · Needs: {i.scope.toLowerCase()}</small></div>
               <div className="connection-state">
-                {connecting === i.id ? <span className="muted"><Loader2 size={14} className="spin"/> Connecting…</span>
-                  : state === 'sandbox' ? <><Status tone="ok">Sandbox connected</Status><button className="btn-link sm" onClick={() => connect(i.id, 'none')}>Disconnect</button></>
+                {state === 'sandbox' ? <><Status tone="ok">Sandbox connected</Status><button className="btn-link sm" onClick={() => connect(i.id, 'none')}>Disconnect</button></>
                   : state === 'unavailable' ? <><Status tone="bad">Not available for this client</Status><button className="btn-link sm" onClick={() => connect(i.id, 'none')}>Undo</button></>
-                  : <><button className="btn-ghost sm" disabled={Boolean(connecting)} onClick={() => connect(i.id, 'sandbox')}>Connect sandbox</button><button className="btn-link sm" onClick={() => connect(i.id, 'unavailable')}>They don’t use one</button></>}
+                  : <><button className="btn-ghost sm" onClick={() => connect(i.id, 'sandbox')}>Connect sandbox</button><button className="btn-link sm" onClick={() => connect(i.id, 'unavailable')}>They don’t use one</button></>}
               </div></div>; })}
             <div id="approval"><Toggle checked={c.dataAccess} label={client.name + ' approved this access'} detail={needed.length ? 'Ask them to approve: ' + needed.map(i => i.scope.toLowerCase()).join('; ') + '.' : 'Record that the client approved the solution’s data use.'} onChange={v => change(x => { x.config.dataAccess = v; log(x, v ? 'Recorded client approval for data access.' : 'Removed client approval for data access.'); })}/></div>
             <p className="fine">{w.sampleSetup ? 'Demo setup: sandbox connections and a sample approval were pre-filled. ' : ''}Sandbox connections are simulated; real connectors are built during implementation.</p>
@@ -160,26 +95,14 @@ function Build({ w, t, client, change, go, focus }: { w: Work; t: Template; clie
             <label className="mini-field"><span>Assistant name</span><input value={c.assistantName} maxLength={60} onChange={e => change(x => { x.config.assistantName = e.target.value; })}/></label>
             <label className="mini-field" id="contact"><span>Escalation email <small>Who hears about errors and handoffs</small></span><input type="email" value={c.contact} placeholder={'ops@' + (hostOf(client.website) || 'client.com')} onChange={e => change(x => { x.config.contact = e.target.value; })}/></label>
           </div>}
-          {tab === 'help' && <HelpChoice w={w} change={change} onPick={setFlash}/>}
         </div>
       </div>
-      <aside className="studio-preview" aria-label="Live preview"><div className="preview-label"><span className="live-dot" aria-hidden="true"/>Live preview <small>draft · simulated</small></div>
-        <Demo t={t} client={demoClientFor(client)} caps={c.capabilities} assistantName={c.assistantName} approval={c.approval} variant="compact"/></aside>
     </div>
     <Dock><button className="btn-primary lg" onClick={() => go('test')}>Run tests <ArrowRight size={18}/></button></Dock>
   </section>;
 }
 
-function HelpChoice({ w, change, onPick }: { w: Work; change: Change; onPick: (message: string) => void }) {
-  const help = helpOf(w.estimate);
-  return <div id="assistance"><h3>Optional assistance</h3><p className="muted">{assistance.team.detail} Add either or both kinds of help.</p>
-    <div className="help-options">{(['consultation', 'implementation'] as const).map(k => <button key={k} type="button" role="switch" className={'help-option' + (help[k] ? ' on' : '')} aria-checked={help[k]}
-      onClick={() => { change(x => { x.estimate = withHelp(x.estimate, k, !help[k]); }); onPick(assistance[k].name + (help[k] ? ' removed.' : ' added. See Economics for the cost.')); }}>
-      <strong>{assistance[k].name}</strong><span>{assistance[k].detail}</span><small>{assistance[k].deliverables.join(' · ')}</small></button>)}</div>
-    <p className="fine">Changing this updates your estimate. It doesn’t book or charge anything.</p></div>;
-}
-
-function ToolInspector({ t, w }: { t: Template; w: Work }) {
+export function ToolInspector({ t, w }: { t: Template; w: Work }) {
   const c = w.config;
   const caps = enabledCapabilities(t, c.capabilities);
   const needed = requiredIntegrations(t, c.capabilities);
@@ -195,7 +118,7 @@ function ToolInspector({ t, w }: { t: Template; w: Work }) {
 
 /* ---------------- Test ---------------- */
 
-type TestTab = 'cases' | 'chat';
+type TestTab = 'cases' | 'tools' | 'chat';
 const fixTab = (fix?: string) => fix?.startsWith('Connect') || fix?.startsWith('Record') ? 'integrations' : fix?.startsWith('Add an escalation') ? 'customize' : 'capabilities';
 
 function TraceView({ trace }: { trace: Trace }) {
@@ -212,7 +135,7 @@ function TraceView({ trace }: { trace: Trace }) {
   </div>;
 }
 
-function Test({ w, t, client, change, go }: { w: Work; t: Template; client: Client; change: Change; go: Go }) {
+export function Test({ w, t, client, change, go }: { w: Work; t: Template; client: Client; change: Change; go: Go }) {
   const [tab, setTab] = useState<TestTab>('cases');
   const [selected, setSelected] = useState('');
   const [revealed, setRevealed] = useState(Infinity);
@@ -242,10 +165,11 @@ function Test({ w, t, client, change, go }: { w: Work; t: Template; client: Clie
   const state = (r: TestResult) => results.indexOf(r) >= revealed ? 'pending' : r.passed ? 'pass' : r.critical ? 'fail' : 'info';
   return <section className="tests">
     <StageHead stage="test"/>
-    <Tabs tabs={[{ id: 'cases' as TestTab, label: 'Test cases' }, { id: 'chat' as TestTab, label: 'Simulation chat' }]} value={tab} onChange={setTab} label="Test views"/>
-    {tab === 'chat' ? <div className="tab-panel" role="tabpanel" aria-labelledby="tab-chat">
-      <p className="muted">Talk to the draft configuration. Open “How this worked” on any reply to see the tool calls. Sample data only.</p>
-      <Demo t={t} client={demoClientFor(client)} caps={w.config.capabilities} assistantName={w.config.assistantName} approval={w.config.approval} canvas memoryKey={'test-' + w.id}/>
+    <Tabs tabs={[{ id: 'cases' as TestTab, label: 'Test suite' }, { id: 'tools' as TestTab, label: 'Tools & resources' }, { id: 'chat' as TestTab, label: 'AI simulation' }]} value={tab} onChange={setTab} label="Test views"/>
+    {tab === 'tools' ? <div className="tab-panel" role="tabpanel" aria-labelledby="tab-tools"><ToolInspector t={t} w={w}/></div>
+    : tab === 'chat' ? <div className="tab-panel" role="tabpanel" aria-labelledby="tab-chat">
+      <p className="muted">Run the draft against sample fixtures. Every run succeeds by default; arm a failure in the technical view to see how it’s handled.</p>
+      <Playground t={t} client={demoClientFor(client)} caps={w.config.capabilities} assistantName={w.config.assistantName} approval={w.config.approval} rules={w.config.rules} defaultTech label="Test fixtures · simulated"/>
     </div> : <div className="tab-panel" role="tabpanel" aria-labelledby="tab-cases">
       {stale && <p className="warning" role="status"><CircleAlert size={15}/> The configuration changed since the last run. Run the tests again before deploying.</p>}
       {!tests ? <div className="test-empty"><ShieldCheck size={28} aria-hidden="true"/><h3>Ready to test {w.config.assistantName || 'the assistant'}</h3>
@@ -273,7 +197,7 @@ function Test({ w, t, client, change, go }: { w: Work; t: Template; client: Clie
           {blockers.length > 0 && !running && <p className="sr-only">{blockers.map(b => b.fix).filter(Boolean).join('. ')}</p>}
         </>}
       <Dock>
-        {tests && !blockers.length && !running ? <><button className="btn-ghost lg" onClick={() => run()}>Run again</button><button className="btn-primary lg" onClick={() => go('preview')}>Preview the solution <ArrowRight size={18}/></button></>
+        {tests && !blockers.length && !running ? <><button className="btn-ghost lg" onClick={() => run()}>Run again</button><button className="btn-primary lg" onClick={() => go('preview')}>Review solution <ArrowRight size={18}/></button></>
           : <button className="btn-primary lg" disabled={running} aria-busy={running} onClick={() => run()}>{tests ? 'Run tests again' : 'Run tests'}</button>}
       </Dock>
       <Disclosure title="Practice: what a failure looks like"><p className="muted">See how a failed check is reported and recovered. This simulates a slow response.</p><button className="btn-ghost sm" disabled={running} onClick={() => run('timeout')}>Simulate a timeout</button></Disclosure>
@@ -284,21 +208,21 @@ function Test({ w, t, client, change, go }: { w: Work; t: Template; client: Clie
 
 /* ---------------- Preview ---------------- */
 
-function Preview({ w, t, client, change, go }: { w: Work; t: Template; client: Client; change: Change; go: Go }) {
+export function Preview({ w, t, client, change, go }: { w: Work; t: Template; client: Client; change: Change; go: Go }) {
   const [copied, setCopied] = useState('');
   const ready = deployable(w);
   const mark = () => { if (!previewed(w)) change(x => { x.previewed = fingerprint(x); }); };
   async function copy() {
-    const url = shareLink(t, demoClientFor(client), w.config.capabilities, w.config.approval);
+    const url = shareLink(t, demoClientFor(client), w.config.capabilities, w.config.approval, w.config.rules);
     try { await navigator.clipboard.writeText(url); setCopied('Demo link copied. It opens this simulation wherever the prototype runs.'); }
     catch { setCopied('Copy this link: ' + url); }
   }
   return <section className="preview-stage">
-    <StageHead stage="preview"><span className="env-tag draft">Pre-deployment preview · draft · simulated</span></StageHead>
-    <div className="preview-frame"><Demo t={t} client={demoClientFor(client)} caps={w.config.capabilities} assistantName={w.config.assistantName} approval={w.config.approval} variant="immersive" onInteract={mark}/></div>
+    <StageHead stage="preview"><span className="env-tag draft">Tested draft · simulated</span></StageHead>
+    <div className="preview-frame"><Playground t={t} client={demoClientFor(client)} caps={w.config.capabilities} assistantName={w.config.assistantName} approval={w.config.approval} rules={w.config.rules} onRun={mark} label="Pre-deployment preview · simulated"/></div>
     <Dock note={!ready && <span className="warning"><CircleAlert size={15}/> {currentTests(w) ? 'Some checks are failing.' : 'Run the tests for this configuration first.'}</span>}>
       <button className="btn-ghost lg" onClick={copy}><Link2 size={16}/> Share with {client.name}</button>
-      {ready ? <button className="btn-primary lg" onClick={() => { mark(); go('deploy'); }}>Deploy solution <ArrowRight size={18}/></button>
+      {ready ? <button className="btn-primary lg" onClick={() => { mark(); go('deploy'); }}>Approve for deployment <ArrowRight size={18}/></button>
         : <button className="btn-primary lg" onClick={() => go('test')}>Open tests</button>}
     </Dock>
     {copied && <p className="copied" role="status">{copied}</p>}
@@ -313,7 +237,7 @@ const envInfo: Record<Env, { who: string; data: string }> = {
   production: { who: 'The client’s customers or staff', data: 'Live connections, after the client approves access' },
 };
 
-function Deploy({ w, t, change, go, focus }: { w: Work; t: Template; change: Change; go: Go; focus?: string }) {
+export function Deploy({ w, t, change, go, focus, blocked }: { w: Work; t: Template; change: Change; go: Go; focus?: string; blocked?: ReactNode }) {
   const [env, setEnv] = useState<Env>(envs.includes(focus as Env) ? focus as Env : 'production');
   const [failAt, setFailAt] = useState(-1);
   const [active, setActive] = useState<number>();
@@ -349,6 +273,7 @@ function Deploy({ w, t, change, go, focus }: { w: Work; t: Template; change: Cha
     <p className="warning" role="status"><CircleAlert size={15}/> {currentTests(w) ? 'Some checks are failing.' : 'Run the tests for this configuration first.'} Deployment stays locked until every blocking check passes.</p>
     <Dock><button className="btn-primary lg" onClick={() => go('test')}>Open tests</button></Dock></section>;
   const busy = active !== undefined;
+  const stop = Boolean(blocked) && env === 'production' && release?.status !== 'live';
   const nextVersion = release?.version ?? Math.max(0, ...w.releases.map(x => x.version)) + 1;
   const progress = !release || release.status === 'superseded' ? 0 : release.status === 'live' ? deploySteps.length : release.step;
   const stepState = (i: number) => !release || release.status === 'superseded' ? 'wait' : release.status === 'live' || i < release.step ? 'done' : release.status === 'failed' && i === release.failedStep ? 'fail' : release.status === 'deploying' && i === release.step ? (busy ? 'run' : 'paused') : 'wait';
@@ -365,11 +290,12 @@ function Deploy({ w, t, change, go, focus }: { w: Work; t: Template; change: Cha
         <span className="label">{s}</span>{st === 'fail' && <small>Simulated failure. Nothing else is affected.</small>}</li>; })}</ol>
       {release?.status === 'live' && <div className="pipe-done"><span className="burst" aria-hidden="true"><Check size={26}/></span><strong>Version {release.version} is live on {envLabel[env]} in simulation</strong><small>Passed its health check.</small></div>}
     </div>
+    {stop && <p className="warning" role="status"><CircleAlert size={15}/> {blocked}</p>}
     <Dock note={interrupted && <span className="warning"><CircleAlert size={15}/> Interrupted at “{deploySteps[release!.step]}”.</span>}>
       {release?.status === 'live' ? <button className="btn-primary lg" onClick={() => go('verify', '?focus=' + env)}>Verify deployment <ArrowRight size={18}/></button>
-        : release?.status === 'failed' ? <button className="btn-primary lg" onClick={start}><RotateCcw size={16}/> Retry from “{deploySteps[release.failedStep ?? 0]}”</button>
-        : interrupted ? <button className="btn-primary lg" onClick={start}>Resume deployment</button>
-        : <button className="btn-primary lg" disabled={busy} aria-busy={busy} onClick={start}>Deploy to {envLabel[env]} {busy ? <Loader2 size={18} className="spin"/> : <ArrowRight size={18}/>}</button>}
+        : release?.status === 'failed' ? <button className="btn-primary lg" disabled={stop} onClick={start}><RotateCcw size={16}/> Retry from “{deploySteps[release.failedStep ?? 0]}”</button>
+        : interrupted ? <button className="btn-primary lg" disabled={stop} onClick={start}>Resume deployment</button>
+        : <button className="btn-primary lg" disabled={busy || stop} aria-busy={busy} onClick={start}>{env === 'production' ? 'Deploy solution' : 'Deploy to ' + envLabel[env]} {busy ? <Loader2 size={18} className="spin"/> : <ArrowRight size={18}/>}</button>}
     </Dock>
     <div className="quiet-stack">
       <Disclosure title={'Release details · version ' + nextVersion}><dl className="facts">
@@ -390,7 +316,7 @@ function Deploy({ w, t, change, go, focus }: { w: Work; t: Template; change: Cha
 
 const verifyChecks = ['Health check', 'Matches the tested configuration', 'Customer journey on the deployed version', 'Connections', 'Escalation route'];
 
-function Verify({ w, t, client, change, go, focus }: { w: Work; t: Template; client: Client; change: Change; go: Go; focus?: string }) {
+export function Verify({ w, t, client, change, go, focus }: { w: Work; t: Template; client: Client; change: Change; go: Go; focus?: string }) {
   const wanted = envs.includes(focus as Env) ? focus as Env : undefined;
   const lives = envs.map(e => liveRelease(w, e)).filter((r): r is Release => Boolean(r));
   const [env, setEnv] = useState<Env | undefined>(wanted && liveRelease(w, wanted) ? wanted : lives.sort((a, b) => b.version - a.version)[0] && envOf(lives[0]));
@@ -398,15 +324,20 @@ function Verify({ w, t, client, change, go, focus }: { w: Work; t: Template; cli
   if (!release) return <section><StageHead stage="verify"/><p className="lede">Nothing is deployed yet. Deploy a tested version, then confirm it here.</p><Dock><button className="btn-primary lg" onClick={() => go('deploy')}>Go to deployment</button></Dock></section>;
   const v = release.verification;
   const ok = verified(release);
-  const url = shareLink(t, demoClientFor(client), release.config.capabilities, release.config.approval);
-  const run = () => change(x => { const r = x.releases.find(y => y.version === release.version); if (r) verifyRelease(x, t, r); });
+  const url = shareLink(t, demoClientFor(client), release.config.capabilities, release.config.approval, release.config.rules);
+  const run = () => change(x => {
+    const r = x.releases.find(y => y.version === release.version);
+    if (!r) return;
+    verifyRelease(x, t, r);
+    if (verified(r) && envOf(r) === 'production' && r.fingerprint === fingerprint(x)) delete x.updating;
+  });
   return <section className="verify">
     <StageHead stage="verify">{lives.length > 1 && <Segmented label="Deployed environment" value={env!} onChange={setEnv} options={lives.map(r => ({ value: envOf(r), label: envLabel[envOf(r)] }))}/>}</StageHead>
     <div className="verify-grid">
       <div className="deployed-frame">
         <div className="deployed-bar"><span className="live-dot" aria-hidden="true"/><strong>Deployed · {envLabel[envOf(release)]} · v{release.version}</strong><span className="spacer"/>
           <a className="btn-link sm" href={url} target="_blank" rel="noreferrer"><ExternalLink size={13}/> Open app link</a></div>
-        <Demo t={t} client={demoClientFor(client)} caps={release.config.capabilities} assistantName={release.config.assistantName} approval={release.config.approval} site={client.site}/>
+        <Playground t={t} client={demoClientFor(client)} caps={release.config.capabilities} assistantName={release.config.assistantName} approval={release.config.approval} rules={release.config.rules} label={`Deployed v${release.version} · ${envLabel[envOf(release)]} · simulated`}/>
         <p className="fine">Runs the deployed configuration, not your draft. The link is a prototype link; a real deployment has its own URL.</p>
       </div>
       <div className="checks">
@@ -417,7 +348,7 @@ function Verify({ w, t, client, change, go, focus }: { w: Work; t: Template; cli
     </div>
     <Dock>
       {!v || !ok ? <button className="btn-primary lg" onClick={run}>{v ? 'Verify again' : 'Run verification'} <ShieldCheck size={18}/></button>
-        : envOf(release) === 'production' ? <button className="btn-primary lg" onClick={() => go('maintain')}>Start monitoring <ArrowRight size={18}/></button>
+        : envOf(release) === 'production' ? <button className="btn-primary lg" onClick={() => go('maintain')}>Open live project <ArrowRight size={18}/></button>
         : <button className="btn-primary lg" onClick={() => go('deploy', '?focus=production')}>Promote to Production <ArrowRight size={18}/></button>}
     </Dock>
   </section>;
@@ -425,7 +356,7 @@ function Verify({ w, t, client, change, go, focus }: { w: Work; t: Template; cli
 
 /* ---------------- Maintain ---------------- */
 
-function Spark({ w }: { w: Work }) {
+export function Spark({ w }: { w: Work }) {
   const months = (w.usage ?? []).slice(-6);
   const max = Math.max(w.estimate.volume, ...months.map(m => m.units), 1);
   return <div className="spark" role="img" aria-label={'Usage by month against the estimate: ' + months.map(m => m.period + ' ' + num(m.units)).join(', ')}>
@@ -434,7 +365,7 @@ function Spark({ w }: { w: Work }) {
   </div>;
 }
 
-function Maintain({ w, t, client, change, go, link, mode }: { w: Work; t: Template; client: Client; change: Change; go: Go; link: (p: string) => string; mode: string }) {
+export function Maintain({ w, t, client, change, go, link, mode }: { w: Work; t: Template; client: Client; change: Change; go: Go; link: (p: string) => string; mode: string }) {
   const [flash, setFlash] = useFlash();
   const [checking, setChecking] = useState('');
   const timer = useRef<number>();
@@ -455,7 +386,7 @@ function Maintain({ w, t, client, change, go, link, mode }: { w: Work; t: Templa
   const actions = [
     !verified(live) && <p key="v" className="notice">Version {live.version} hasn’t been verified. <button className="btn-link sm" onClick={() => go('verify', '?focus=production')}>Verify it</button></p>,
     fingerprint(w) !== live.fingerprint && <p key="d" className="notice">Your draft differs from live version {live.version}. <button className="btn-link sm" onClick={() => go('test')}>Test and deploy the changes</button></p>,
-    h.state === 'usage' && recorded && <p key="u" className="notice">Usage is {ratio.toFixed(1)}× the estimate. At this volume your monthly profit is {usdc(recorded.monthlyProfit)} ({pct(recorded.monthlyMargin)}). <a className="btn-link sm" href={link('solutions/' + w.id + '/earnings')}>Review pricing</a></p>,
+    h.state === 'usage' && recorded && <p key="u" className="notice">Usage is {ratio.toFixed(1)}× the estimate. At this volume your monthly profit is {usdc(recorded.monthlyProfit)} ({pct(recorded.monthlyMargin)}). <button className="btn-link sm" onClick={() => go('earnings')}>Review pricing</button></p>,
   ].filter(Boolean);
   return <section className="maintain">
     <div className={'health health-' + h.state}><Status tone={h.state === 'ok' ? 'ok' : 'warn'}>{h.label}</Status><h2>{h.state === 'ok' ? client.name + '’s ' + surfaceNoun(t) + ' is running' : nextStep(w)}</h2>

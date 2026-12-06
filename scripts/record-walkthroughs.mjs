@@ -6,9 +6,9 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 const base = process.env.BASE ?? 'http://127.0.0.1:5173/';
 const out = 'public/walkthroughs';
 const size = { width: 1280, height: 720 };
-const frame = `.topbar, .sidebar, .template-page > :not(.demo), .step-dock { display: none !important; }
+const frame = `.topbar, .sidebar, .template-page > :not(.pg), .step-dock { display: none !important; }
 .shell { display: block; } .content { padding: 0 !important; } html, body { overflow: hidden; }
-.template-page { max-width: none !important; margin: 0 !important; padding: 20px !important; }`;
+.template-page { max-width: none !important; margin: 0 !important; padding: 20px !important; } .pg { --pg-h: 610px; }`;
 
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
@@ -29,7 +29,7 @@ for (const { id, path } of clips.filter(c => !only || only.includes(c.id))) {
   const page = await context.newPage();
   await page.goto(base + '#/demo/templates/' + path);
   await page.addStyleTag({ content: frame });
-  await page.locator('.demo').waitFor();
+  await page.locator('.pg').waitFor();
   await page.waitForTimeout(400);
   const start = (Date.now() - began) / 1000;
   await page.getByRole('button', { name: /Play guided walkthrough/ }).first().click();

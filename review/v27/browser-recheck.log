@@ -1,0 +1,13 @@
+
+> agency-kit@1.0.0 test:browser
+> node tests/browser.mjs
+
+PASS a corrected client name is kept; back and refresh keep the work; repeated clicks advance once
+PASS no runs: the reveal shows a prepared preview and claims no execution
+PASS template-first: Production gated without approval, a failed test and recovery, a deploy failure and retry on Staging
+FAIL mobile: onboarding and the project fit the screen 
+   locator.click: Timeout 6000ms exceeded.
+   Call log:
+   [2m  - waiting for locator('dialog.xp-dialog[open]').locator('.btn-run:not([disabled])').first()[22m
+   
+1 journey(s) failed

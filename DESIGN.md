@@ -1,6 +1,6 @@
-# WeKan AI Kit design rules
+# WeKan AI Studios design rules
 
-Every frontend change follows these rules. Tokens live in the `v16` and `v17` design-system blocks at the end of `src/product/wekan.css`; extend them rather than adding one-off values. The aim is simplicity without sterility: keep colour, depth and meaningful visuals, remove only what adds nothing.
+Every frontend change follows these rules. Tokens live in the `v16` and `v17` design-system blocks of `src/product/wekan.css`, with the onboarding experience tokens in the `v26` block at its end; extend them rather than adding one-off values. The aim is simplicity without sterility: keep colour, depth and meaningful visuals, remove only what adds nothing.
 
 ## Tokens
 | Element | Value |
@@ -14,13 +14,19 @@ Every frontend change follows these rules. Tokens live in the `v16` and `v17` de
 | Inputs and primary buttons | `--h-control` 54px tall, 24 to 32px horizontal padding |
 | Radius | containers `--r-container` 18px; inputs and buttons `--r-control` 12px; pills only for chips and tags |
 | Type | hero 44 to 56px (`clamp`), body 15 to 16px |
-| Motion | `--t-fast` 150ms, `--t` 200ms, `--t-slow` 250ms, `--ease` |
+| Motion | `--t-fast` 150ms, `--t` 200ms, `--t-slow` 250ms, `--ease`; onboarding (v26): `--m-micro` 150ms, `--m-reveal` 300ms, `--m-layout` 360ms, `--m-shared` 420ms, `--m-stagger` 110ms, `--ease-out` |
+| Product accent | `--app` #2B59C3 with `--app-ink`, `--app-soft`, `--app-line`, `--app-ring` (v26) |
 
 ## Colour and depth
 - The red-orange fill is reserved for the primary action, so it stays the most saturated thing on screen.
-- The brand gradient `--grad` carries personality in small marks: the wordmark, progress and completed-step markers, avatars, milestone checks, the question card's top edge, opportunity headlines and profit bars. Never use it on buttons or large surfaces.
+- The product accent `--app` (blue) belongs to the client's product inside an `.app-frame`: its buttons, selected chips and the client's brand chip. The WeKan shell and the narrator around it keep the warm palette and the red-orange primary, so the product and the guide never read as one surface.
+- The brand gradient `--grad` carries personality in small marks: progress and completed-step markers, avatars, milestone checks, opportunity headlines and profit bars. Never use it on buttons or large surfaces.
 - Depth comes from soft borders and restrained shadows (`--shadow-soft`). Avoid cards inside cards.
 - The opening screen sits over slowly flowing warm orbs (peach, coral, orange, soft rose). They're atmospheric: low opacity, blurred, behind a frosted form, with text contrast unaffected.
+
+## Brand
+- The lockup is the official WeKan logo (`public/brand/wekan.svg`, drawn unchanged by `Brand.tsx` without its tagline) with “AI Studios” set beside it. Never redraw, recolour or generate another logo or wordmark.
+- NitroStack is named only in technical and pricing contexts and in the intro’s “Built on technology trusted by teams at” line, above a monochrome, slow logo carousel with faded edges, a pause control and no motion under reduced motion. No testimonials, deployment statistics or badges.
 
 ## Workflow canvases
 - The solution diagram and the execution trace share one look (the `v18` block): a light hatched board, pastel group notes with a short role label, white 60px tiles with a coloured icon and connection ports, the label beneath, and thin grey connectors with arrowheads.
@@ -45,7 +51,17 @@ Every frontend change follows these rules. Tokens live in the `v16` and `v17` de
 ## Template walkthroughs
 - Each template card plays a real recording of its guided walkthrough, captured from the running simulated demo by `npm run record:walkthroughs` (needs the dev server and Chrome). That command writes `public/walkthroughs/*.webm` with posters and `src/product/walkthroughs.ts` with the measured start and length.
 - Re-record whenever a template's conversation, widgets or demo layout changes. Recordings are labelled "Recorded simulation · sample data".
-- The interactive demo, with its execution canvas, is on the template page via Explore template.
+- The playground is on the template page via Explore template. The recorder captures `.pg` at 1280×720.
+
+## Playground, inspector and overlay
+- The playground (`.pg`, `Playground.tsx`) has a fixed height (`--pg-h`); inputs, execution and outcome scroll inside it. Its run button uses `--cta`, and its sandbox label is always visible.
+- **Technical view** opens the dark inspector beside the playground; **Explore this solution** opens the overlay. Opening one closes the other.
+- The inspector shows only what the sandbox produced. Simulated systems are tagged, and there are no credentials, fabricated logs or private reasoning.
+- The reveal replay has a fixed height and clamps long requests, so different sessions never move the Save button.
+
+## Projects
+- The phase navigation expands only the active phase. Project-wide steps (context, questions, problem, economics, the sales kit) don't show the solution switcher.
+- Design changes go through the solution editor: it proposes the change and states its effect on build hours, integrations and running cost before applying it. Only the last change can be undone.
 
 ## Layout stability
 - Chats have a fixed height. The log scrolls, the composer is anchored, and messages, widgets and traces never resize the frame or the page. Absolutely positioned helpers inside a log are contained by it (`.chat-log` is `position: relative`).
@@ -56,8 +72,10 @@ Every frontend change follows these rules. Tokens live in the `v16` and `v17` de
 
 ## Motion
 - Micro-interactions run 150 to 250ms using transform and opacity; colour and shadow cross-fades on hover are allowed.
-- Motion explains a change: entering content, progress, a completed step, a pressed control. The opening gradient is the only ambient motion. Avoid bouncing, overshoot and artificial delays.
-- `prefers-reduced-motion` disables animation globally, including the gradient.
+- Motion explains a change: entering content, progress, a completed step, a pressed control. The opening gradient and the logo carousel are the only ambient motion. Avoid bouncing, overshoot and artificial delays.
+- Onboarding uses the v26 scale: micro feedback 120–180ms, reveals 250–350ms, layout changes 300–450ms, shared-element moves 350–500ms, staggered lists 80–150ms apart. The intro’s signature visual plays one cycle and stops.
+- Shared-element transitions (the opportunity preview opening into the full-screen experience) use FLIP with the Web Animations API, never a library.
+- `prefers-reduced-motion` disables animation globally, including the gradient, the carousel and the signature visual. The guided walkthrough still advances, without animated transitions, and can be paused.
 
 ## Accuracy
 - Time shown to people is measured: onboarding uses elapsed time from timestamps while the tab is visible.

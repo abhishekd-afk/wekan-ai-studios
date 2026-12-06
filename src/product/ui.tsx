@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Check, ChevronDown, WandSparkles } from 'lucide-react';
+import { Check, ChevronDown, WandSparkles, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 export function Field({ label, hint, children, error }: { label: string; hint?: string; error?: string; children: (id: string) => ReactNode }) {
@@ -42,17 +42,26 @@ export function Money({ value, tone }: { value: string; tone?: 'pos' | 'neg' }) 
   return <span className={'money' + (tone ? ' ' + tone : '')}>{value}</span>;
 }
 
-export function Dialog({ open, onClose, title, children, labelledBy }: { open: boolean; onClose: () => void; title: string; children: ReactNode; labelledBy?: string }) {
+/** A modal. Escape and the backdrop close it, and focus returns to whatever opened it. `closable` adds a visible Close button. */
+export function Dialog({ open, onClose, title, children, labelledBy, closable, className = '' }: { open: boolean; onClose: () => void; title: string; children: ReactNode; labelledBy?: string; closable?: boolean; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const id = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
+    if (open && !d.open) { opener.current = document.activeElement as HTMLElement | null; d.showModal(); }
+    if (!open && d.open) {
+      d.close();
+      const el = opener.current;
+      opener.current = null;
+      if (el?.isConnected) requestAnimationFrame(() => el.focus({ preventScroll: true }));
+    }
   }, [open]);
-  return <dialog ref={ref} className="dialog" aria-labelledby={labelledBy ?? id} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
-    {open && <div className="dialog-inner"><h2 id={labelledBy ?? id}>{title}</h2>{children}</div>}
+  return <dialog ref={ref} className={'dialog' + (closable ? ' closable' : '') + (className ? ' ' + className : '')} aria-labelledby={labelledBy ?? id} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
+    {open && <div className="dialog-inner"><h2 id={labelledBy ?? id}>{title}</h2>
+      {closable && <button type="button" className="dialog-x" aria-label="Close" title="Close" onClick={onClose}><X size={18} aria-hidden="true"/></button>}
+      {children}</div>}
   </dialog>;
 }
 
@@ -94,6 +103,27 @@ export function FillDemo({ onFill, count = 1, label = 'Fill demo data', classNam
   </button>;
 }
 
+/** A layout preference kept in this browser, apart from the workspace records. `undefined` until the person chooses. */
+export function useUiPref<T extends string>(name: string): [T | undefined, (v: T) => void] {
+  const key = 'wekan-ui:' + name;
+  const read = () => { try { return (localStorage.getItem(key) ?? undefined) as T | undefined; } catch { return undefined; } };
+  const [value, setValue] = useState<T | undefined>(read);
+  return [value, (v: T) => { setValue(v); try { localStorage.setItem(key, v); } catch { /* private mode: keep it for this visit */ } }];
+}
+
+export function useMedia(query: string) {
+  const [match, setMatch] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const m = matchMedia(query);
+    const on = () => setMatch(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, [query]);
+  return match;
+}
+
 export const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The persistent footer for guided steps, portalled so transformed ancestors can't capture it. Secondary actions first, the one primary action last. */
@@ -127,10 +157,9 @@ export function TopbarSlot({ children }: { children: ReactNode }) {
   return el ? createPortal(children, el) : null;
 }
 
-export function WeKanMark({ size = 26 }: { size?: number }) {
-  return <svg className="mark" width={size} height={Math.round(size * 194 / 208)} viewBox="0 0 208 194" aria-hidden="true">
-    <defs><linearGradient id="wk-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F37555"/><stop offset="1" stopColor="#EE2F58"/></linearGradient></defs>
-    <path fill="url(#wk-g)" fillRule="evenodd" d="M176.969 45.8702L130.168 111.133L102.708 83.2962C101.085 81.6503 99.0375 80.6485 96.8492 80.3622C93.4609 79.7897 89.8608 81.0063 87.4608 83.7971L54.4953 122.368L43.7658 111.491C39.7421 107.412 33.2479 107.412 29.2948 111.491L28.0242 112.779C24.0005 116.858 24.0005 123.442 28.0242 127.449L46.2363 145.911C47.507 147.2 48.9893 148.058 50.5423 148.559C54.7071 151.064 60.1425 150.277 63.4602 146.412L96.0022 108.485L123.25 136.108C124.52 137.396 126.073 138.326 127.768 138.755C131.65 141.332 136.944 140.401 139.697 136.537L187.557 69.7713C190.028 78.4301 191.369 87.5898 191.369 97.0358C191.369 150.563 148.521 194 95.7198 194C42.9186 194 0 150.563 0 96.9642C0 43.3655 42.848 0 95.6492 0C129.956 0 160.098 18.391 176.969 45.8702Z"/>
-    <path fill="#F26555" d="M195.321 54.958C201.91 54.958 207.25 49.5438 207.25 42.8643C207.25 36.1849 201.91 30.7706 195.321 30.7706C188.732 30.7706 183.391 36.1849 183.391 42.8643C183.391 49.5438 188.732 54.958 195.321 54.958Z"/>
-  </svg>;
+/** The Fill demo data utility, placed small in the top bar beside the prototype controls. Never submits. */
+export function TopbarFill(props: { onFill: (i: number) => void; count?: number }) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  useEffect(() => setEl(document.getElementById('topbar-fill')), []);
+  return el ? createPortal(<FillDemo {...props} className="topbar-fill-btn"/>, el) : null;
 }

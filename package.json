@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "esbuild tests/entry.ts --bundle --format=esm --platform=node --outfile=.test-build/lib.mjs --log-level=warning && node --test tests/domain.test.mjs",
+    "test": "esbuild tests/entry.ts --bundle --format=esm --platform=node --outfile=.test-build/lib.mjs --log-level=warning && node --test tests/domain.test.mjs tests/revision.test.mjs",
     "test:browser": "node tests/browser.mjs",
     "record:walkthroughs": "node scripts/record-walkthroughs.mjs",
     "preview": "vite preview --host 127.0.0.1"

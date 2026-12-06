@@ -1,0 +1,49 @@
+
+> agency-kit@1.0.0 test:browser
+> node tests/browser.mjs
+
+PASS entry: WeKan AI Studios with the official logo, website only, the signature visual, the technology credit, prototype controls, invalid website
+PASS Fill demo data is a small top-bar utility: it fills Star Health without submitting and stays editable
+PASS the sample client is Medline
+PASS full onboarding (Star Health): prepared analysis, findings, editor, opportunities, the freely explored product, why, the reveal and Google sign-in
+FAIL a corrected client name is kept; back and refresh keep the work; repeated clicks advance once 
+   locator.click: Timeout 6000ms exceeded.
+   Call log:
+   [2m  - waiting for locator('dialog.xp-dialog[open]').locator('.btn-run:not([disabled])').first()[22m
+   
+PASS the experience: guided walkthrough performs the real steps, pauses, resumes and restarts; closing keeps the session
+PASS interrupted sign-in keeps everything and can be resumed or skipped
+FAIL no runs: the reveal shows a prepared preview and claims no execution 
+   locator.waitFor: Timeout 6000ms exceeded.
+   Call log:
+   [2m  - waiting for getByText('Prepared preview · not run').first() to be visible[22m
+   
+PASS a homepage that cannot be read: the name comes from the address, the editor adds context, closest fits are honest
+PASS technical view: an injected failure is shown on a named system, used once, and does not move the story on
+PASS keyboard: the entry form submits with Enter
+PASS offline state is announced
+PASS Path B: the sample client stays behind; a real client goes Discover → Sell → Deliver → Live with a revision, a build fix and a refresh
+PASS approval delay: a shared proposal waits on Home, and a postponement is saved and resumes after a refresh
+PASS partial approval: the approved part becomes a new approved version and the baseline
+PASS a price change after approval locks Production until the new version is approved; Staging stays open
+FAIL template-first: Production gated without approval, a failed test and recovery, a deploy failure and retry on Staging 
+   locator.waitFor: Timeout 6000ms exceeded.
+   Call log:
+   [2m  - waiting for getByText(/is live on Staging in simulation/).first() to be visible[22m
+   
+PASS workspace: adding a client runs the same journey without registration
+PASS restart keeps saved records; the three prototype states stay isolated
+PASS navigation: five destinations plus Settings and Help, Home resumes the project, old links redirect
+PASS demo project: resumes where it was left; Manage incident practice stays simulated
+PASS staging first, then promote to production; billing counts verified production only
+PASS billing: agency, client and project levels with actual and projected apart
+PASS clients: projects, shared context and opportunities; import is staged for review
+PASS template library: seven recorded walkthroughs, Explore template opens the playground
+PASS share link shows the demo without prices or agency costs
+FAIL mobile: onboarding and the project fit the screen 
+   locator.click: Timeout 6000ms exceeded.
+   Call log:
+   [2m  - waiting for locator('dialog.xp-dialog[open]').locator('.btn-run:not([disabled])').first()[22m
+   
+PASS mobile: the workspace and demo projects fit the screen
+4 journey(s) failed

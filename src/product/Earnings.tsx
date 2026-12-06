@@ -83,12 +83,39 @@ export function Earnings({ t, caps, estimate, change, clientName, recommended, f
   const priced = estimate.setupPrice !== undefined || estimate.monthlyPrice !== undefined;
 
   return <div className="calculator econ">
-    <section className="econ-q" aria-labelledby="q-cost">
-      <h2 id="q-cost">Your expenditure</h2>
+    <div className="econ-simple" aria-live="polite">
+      <section className="es-col" aria-labelledby="q-cost">
+        <h2 id="q-cost">You spend</h2>
+        <p className="es-fig"><strong>{usd(r.oneTimeCost)}</strong><span>to deliver</span></p>
+        <p className="es-fig"><strong>{usdc(r.monthlyCost)}</strong><span>a month to run</span></p>
+      </section>
+      <section className="es-col" aria-labelledby="q-charge">
+        <h2 id="q-charge">You charge {clientName}</h2>
+        <label className="es-price"><span>Setup</span>{editable ? <NumberInput label="Setup price" prefix="$" value={Math.round(r.setupPrice)} onChange={n => set({ setupPrice: n })}/> : <strong>{usd(r.setupPrice)}</strong>}</label>
+        <label className="es-price"><span>Monthly</span>{editable ? <NumberInput label="Monthly price" prefix="$" value={Math.round(r.monthlyPrice)} onChange={n => set({ monthlyPrice: n })}/> : <strong>{usd(r.monthlyPrice)}</strong>}</label>
+        {editable && priced ? <button type="button" className="btn-link sm" onClick={() => set({ setupPrice: undefined, monthlyPrice: undefined })}>Use suggested prices</button>
+          : <p className="hint">Suggested for a {illustrative.setupMargin}% setup and {illustrative.monthlyMargin}% monthly margin.</p>}
+      </section>
+      <section className="es-col keep" aria-labelledby="q-retain">
+        <h2 id="q-retain">You keep</h2>
+        <p className="es-fig hero"><strong className={r.yearOne > 0 ? 'pos' : r.yearOne < 0 ? 'neg' : ''}><Signed n={r.yearOne}/></strong><span>in the first year</span></p>
+        <p className="es-split"><span><Signed n={r.monthlyProfit} cents/> a month · {pct(r.monthlyMargin)}</span><span><Signed n={r.setupProfit}/> from setup · {pct(r.setupMargin)}</span></p>
+      </section>
+    </div>
+    <p className="fine">Estimated, before tax. Hosting and AI use NitroStack published rates; labour and usage are illustrative.</p>
+
+    {warnings.map(w => <p key={w} className="warning" role="alert"><AlertTriangle size={15}/>{w}</p>)}
+    {editable && <div className="calc-tools">
+      <FillDemo label="Fill demo data" count={sampleEconomics.length} onFill={fill}/>
+      <span className="spacer"/>
+      {changed && <button type="button" className="btn-link sm" onClick={reset}><RotateCcw size={14}/> Reset to starting values</button>}
+    </div>}
+
+    <Disclosure title="How the costs add up" className="advanced">
       <div className="e-stack">
         <div className="e-group">
           <h3>One-time</h3>
-          <Line label="Your team’s build" source={rateSource} how={<>{Math.round(r.agencyHours)} h × {usd(estimate.rate)}/h{r.agencyHours < r.hours ? ` (of ${r.hours} h)` : ''}</>} amount={usd(r.labour)}>
+          <Line label="Your team’s build" source={rateSource} how={<>{Math.round(r.agencyHours)} h × {usd(estimate.rate)}/h{r.agencyHours < r.hours ? ` (of ${r.hours} h)` : ''}{r.customHours ? ` · includes ${r.customHours} h for custom connectors (estimate)` : ''}</>} amount={usd(r.labour)}>
             {editable && <NumberInput label="Your cost per hour" prefix="$" suffix="/h" value={estimate.rate} onChange={n => set({ rate: n })}/>}
           </Line>
           <div className="assist" role="group" aria-label="Optional assistance">
@@ -113,42 +140,9 @@ export function Earnings({ t, caps, estimate, change, clientName, recommended, f
           <Line tone="total" label="Total each month" amount={usdc(r.monthlyCost)}/>
         </div>
       </div>
-    </section>
+    </Disclosure>
 
-    <section className="econ-q" aria-labelledby="q-charge">
-      <h2 id="q-charge">Your pricing <small>What you charge {clientName}</small></h2>
-      <div className="e-stack">
-        <Line label="Setup" source={estimate.setupPrice === undefined ? 'illustrative' : 'yours'} how={<>Suggested {usd(r.suggestedSetup)} for a {illustrative.setupMargin}% margin</>} amount={usd(r.setupPrice)}>
-          {editable && <NumberInput label="Setup price" prefix="$" value={Math.round(r.setupPrice)} onChange={n => set({ setupPrice: n })}/>}
-        </Line>
-        <Line label="Monthly" source={estimate.monthlyPrice === undefined ? 'illustrative' : 'yours'} how={<>Suggested {usd(r.suggestedMonthly)} for a {illustrative.monthlyMargin}% margin</>} amount={usd(r.monthlyPrice)}>
-          {editable && <NumberInput label="Monthly price" prefix="$" value={Math.round(r.monthlyPrice)} onChange={n => set({ monthlyPrice: n })}/>}
-        </Line>
-      </div>
-      {editable && priced && <button type="button" className="btn-link sm" onClick={() => set({ setupPrice: undefined, monthlyPrice: undefined })}>Use suggested prices</button>}
-    </section>
-
-    <section className="econ-q retain" aria-labelledby="q-retain" aria-live="polite">
-      <h2 id="q-retain">Estimated profit</h2>
-      <div className="profit-hero">
-        <strong className={r.yearOne > 0 ? 'pos' : r.yearOne < 0 ? 'neg' : ''}><Signed n={r.yearOne}/></strong>
-        <span>in the first year, setup plus 12 months</span>
-      </div>
-      <dl className="profit-split">
-        <div><dt>From setup</dt><dd><Signed n={r.setupProfit}/> <small>{pct(r.setupMargin)} margin</small></dd></div>
-        <div><dt>Each month</dt><dd><Signed n={r.monthlyProfit} cents/> <small>{pct(r.monthlyMargin)} margin</small></dd></div>
-      </dl>
-      <p className="fine">Estimated profit before tax. Not a guaranteed return.</p>
-    </section>
-
-    {warnings.map(w => <p key={w} className="warning" role="alert"><AlertTriangle size={15}/>{w}</p>)}
-    {editable && <div className="calc-tools">
-      <FillDemo label="Fill demo data" count={sampleEconomics.length} onFill={fill}/>
-      <span className="spacer"/>
-      {changed && <button type="button" className="btn-link sm" onClick={reset}><RotateCcw size={14}/> Reset to starting values</button>}
-    </div>}
-
-    <Disclosure title="Advanced economics" className="advanced" open={full}>
+    <Disclosure title="Usage, services and scenarios" className="advanced" open={full}>
       <div className="modules">
         {onCaps && <Module icon={<LayoutList size={17}/>} title="Solution" summary={<>{enabled.length} capabilities · {buildHours(t, caps)} h build</>}>
           <ul className="cap-toggles">{t.capabilities.map(c => { const on = enabled.some(e => e.id === c.id); return <li key={c.id}>

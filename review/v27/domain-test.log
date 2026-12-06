@@ -1,0 +1,464 @@
+
+> agency-kit@1.0.0 test
+> esbuild tests/entry.ts --bundle --format=esm --platform=node --outfile=.test-build/lib.mjs --log-level=warning && node --test tests/domain.test.mjs
+
+TAP version 13
+# Subtest: catalogue has exactly the seven named templates with complete definitions
+ok 1 - catalogue has exactly the seven named templates with complete definitions
+  ---
+  duration_ms: 12.937666
+  ...
+# Subtest: no user-facing catalogue text carries platform branding
+ok 2 - no user-facing catalogue text carries platform branding
+  ---
+  duration_ms: 1.15725
+  ...
+# Subtest: suggested prices meet the target margins and margin is profit over price
+ok 3 - suggested prices meet the target margins and margin is profit over price
+  ---
+  duration_ms: 2.826792
+  ...
+# Subtest: zero price has no margin and shows the full cost as a loss
+ok 4 - zero price has no margin and shows the full cost as a loss
+  ---
+  duration_ms: 1.194959
+  ...
+# Subtest: a price below cost produces a negative margin
+ok 5 - a price below cost produces a negative margin
+  ---
+  duration_ms: 2.184083
+  ...
+# Subtest: assistance changes one-time cost without double counting hours
+ok 6 - assistance changes one-time cost without double counting hours
+  ---
+  duration_ms: 0.454
+  ...
+# Subtest: capabilities change build hours, calls and price
+ok 7 - capabilities change build hours, calls and price
+  ---
+  duration_ms: 0.16425
+  ...
+# Subtest: hosting follows the published per-app plans
+ok 8 - hosting follows the published per-app plans
+  ---
+  duration_ms: 0.213542
+  ...
+# Subtest: usage scenarios scale cost with volume and handle very high usage
+ok 9 - usage scenarios scale cost with volume and handle very high usage
+  ---
+  duration_ms: 0.916416
+  ...
+# Subtest: invalid inputs are clamped rather than producing NaN
+ok 10 - invalid inputs are clamped rather than producing NaN
+  ---
+  duration_ms: 2.423125
+  ...
+# Subtest: fictional examples lead to the expected opportunity with quoted evidence
+ok 11 - fictional examples lead to the expected opportunity with quoted evidence
+  ---
+  duration_ms: 54.017042
+  ...
+# Subtest: no evidence means no recommendation
+ok 12 - no evidence means no recommendation
+  ---
+  duration_ms: 0.580958
+  ...
+# Subtest: Shopify is never recommended without Shopify evidence
+ok 13 - Shopify is never recommended without Shopify evidence
+  ---
+  duration_ms: 0.826541
+  ...
+# Subtest: negated notes do not create evidence
+ok 14 - negated notes do not create evidence
+  ---
+  duration_ms: 0.294667
+  ...
+# Subtest: hostOf normalises websites
+ok 15 - hostOf normalises websites
+  ---
+  duration_ms: 0.447125
+  ...
+# Subtest: clients are deduplicated by website and solutions by client and template
+ok 16 - clients are deduplicated by website and solutions by client and template
+  ---
+  duration_ms: 18.173292
+  ...
+# Subtest: tests block deployment until every critical check passes
+ok 17 - tests block deployment until every critical check passes
+  ---
+  duration_ms: 71.551584
+  ...
+# Subtest: turning approval off fails the human approval check
+ok 18 - turning approval off fails the human approval check
+  ---
+  duration_ms: 10.445875
+  ...
+# Subtest: price edits do not invalidate tests; capability changes do
+ok 19 - price edits do not invalidate tests; capability changes do
+  ---
+  duration_ms: 4.230208
+  ...
+# Subtest: a failed deployment resumes the same version and never duplicates
+ok 20 - a failed deployment resumes the same version and never duplicates
+  ---
+  duration_ms: 5.634958
+  ...
+# Subtest: an interrupted deployment resumes where it stopped
+ok 21 - an interrupted deployment resumes where it stopped
+  ---
+  duration_ms: 10.336125
+  ...
+# Subtest: a new configuration deploys as a new version and supersedes the old one
+ok 22 - a new configuration deploys as a new version and supersedes the old one
+  ---
+  duration_ms: 5.697875
+  ...
+# Subtest: live solutions cannot be removed
+ok 23 - live solutions cannot be removed
+  ---
+  duration_ms: 11.662167
+  ...
+# Subtest: demo workspace is internally consistent and labels sample data
+ok 24 - demo workspace is internally consistent and labels sample data
+  ---
+  duration_ms: 126.325833
+  ...
+# Subtest: v7 records migrate without carrying over unverified results
+ok 25 - v7 records migrate without carrying over unverified results
+  ---
+  duration_ms: 0.377625
+  ...
+# Subtest: every template demo runs its full guided walkthrough
+ok 26 - every template demo runs its full guided walkthrough
+  ---
+  duration_ms: 12.552583
+  ...
+# Subtest: consequential actions wait for confirmation, which replays once
+ok 27 - consequential actions wait for confirmation, which replays once
+  ---
+  duration_ms: 1.746667
+  ...
+# Subtest: with approval off, the walkthrough never asks for confirmation
+ok 28 - with approval off, the walkthrough never asks for confirmation
+  ---
+  duration_ms: 1.171209
+  ...
+# Subtest: disabled capabilities are explained rather than performed
+ok 29 - disabled capabilities are explained rather than performed
+  ---
+  duration_ms: 0.280375
+  ...
+# Subtest: free text is understood or answered with what the demo can do
+ok 30 - free text is understood or answered with what the demo can do
+  ---
+  duration_ms: 1.370625
+  ...
+# Subtest: Shopify demo uses real catalogue products when available
+ok 31 - Shopify demo uses real catalogue products when available
+  ---
+  duration_ms: 0.205792
+  ...
+# Subtest: client import maps headers, skips blanks and falls back to first column
+ok 32 - client import maps headers, skips blanks and falls back to first column
+  ---
+  duration_ms: 0.484417
+  ...
+# Subtest: reader refuses private, loopback and non-public targets
+ok 33 - reader refuses private, loopback and non-public targets
+  ---
+  duration_ms: 6.830209
+  ...
+# Subtest: reader extracts only what the page says
+ok 34 - reader extracts only what the page says
+  ---
+  duration_ms: 1.973541
+  ...
+# Subtest: onboarding asks exactly one multi-select question, with a way to see every possibility and a custom answer
+ok 35 - onboarding asks exactly one multi-select question, with a way to see every possibility and a custom answer
+  ---
+  duration_ms: 3.208833
+  ...
+# Subtest: “not sure” widens the opportunities instead of narrowing them
+ok 36 - “not sure” widens the opportunities instead of narrowing them
+  ---
+  duration_ms: 0.626167
+  ...
+# Subtest: Discover asks a confirmation per template and one question per system the scope needs
+ok 37 - Discover asks a confirmation per template and one question per system the scope needs
+  ---
+  duration_ms: 0.595291
+  ...
+# Subtest: custom answers are read for the same signals as notes
+ok 38 - custom answers are read for the same signals as notes
+  ---
+  duration_ms: 0.148
+  ...
+# Subtest: a named system is recorded; an unknown one adds a custom connector to the estimate; none makes it unavailable
+ok 39 - a named system is recorded; an unknown one adds a custom connector to the estimate; none makes it unavailable
+  ---
+  duration_ms: 0.371125
+  ...
+# Subtest: saving keeps compatible opportunities in one project and gives the others their own
+ok 40 - saving keeps compatible opportunities in one project and gives the others their own
+  ---
+  duration_ms: 0.477708
+  ...
+# Subtest: a project resumes at its next action, and a scope change after the agreement makes it stale
+ok 41 - a project resumes at its next action, and a scope change after the agreement makes it stale
+  ---
+  duration_ms: 9.237625
+  ...
+# Subtest: earlier workspaces get a project per solution, at the phase their progress implies
+ok 42 - earlier workspaces get a project per solution, at the phase their progress implies
+  ---
+  duration_ms: 6.780833
+  ...
+# Subtest: rank is ordered and negative answers reduce a template
+ok 43 - rank is ordered and negative answers reduce a template
+  ---
+  duration_ms: 0.4535
+  ...
+# Subtest: older drafts are brought up to date without losing the client or estimate
+ok 44 - older drafts are brought up to date without losing the client or estimate
+  ---
+  duration_ms: 1.254458
+  ...
+# Subtest: estimates use value assumptions implied by answers
+ok 45 - estimates use value assumptions implied by answers
+  ---
+  duration_ms: 0.561375
+  ...
+# Subtest: every demo turn that calls tools records a simulated trace with estimated tokens
+ok 46 - every demo turn that calls tools records a simulated trace with estimated tokens
+  ---
+  duration_ms: 1.354834
+  ...
+# Subtest: a simulated tool failure is shown as failed and the reply says so
+ok 47 - a simulated tool failure is shown as failed and the reply says so
+  ---
+  duration_ms: 3.535667
+  ...
+# Subtest: sample messages exist for every template and are understood by its demo
+ok 48 - sample messages exist for every template and are understood by its demo
+  ---
+  duration_ms: 0.143084
+  ...
+# Subtest: the scripted advisor answers from the specification and offers reversible changes
+ok 49 - the scripted advisor answers from the specification and offers reversible changes
+  ---
+  duration_ms: 1.895542
+  ...
+# Subtest: billing counts only verified live releases and separates manual expenses
+ok 50 - billing counts only verified live releases and separates manual expenses
+  ---
+  duration_ms: 11.255291
+  ...
+# Subtest: demo data samples are fictional, or an illustrative scenario that is labelled as one
+ok 51 - demo data samples are fictional, or an illustrative scenario that is labelled as one
+  ---
+  duration_ms: 0.615
+  ...
+# Subtest: the Medline sample reads a prepared, labelled page and never fetches when filled from demo data
+ok 52 - the Medline sample reads a prepared, labelled page and never fetches when filled from demo data
+  ---
+  duration_ms: 0.275708
+  ...
+# Subtest: the Medline scenario: one question, then exactly the knowledge assistant and the quote desk, in one project
+ok 53 - the Medline scenario: one question, then exactly the knowledge assistant and the quote desk, in one project
+  ---
+  duration_ms: 3.364375
+  ...
+# Subtest: every sandbox passes its business-rule checks, and an injected failure stops at the first external call
+ok 54 - every sandbox passes its business-rule checks, and an injected failure stops at the first external call
+  ---
+  duration_ms: 49.598625
+  ...
+# Subtest: site findings lead with the description, then the strongest signals, and need a read
+ok 55 - site findings lead with the description, then the strongest signals, and need a read
+  ---
+  duration_ms: 2.479583
+  ...
+# Subtest: a client with no evidence has no clear opportunity, only closest fits
+ok 56 - a client with no evidence has no clear opportunity, only closest fits
+  ---
+  duration_ms: 0.4045
+  ...
+# Subtest: explore further applies a named change, and explains why a core part stays
+ok 57 - explore further applies a named change, and explains why a core part stays
+  ---
+  duration_ms: 3.223333
+  ...
+# Subtest: the quote flow prices from the price book, routes a large discount and only drafts after confirmation
+ok 58 - the quote flow prices from the price book, routes a large discount and only drafts after confirmation
+  ---
+  duration_ms: 3.545666
+  ...
+# Subtest: the data flow answers stock with a source, keeps contract pricing restricted and gates the follow-up
+ok 59 - the data flow answers stock with a source, keeps contract pricing restricted and gates the follow-up
+  ---
+  duration_ms: 4.872
+  ...
+# Subtest: a saved draft carries its configuration and refined problem into the workspace
+ok 60 - a saved draft carries its configuration and refined problem into the workspace
+  ---
+  duration_ms: 4.524917
+  ...
+# Subtest: developer consultation and implementation assistance can be combined, and each fee counts once
+ok 61 - developer consultation and implementation assistance can be combined, and each fee counts once
+  ---
+  duration_ms: 0.468666
+  ...
+# Subtest: elapsed time is formatted from the measured value
+ok 62 - elapsed time is formatted from the measured value
+  ---
+  duration_ms: 0.25125
+  ...
+# Subtest: scenario tests run the scripted conversation for every template and pass by default
+ok 63 - scenario tests run the scripted conversation for every template and pass by default
+  ---
+  duration_ms: 25.595541
+  ...
+# Subtest: an injected tool failure is caught by the failure scenario, not hidden
+ok 64 - an injected tool failure is caught by the failure scenario, not hidden
+  ---
+  duration_ms: 3.424542
+  ...
+# Subtest: deployments are per environment; only Production counts as live for billing
+ok 65 - deployments are per environment; only Production counts as live for billing
+  ---
+  duration_ms: 5.154792
+  ...
+# Subtest: verification reports a mismatch when the deployed configuration was not the tested one
+ok 66 - verification reports a mismatch when the deployed configuration was not the tested one
+  ---
+  duration_ms: 1.652791
+  ...
+# Subtest: the sample setup for a new solution genuinely passes every test, for every template
+ok 67 - the sample setup for a new solution genuinely passes every test, for every template
+  ---
+  duration_ms: 48.347792
+  ...
+# Subtest: project billing counts only verified production; everything else is projected
+ok 68 - project billing counts only verified production; everything else is projected
+  ---
+  duration_ms: 2.692208
+  ...
+# Subtest: rule values read naturally, and the brief and estimate are built from the project
+ok 69 - rule values read naturally, and the brief and estimate are built from the project
+  ---
+  duration_ms: 5.200875
+  ...
+# Subtest: a project runs through four stages, Discover → Sell → Deliver → Live, and old links map forward
+ok 70 - a project runs through four stages, Discover → Sell → Deliver → Live, and old links map forward
+  ---
+  duration_ms: 2.858916
+  ...
+# Subtest: discovery questions are generated from what is unknown and stop when no answer would change anything
+ok 71 - discovery questions are generated from what is unknown and stop when no answer would change anything
+  ---
+  duration_ms: 8.9365
+  ...
+# Subtest: proposals are versioned: drafts update in place, shared versions are kept, and only changed assets regenerate
+ok 72 - proposals are versioned: drafts update in place, shared versions are kept, and only changed assets regenerate
+  ---
+  duration_ms: 5.238416
+  ...
+# Subtest: only an approval of the latest shared version records the agreement; a later price change makes it stale
+ok 73 - only an approval of the latest shared version records the agreement; a later price change makes it stale
+  ---
+  duration_ms: 3.086916
+  ...
+# Subtest: a partial approval keeps the approved part and moves the rest to its own project
+ok 74 - a partial approval keeps the approved part and moves the rest to its own project
+  ---
+  duration_ms: 7.2385
+  ...
+# Subtest: a build reports exactly what stops it, with the fix for each
+ok 75 - a build reports exactly what stops it, with the fix for each
+  ---
+  duration_ms: 0.863875
+  ...
+# Subtest: the sample client is recognised as a demonstration, and paid extras are never on by default
+ok 76 - the sample client is recognised as a demonstration, and paid extras are never on by default
+  ---
+  duration_ms: 8.542042
+  ...
+# Subtest: the demo workspace shows one proposal awaiting a decision and approvals behind delivery
+ok 77 - the demo workspace shows one proposal awaiting a decision and approvals behind delivery
+  ---
+  duration_ms: 15.16875
+  ...
+# Subtest: the client name is inferred from the read and falls back to the domain
+ok 78 - the client name is inferred from the read and falls back to the domain
+  ---
+  duration_ms: 1.36275
+  ...
+# Subtest: exactly two prepared scenarios: Star Health fills the demo, Medline is the sample client, IKEA is gone
+ok 79 - exactly two prepared scenarios: Star Health fills the demo, Medline is the sample client, IKEA is gone
+  ---
+  duration_ms: 0.426125
+  ...
+# Subtest: Star Health reads as a dated summary of its public homepage and leads to two hypothetical opportunities
+ok 80 - Star Health reads as a dated summary of its public homepage and leads to two hypothetical opportunities
+  ---
+  duration_ms: 0.9325
+  ...
+# Subtest: the consultation desk qualifies a structured enquiry, routes it to the right advisor and books only after confirmation
+ok 81 - the consultation desk qualifies a structured enquiry, routes it to the right advisor and books only after confirmation
+  ---
+  duration_ms: 1.2635
+  ...
+# Subtest: the policy assistant cites checked public guidance and does not invent policy coverage
+ok 82 - the policy assistant cites checked public guidance and does not invent policy coverage
+  ---
+  duration_ms: 0.306083
+  ...
+# Subtest: every template has a five-act scene and a guided walkthrough
+ok 83 - every template has a five-act scene and a guided walkthrough
+  ---
+  duration_ms: 0.546792
+  ...
+# Subtest: the office quote recalculates when the workstations or quantities change
+ok 84 - the office quote recalculates when the workstations or quantities change
+  ---
+  duration_ms: 0.457083
+  ...
+# Subtest: every template has the standard demo fields, with no estimates
+ok 85 - every template has the standard demo fields, with no estimates
+  ---
+  duration_ms: 0.892833
+  ...
+# Subtest: the questionnaire is gone from onboarding and old links move forward
+ok 86 - the questionnaire is gone from onboarding and old links move forward
+  ---
+  duration_ms: 0.091
+  ...
+# Subtest: insurance exploration retains corrections, cited comparisons and explicit uncertainty across turns
+ok 87 - insurance exploration retains corrections, cited comparisons and explicit uncertainty across turns
+  ---
+  duration_ms: 4.544708
+  ...
+# Subtest: insurance booking, rescheduling and cancellation commit once, retain state and survive confirmation failures
+ok 88 - insurance booking, rescheduling and cancellation commit once, retain state and survive confirmation failures
+  ---
+  duration_ms: 1.583834
+  ...
+# Subtest: insurance guards invalid enquiries, stale slots and stops pending actions when requirements change
+ok 89 - insurance guards invalid enquiries, stale slots and stops pending actions when requirements change
+  ---
+  duration_ms: 1.03425
+  ...
+# Subtest: the insurance knowledge tour uses the same sourced answers and confirmed follow-up action
+ok 90 - the insurance knowledge tour uses the same sourced answers and confirmed follow-up action
+  ---
+  duration_ms: 0.270792
+  ...
+1..90
+# tests 90
+# suites 0
+# pass 90
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2010.090416

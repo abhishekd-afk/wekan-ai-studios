@@ -394,34 +394,39 @@ test('reader extracts only what the page says', () => {
 /* Adaptive intake (v9) */
 
 const siteFacts = (host, name) => ({ ...facts({ name, website: 'https://' + host }), site: k.fictionalRead(host) });
-const walk = (f, pick = (q, a) => k.demoAnswer(f, a, q)) => {
-  let a = {}; const asked = [];
-  for (let q = k.nextQuestion(f, a); q; q = k.nextQuestion(f, a)) { asked.push(q.id); a = { ...a, [q.id]: pick(q, a) }; }
-  return { a, asked };
-};
-
-test('intake always asks at least one and never more than three questions', () => {
-  for (const [host] of Object.entries(k.fictionalSites)) {
+test('onboarding asks exactly one multi-select question, with a way to see every possibility and a custom answer', () => {
+  for (const host of Object.keys(k.fictionalSites)) {
     const f = siteFacts(host, 'Client');
-    assert.ok(k.nextQuestion(f, {}), host + ' asks a first question');
-    for (const pick of [undefined, q => q.options.find(o => o.unsure)?.id ?? q.options[0].id, q => q.options.at(-1).id]) {
-      const { asked } = walk(f, pick);
-      assert.ok(asked.length >= 1 && asked.length <= 3, `${host}: ${asked}`);
-      assert.equal(new Set(asked).size, asked.length, 'no question repeats');
-    }
+    const q = k.effortQuestion(f);
+    assert.equal(q.id, 'effort');
+    assert.ok(q.multi && q.custom, host);
+    assert.ok(q.options.some(o => o.unsure && /not sure/i.test(o.label)), host + ' offers the possibilities');
+    assert.ok(q.options.filter(o => !o.unsure).length >= 2 && q.options.length <= 6, host);
+    assert.match(q.prompt, /Client/);
+    const picks = k.demoAnswers(f);
+    assert.ok(picks.length >= 1 && picks.length <= 2, host);
+    const targets = picks.map(id => Object.keys(q.options.find(o => o.id === id).boost ?? {})[0]);
+    assert.equal(new Set(targets).size, targets.length, host + ': demo answers point to different templates');
   }
-  const none = facts({ name: 'Unknown' });
-  assert.ok(walk(none).asked.length <= 3);
 });
 
-test('every question offers an unsure option and accepts custom answers', () => {
-  const f = siteFacts('mapleandmain.example', 'Maple & Main Salon');
-  let a = {};
-  for (let q = k.nextQuestion(f, a); q; q = k.nextQuestion(f, a)) {
-    assert.ok(q.options.some(o => o.unsure), q.id + ' has unsure');
-    assert.ok(q.options.length >= 2 && q.custom, q.id);
-    a = { ...a, [q.id]: k.demoAnswer(f, a, q) };
-  }
+test('“not sure” widens the opportunities instead of narrowing them', () => {
+  const c = { ...k.blankClient(), name: 'Maple', website: 'mapleandmain.example', site: k.fictionalRead('mapleandmain.example') };
+  const narrow = k.optionsFor(c);
+  const wide = k.optionsFor({ ...c, answers: { effort: k.joinAnswer(['unsure']) } });
+  assert.equal(wide.wide, true);
+  assert.ok(wide.options.length >= Math.max(5, narrow.options.length));
+  assert.deepEqual(k.splitAnswer(k.joinAnswer(['a', 'custom:x', 'a'])), ['a', 'custom:x']);
+});
+
+test('Discover asks a confirmation per template and one question per system the scope needs', () => {
+  const conf = k.confirmation('leads', siteFacts('mapleandmain.example', 'Maple & Main Salon'));
+  assert.ok(conf && conf.custom && conf.options.some(o => o.unsure));
+  const tpl = t('requests');
+  const caps = [...k.defaultCapabilities(tpl), 'quote'];
+  const qs = k.systemQuestions('requests', caps, 'Medline');
+  assert.equal(qs.length, k.requiredIntegrations(tpl, caps).length);
+  for (const q of qs) assert.ok(q.multi && q.custom && q.options.some(o => o.id === 'none') && q.options.some(o => o.unsure), q.id);
 });
 
 test('custom answers are read for the same signals as notes', () => {
@@ -430,23 +435,91 @@ test('custom answers are read for the same signals as notes', () => {
   assert.ok(ev.some(e => e.templateId === 'leads'));
 });
 
-test('changing an earlier answer drops the answers that depended on it', () => {
-  const a = { effort: 'enquiries', 'confirm-leads': 'yes', audience: 'customers' };
-  assert.deepEqual(k.answerAt(a, 0, 'effort', 'reports'), { effort: 'reports' });
-  assert.equal(k.answerAt(a, 1, 'confirm-leads', 'yes'), a, 'same answer keeps everything');
-  assert.deepEqual(Object.keys(k.answerAt(a, 2, 'audience', 'staff')), ['effort', 'confirm-leads', 'audience']);
-  const f = siteFacts('mapleandmain.example', 'Maple');
-  const first = k.questionAt(f, a, 0);
-  assert.equal(first.id, Object.keys(a)[0], 'question at a past step is rebuilt from earlier answers');
+test('a named system is recorded; an unknown one adds a custom connector to the estimate; none makes it unavailable', () => {
+  const s = k.emptyWorkspace();
+  const c = k.upsertClient(s, { ...k.blankClient(), name: 'Medline', website: 'medline.com' });
+  const p = k.createProject(s, c.id, ['requests']);
+  const w = s.work[0];
+  const tpl = t('requests');
+  const i = k.requiredIntegrations(tpl, w.config.capabilities)[0];
+  const before = k.economics(tpl, w.config.capabilities, w.estimate);
+  k.applySystemAnswer(w, i.id, k.knownSystems(i)[0]);
+  assert.equal(w.config.systems[i.id], k.knownSystems(i)[0]);
+  assert.equal(k.customConnectors(tpl, w.config).length, 0);
+  k.applySystemAnswer(w, i.id, 'custom:HomeGrown ERP');
+  assert.equal(k.customConnectors(tpl, w.config).length, 1);
+  const after = k.economics(tpl, w.config.capabilities, w.estimate);
+  assert.equal(after.customHours, k.customConnectorHours);
+  assert.ok(after.setupPrice > before.setupPrice, 'a custom connector costs more to build');
+  k.applySystemAnswer(w, i.id, 'none');
+  assert.equal(w.config.connections[i.id], 'unavailable');
+  assert.equal(k.economics(tpl, w.config.capabilities, w.estimate).customHours, 0);
+  assert.ok(p.componentIds.includes(w.id));
 });
 
-test('feedback describes only what the answer changed', () => {
-  const f = facts({ name: 'Blank' });
-  const q = k.nextQuestion(f, {});
-  const positive = q.options.find(o => o.boost && Object.values(o.boost).some(w => w > 0));
-  const msg = k.feedback(f, {}, { [q.id]: positive.id });
-  assert.match(msg, /points to|strengthens|Noted/);
-  assert.equal(k.feedback(f, {}, { [q.id]: 'unsure' }), 'Noted. We’ll keep looking.');
+test('saving gives every kept opportunity its own project: one solution per project, never merged', () => {
+  const s = k.emptyWorkspace();
+  const d = { ...k.blankDraft(), client: { ...k.blankClient(), name: 'Maple', website: 'mapleandmain.example' }, templateId: 'knowledge', selected: ['knowledge', 'requests', 'leads'], playground: { knowledge: { key: 'k', data: {} } } };
+  const dest = k.saveDraft(s, d);
+  assert.match(dest, /^projects\/.+\/discover\/client\?welcome$/, 'a saved draft opens on the client details it already knows');
+  assert.equal(s.projects.length, 3, 'three solutions, three projects for one client');
+  assert.ok(s.projects.every(p => p.componentIds.length === 1 && p.clientId === s.clients[0].id));
+  const first = s.projects.find(p => dest.includes(p.id));
+  assert.deepEqual(k.components(s, first).map(w => w.templateId), ['knowledge'], 'the opportunity on screen opens first');
+  assert.ok(first.playground.knowledge, 'the playground work carries over');
+  k.createProject(s, s.clients[0].id, ['leads']);
+  assert.equal(s.projects.length, 3, 'a template already in a project opens that project');
+  assert.equal(s.work.length, 3);
+  assert.deepEqual(k.groupCompatible(['knowledge', 'leads', 'requests', 'shopify']), [['knowledge', 'requests'], ['leads', 'shopify']], 'kept for records made before the rule');
+});
+
+test('a project resumes at its next action, and a scope change after the agreement makes it stale', () => {
+  const s = k.emptyWorkspace();
+  const c = k.upsertClient(s, { ...k.blankClient(), name: 'Medline', website: 'medline.com' });
+  const p = k.createProject(s, c.id, ['knowledge']);
+  const at = () => [k.projectNext(s, p).phase, k.projectNext(s, p).step];
+  assert.deepEqual(at(), ['discover', 'client']);
+  p.clientConfirmed = 'now';
+  assert.equal(at()[0], 'discover');
+  assert.ok(['questions', 'understanding'].includes(at()[1]), 'questions come before the understanding, and only while some are open');
+  p.problemConfirmed = 'now';
+  assert.deepEqual(at(), ['discover', 'solutions']);
+  p.solutionsConfirmed = 'now';
+  assert.deepEqual(at(), ['discover', 'scope'], 'scoping stays inside Discover');
+  p.designed = { at: 'now', scope: k.scopeFingerprint(s, p) };
+  assert.deepEqual(at(), ['sell', 'economics']);
+  k.generateProposal(s, p);
+  assert.deepEqual(at(), ['sell', 'proposal']);
+  k.shareProposal(p);
+  assert.deepEqual(at(), ['sell', 'approval']);
+  assert.equal(k.projectNext(s, p).label, 'Waiting for Medline’s decision');
+  k.recordDecision(s, p, 'approved', { evidence: 'Email' });
+  assert.deepEqual(at(), ['deliver', 'setup'], 'delivery starts with setup and access');
+  assert.equal(p.agreement.proposal, 1);
+  assert.equal(k.agreementStale(s, p), false);
+  const w = s.work[0];
+  w.config.capabilities = w.config.capabilities.filter(x => x !== 'tickets');
+  assert.equal(k.agreementStale(s, p), true, 'removing a capability changes the agreed scope');
+  assert.equal(k.phaseDone(s, p).discover, false, 'and the template confirmation is needed again');
+  const extra = k.addComponent(s, p, 'requests');
+  assert.ok(extra && p.componentIds.length === 2);
+  assert.equal(k.removeWork(s, extra.id), true);
+  assert.deepEqual(p.componentIds, [w.id], 'a removed component leaves the project');
+  assert.equal(k.removeWork(s, w.id), true);
+  assert.equal(s.projects.length, 0, 'an empty project is removed');
+});
+
+test('earlier workspaces get a project per solution, at the phase their progress implies', () => {
+  const s = k.demoWorkspace();
+  for (const w of s.work) delete w.projectId;
+  s.projects = [];
+  const n = k.normalizeWorkspace(s);
+  assert.equal(n.projects.length, n.work.length);
+  for (const w of n.work) assert.ok(n.projects.some(p => p.componentIds.includes(w.id)), w.id);
+  const live = n.work.find(k.runningInProduction);
+  if (live) assert.ok(k.phaseDone(n, k.projectOf(n, live)).deliver);
+  for (const p of n.projects) assert.ok(p.clientConfirmed && p.problemConfirmed && p.solutionsConfirmed && p.designed, p.id + ' has passed the steps that now come first');
+  assert.ok(n.projects.every(p => k.phases.includes(p.phase)), 'no project is left in a retired phase');
 });
 
 test('rank is ordered and negative answers reduce a template', () => {
@@ -469,7 +542,7 @@ test('older drafts are brought up to date without losing the client or estimate'
   assert.deepEqual(d.estimates.leads, old.estimate);
   assert.equal('estimate' in d, false);
   assert.equal(d.activeMs, 0); assert.deepEqual(d.progress, {}); assert.deepEqual(d.client.told, []);
-  assert.equal(k.normalizeDraft({ ...old, stage: 'earnings' }).stage, 'economics');
+  assert.equal(k.normalizeDraft({ ...old, stage: 'earnings' }).stage, 'save', 'economics left onboarding');
 });
 
 test('estimates use value assumptions implied by answers', () => {
@@ -481,7 +554,7 @@ test('estimates use value assumptions implied by answers', () => {
   assert.equal(overrides.people, 250);
   for (const [key, v] of Object.entries(overrides)) assert.equal(e.value[key], v);
   assert.equal(e.volume, base.volume, 'answers never change usage silently');
-  assert.equal(k.estimateFor(tpl, c, { developers: 'no' }).builder, 'implementation');
+  assert.equal(k.estimateFor(tpl, c, { developers: 'no' }).builder, 'team', 'paid assistance is never preselected, even without developers');
 });
 
 /* Demo traces */
@@ -588,46 +661,36 @@ test('the Medline sample reads a prepared, labelled page and never fetches when 
   assert.equal(k.kindOf(k.clientFacts({ ...k.blankClient(), name: 'Medline', website: 'medline.com', site })), 'supplier');
 });
 
-test('the Medline scenario: context comes first and shapes the questions, then exactly the knowledge assistant and the quote desk', async () => {
+test('the Medline scenario: one question, then exactly the knowledge assistant and the quote desk, in one project', async () => {
   let c = await medline();
-  const before = k.questionAt(k.baseFacts(c), {}, 0);
   const extra = k.sampleExtra('supplier', 'Medline');
   c = { ...c, note: extra.note, files: [extra.file], links: [extra.link] };
-  const first = k.questionAt(k.baseFacts(c), {}, 0);
-  assert.notDeepEqual([first.id, first.options.map(o => o.id)], [before.id, before.options.map(o => o.id)], 'the additional context changes what is asked');
-  for (let i = 0; i < 3; i++) {
-    const q = k.questionAt(k.baseFacts(c), c.answers ?? {}, i);
-    if (!q) break;
-    c = { ...c, answers: k.answerAt(c.answers ?? {}, i, q.id, k.demoAnswer(k.baseFacts(c), c.answers ?? {}, q)) };
-  }
+  c = { ...c, answers: { effort: k.joinAnswer(k.demoAnswers(k.baseFacts(c))) } };
   const ids = k.optionsFor(c).options.map(m => m.template.id);
   assert.deepEqual([...ids].sort(), ['knowledge', 'requests']);
-  assert.ok(Object.keys(c.answers).length <= 3);
   assert.ok(k.capabilitiesFor(t('knowledge'), c).includes('data'), 'database queries are suggested for a supplier');
   assert.ok(k.capabilitiesFor(t('requests'), c).includes('quote'), 'quoting is suggested for a supplier');
   assert.equal(k.framingFor(t('requests'), k.capabilitiesFor(t('requests'), c)).name, 'Quote & Proposal Desk');
   assert.equal(k.framingFor(t('requests'), k.defaultCapabilities(t('requests'))).name, 'Request & Approval Desk', 'quoting is an extension, not a new template');
+  assert.deepEqual(k.groupCompatible(ids), [ids], 'both face the team, so they share a project');
   assert.equal(k.templates.length, 7);
 });
 
-test('the question count is the number actually asked, with or without context', async () => {
-  const base = await medline();
-  const extra = k.sampleExtra('supplier', 'Medline');
-  for (const c0 of [base, { ...base, note: extra.note, files: [extra.file], links: [extra.link] }, { ...k.blankClient(), name: 'Quiet Co', website: 'quiet.example', site: { status: 'failed', error: 'x' } }]) {
-    let answers = {};
-    const facts = k.baseFacts(c0);
-    const projected = k.questionCount(facts, answers, 0);
-    let asked = 0;
-    for (let i = 0; i < 3; i++) {
-      const q = k.questionAt(facts, answers, i);
-      if (!q) break;
-      assert.equal(k.questionCount(facts, answers, i), projected, 'the projection holds at every step');
-      answers = k.answerAt(answers, i, q.id, k.demoAnswer(facts, answers, q));
-      asked++;
-    }
-    assert.equal(asked, projected);
-    assert.ok(projected >= 1 && projected <= 3);
+test('every sandbox passes its business-rule checks, and an injected failure stops at the first external call', () => {
+  const client = { name: 'Medline', host: 'medline.com', kind: 'supplier' };
+  for (const tpl of k.templates) for (const caps of [k.defaultCapabilities(tpl), k.suggestedCapabilities(tpl, 'supplier')]) {
+    for (const check of k.sandboxChecks({ t: tpl, client, caps, approval: true })) assert.ok(check.passed, `${tpl.id} ${check.name}: ${check.actual}`);
   }
+  const x = { t: t('requests'), client, caps: k.defaultCapabilities(t('requests')), approval: true };
+  const ok = k.submitRequest(x, k.requestDefaults());
+  assert.equal(ok.status, 'pending');
+  assert.ok(ok.trace.steps.every(st => st.status !== 'failed'));
+  const bad = k.submitRequest(x, k.requestDefaults(), { fail: true });
+  const failed = k.failedStep(bad.trace);
+  assert.ok(failed && failed.kind !== 'model' && failed.system, 'the failure is on a named system');
+  assert.match(failed.output, /simulated/, 'the failure says it is simulated');
+  const approved = k.reviewRequest(x, ok, 'approve');
+  assert.notEqual(approved.status, 'pending');
 });
 
 test('site findings lead with the description, then the strongest signals, and need a read', async () => {
@@ -640,10 +703,11 @@ test('site findings lead with the description, then the strongest signals, and n
 });
 
 test('a client with no evidence has no clear opportunity, only closest fits', () => {
-  const c = { ...k.blankClient(), name: 'Quiet Co', website: 'quiet.example', site: { status: 'failed', error: 'x' }, answers: { effort: 'unsure', audience: 'unsure' } };
+  const c = { ...k.blankClient(), name: 'Quiet Co', website: 'quiet.example', site: { status: 'failed', error: 'x' } };
   const { options, strong } = k.optionsFor(c);
   assert.equal(strong, false);
   assert.ok(options.length > 0 && options.length <= 3);
+  assert.equal(k.optionsFor({ ...c, answers: { effort: 'unsure' } }).strong, false, 'asking for every possibility never manufactures a strong match');
 });
 
 test('explore further applies a named change, and explains why a core part stays', () => {
@@ -696,11 +760,19 @@ test('a saved draft carries its configuration and refined problem into the works
   const d = { ...k.blankDraft(), client: c, templateId: 'requests', caps: { requests: [...k.defaultCapabilities(t('requests')), 'quote'] }, problems: { requests: 'Quotes take days.' } };
   const dest = k.saveDraft(s, d);
   const w = s.work[0];
-  assert.match(dest, /^solutions\/.+\/build/);
+  assert.match(dest, /^projects\/.+\/discover/);
   assert.ok(w.config.capabilities.includes('quote'));
   assert.equal(w.problem, 'Quotes take days.');
+  assert.equal(s.projects[0].problem, 'Quotes take days.');
+  k.recordTests(w, t('requests'));
+  assert.equal(k.deployable(w), false, 'saving connects nothing: setup and access happen in Deliver');
+  k.applySampleSetup(w, t('requests'), s.clients[0]);
   k.recordTests(w, t('requests'));
   assert.ok(k.deployable(w), 'the sample setup passes every critical test, including the quote extension');
+  const projects = s.projects.length;
+  const again = k.saveDraft(s, d);
+  assert.match(again, /\?resumed$/, 'the same client and solution reopen the existing project instead of a new-project welcome');
+  assert.equal(s.projects.length, projects, 'nothing is duplicated');
 });
 
 test('developer consultation and implementation assistance can be combined, and each fee counts once', () => {
@@ -783,5 +855,741 @@ test('the sample setup for a new solution genuinely passes every test, for every
     const failed = w.tests.results.filter(r => !r.passed);
     assert.deepEqual(failed.map(r => r.name), [], tpl.id);
     assert.ok(w.sampleSetup);
+  }
+});
+
+test('project billing counts only verified production; everything else is projected', () => {
+  const { s, w } = readyToDeploy();
+  const tpl = t('shopify');
+  k.normalizeWorkspace(s);
+  const p = k.projectOf(s, w);
+  assert.equal(k.projectLedger(s, p.id).actual.monthlyRevenue, 0);
+  assert.ok(k.projectLedger(s, p.id).projected.monthly > 0);
+  const r = k.beginDeploy(w);
+  while (r.status === 'deploying') k.advanceDeploy(w, r.version, false);
+  assert.equal(k.projectLedger(s, p.id).actual.monthlyRevenue, 0, 'a live but unverified release earns nothing yet');
+  k.verifyRelease(w, tpl, r);
+  const after = k.projectLedger(s, p.id);
+  assert.equal(after.actual.monthlyRevenue, after.projected.monthly, 'a verified release counts');
+});
+
+test('rule values read naturally, and the brief and estimate are built from the project', () => {
+  const rules = t('requests').rules ?? [];
+  const money = rules.find(r => r.unit === '$');
+  if (money) assert.match(k.ruleText(money, 1500), /^\$1,500$/);
+  const pct = rules.find(r => r.unit === '%');
+  if (pct) assert.equal(k.ruleText(pct, 10), '10%');
+  const s = k.emptyWorkspace();
+  const c = k.upsertClient(s, { ...k.blankClient(), name: 'Medline', website: 'medline.com' });
+  const p = k.createProject(s, c.id, ['knowledge', 'requests']);
+  const md = k.briefMarkdown(s, p);
+  assert.match(md, /^# /);
+  for (const w of k.components(s, p)) assert.ok(md.includes(t(w.templateId).name) || md.includes(p.name), w.templateId);
+  assert.match(md, /illustrative|published/i);
+  assert.doesNotMatch(md, /contract|negotiat/i);
+  const est = k.estimateRows(s, p);
+  assert.equal(est.rows.length, 2);
+  assert.equal(est.setup, est.rows.reduce((n, r) => n + r.setup, 0));
+  const pdf = k.pdfFromMarkdown(md);
+  assert.equal(pdf.type, 'application/pdf');
+  assert.ok(pdf.size > 500);
+});
+
+test('a project runs through four stages, Discover → Sell → Deliver → Live, and old links map forward', () => {
+  assert.deepEqual(k.phases, ['discover', 'sell', 'deliver', 'live']);
+  for (const ph of k.phases) assert.ok(k.phaseOutcome[ph] && k.phaseSteps[ph].length, ph + ' has an outcome and steps');
+  assert.deepEqual(k.phaseSteps.discover.map(x => x.id), ['client', 'questions', 'understanding', 'solutions', 'scope']);
+  assert.deepEqual(k.phaseSteps.sell.map(x => x.id), ['economics', 'proposal', 'approval']);
+  assert.deepEqual(k.phaseSteps.deliver.map(x => x.id), ['setup', 'build', 'test', 'review', 'deploy', 'verify']);
+  assert.deepEqual(k.phaseSteps.live.map(x => x.id), ['overview', 'analytics', 'versions', 'monitoring', 'configuration', 'access', 'usage', 'history']);
+  assert.deepEqual(k.legacyPhase('design', 'preview'), { phase: 'discover', step: 'solutions' });
+  assert.deepEqual(k.legacyPhase('design', 'integrations'), { phase: 'discover', step: 'scope' });
+  assert.deepEqual(k.legacyPhase('discover', 'context'), { phase: 'discover', step: 'client' });
+  assert.deepEqual(k.legacyPhase('discover', 'problem'), { phase: 'discover', step: 'understanding' });
+  for (const old of ['build', 'test', 'review', 'deploy', 'verify']) assert.deepEqual(k.legacyPhase(old, ''), { phase: 'deliver', step: old }, 'the eight-phase ' + old);
+  assert.deepEqual(k.legacyPhase('deliver', 'preview'), { phase: 'deliver', step: 'review' });
+  assert.deepEqual(k.legacyPhase('deliver', 'earnings'), { phase: 'sell', step: 'economics' });
+  assert.deepEqual(k.legacyPhase('deliver', 'maintain'), { phase: 'live', step: 'overview' });
+  assert.deepEqual(k.legacyPhase('manage', 'logs'), { phase: 'live', step: 'monitoring' });
+  assert.deepEqual(k.legacyPhase('manage', 'billing'), { phase: 'live', step: 'usage' });
+  assert.deepEqual(k.legacyPhase('manage'), { phase: 'live', step: 'overview' });
+  assert.deepEqual(k.legacyPhase('sell', 'agree'), { phase: 'sell', step: 'proposal' });
+  assert.deepEqual(k.legacyPhase('sell', 'kit'), { phase: 'sell', step: 'proposal' });
+  assert.equal(k.legacyPhase('sell', 'economics'), undefined, 'current locations are left alone');
+  assert.deepEqual(k.stageAt('preview'), { phase: 'deliver', step: 'review' });
+  assert.equal(k.stepStage('review'), 'preview');
+  assert.ok(k.perComponent.includes('setup') && !k.perComponent.includes('economics'), 'pricing is per project, setup per solution');
+  const s = k.emptyWorkspace();
+  const c = k.upsertClient(s, { ...k.blankClient(), name: 'Medline', website: 'medline.com' });
+  const p = k.createProject(s, c.id, ['knowledge']);
+  const q = k.createProject(s, c.id, ['leads']);
+  const r = k.createProject(s, c.id, ['requests']);
+  p.phase = 'design'; p.step = 'scope';
+  q.phase = 'manage'; q.step = 'releases';
+  r.phase = 'retired'; r.step = 'x';
+  k.normalizeWorkspace(s);
+  assert.deepEqual([p.phase, p.step], ['discover', 'scope'], 'a stored Design phase opens in Discover');
+  assert.deepEqual([q.phase, q.step], ['live', 'versions']);
+  assert.deepEqual([r.phase, r.step], ['discover', 'client'], 'an unknown phase starts at the beginning');
+});
+
+test('discovery questions are generated from what is unknown and stop when no answer would change anything', () => {
+  const vague = facts({ name: 'Maple' });
+  const first = k.discoveryQuestions(vague, {}, []);
+  assert.equal(first[0]?.q.id, 'effort', 'with no strong match, it asks which work matters most');
+  assert.ok(first.every(x => x.why), 'every question says why it matters');
+  const tpl = t('requests');
+  const comps = [{ templateId: 'requests', caps: k.defaultCapabilities(tpl), systems: {} }];
+  const scoped = k.discoveryQuestions(vague, {}, comps);
+  assert.ok(!scoped.some(x => x.q.id === 'effort'), 'once a solution is chosen, it doesn’t ask what to build');
+  const systems = scoped.filter(x => x.integration);
+  assert.equal(systems.length, k.requiredIntegrations(tpl, comps[0].caps).length, 'one question per system the scope needs');
+  const answers = { [systems[0].q.id]: 'custom:HomeGrown ERP' };
+  const open = k.openQuestions(vague, answers, comps);
+  assert.ok(!open.some(x => x.q.id === systems[0].q.id), 'an answered question is no longer open');
+  assert.ok(k.discoveryQuestions(vague, answers, comps).some(x => x.q.id === systems[0].q.id), 'but stays in the list so going back shows it');
+  assert.ok(!k.openQuestions(vague, {}, comps, [systems[1].q.id]).some(x => x.q.id === systems[1].q.id), 'a skipped question is not asked again');
+  const known = [{ ...comps[0], systems: Object.fromEntries(systems.map(x => [x.integration, 'Known'])) }];
+  assert.ok(!k.openQuestions(vague, {}, known).some(x => x.integration), 'systems already in the scope are not asked about');
+  const all = Object.fromEntries(k.discoveryQuestions(vague, {}, comps).map(x => [x.q.id, 'unsure']));
+  assert.deepEqual(k.openQuestions(vague, all, comps), [], 'it stops when everything has been answered');
+});
+
+/* Proposals and approval */
+
+const scoped = (ids = ['knowledge']) => {
+  const s = k.emptyWorkspace();
+  const c = k.upsertClient(s, { ...k.blankClient(), name: 'Medline', website: 'medline.com' });
+  const p = k.createProject(s, c.id, ids);
+  p.clientConfirmed = p.problemConfirmed = p.solutionsConfirmed = 'now';
+  p.designed = { at: 'now', scope: k.scopeFingerprint(s, p) };
+  return { s, p, works: k.components(s, p) };
+};
+
+test('proposals are versioned: drafts update in place, shared versions are kept, and only changed assets regenerate', () => {
+  const { s, p, works } = scoped();
+  const v1 = k.generateProposal(s, p);
+  assert.equal(v1.version, 1);
+  assert.equal(k.generateProposal(s, p), v1, 'generating again with nothing changed does nothing');
+  works[0].estimate = { ...works[0].estimate, setupPrice: 5000 };
+  const draft = k.generateProposal(s, p);
+  assert.equal(draft.version, 1, 'an unshared draft is updated, not versioned');
+  assert.equal(draft.setup, 5000);
+  assert.equal(p.proposals.length, 1);
+  k.shareProposal(p);
+  assert.ok(v1.sharedAt && k.decisionOf(v1) === 'awaiting');
+  assert.equal(k.generateProposal(s, p).version, 1, 'sharing alone doesn’t create a version');
+  const before = v1.keys;
+  works[0].estimate = { ...works[0].estimate, setupPrice: 5500 };
+  const v2 = k.generateProposal(s, p);
+  assert.equal(v2.version, 2);
+  assert.equal(p.proposals.length, 2);
+  assert.equal(p.proposals[0].setup, 5000, 'the shared version keeps what the client saw');
+  const changed = k.changedAssets(before, v2.keys);
+  assert.ok(changed.includes('estimate') && changed.includes('brief'));
+  assert.ok(!changed.includes('video') && !changed.includes('demo'), 'a price change leaves the video and the experience alone');
+  assert.match(v2.brief, /v2|version 2/i);
+  assert.doesNotMatch(v2.brief, /contract|signature|negotiat/i);
+});
+
+test('only an approval of the latest shared version records the agreement; a later price change makes it stale', () => {
+  const { s, p, works } = scoped();
+  k.generateProposal(s, p);
+  k.recordDecision(s, p, 'approved');
+  assert.equal(p.agreement, undefined, 'nothing is approved before it is shared');
+  k.shareProposal(p);
+  k.recordDecision(s, p, 'changes', { note: 'Lower setup' });
+  assert.equal(p.agreement, undefined);
+  assert.equal(k.projectNext(s, p).label, 'Revise the proposal');
+  k.recordDecision(s, p, 'approved', { evidence: 'Email, 3 Dec' });
+  assert.ok(k.approved(s, p));
+  assert.equal(k.latestProposal(p).decision.evidence, 'Email, 3 Dec');
+  works[0].estimate = { ...works[0].estimate, setupPrice: k.projectTotals(s, p).setup + 500 };
+  assert.equal(k.agreementStale(s, p), true, 'changing the price after approval needs approval again');
+  assert.equal(k.approved(s, p), false);
+  assert.equal(k.phaseDone(s, p).sell, false);
+  assert.equal(k.projectNext(s, p).phase, 'sell');
+});
+
+test('a partial approval keeps the approved part and moves the rest to its own project', () => {
+  const { s, p, works } = scoped(['knowledge', 'requests']);
+  const [kw, rw] = works;
+  const kt = t(kw.templateId);
+  const optional = kt.capabilities.find(c => !c.core && !kw.config.capabilities.includes(c.id));
+  kw.config.capabilities = [...kw.config.capabilities, optional.id];
+  p.designed = { at: 'now', scope: k.scopeFingerprint(s, p) };
+  k.generateProposal(s, p);
+  k.shareProposal(p);
+  const v = k.applyPartialApproval(s, p, { workIds: [kw.id], capabilities: { [kw.id]: kw.config.capabilities.filter(id => id !== optional.id) } }, { evidence: 'Call notes' });
+  assert.equal(v.version, 2);
+  assert.equal(p.proposals[0].decision.status, 'partial');
+  assert.deepEqual(p.proposals[0].decision.approvedItems, [kw.id]);
+  assert.equal(v.decision.status, 'approved');
+  assert.equal(p.agreement.proposal, 2);
+  assert.ok(k.approved(s, p));
+  assert.deepEqual(p.componentIds, [kw.id]);
+  assert.ok(!kw.config.capabilities.includes(optional.id), 'the capability they didn’t approve is switched off');
+  assert.ok(p.changes.some(x => x.text.includes(optional.name)), 'and the change is recorded so it can be undone');
+  const moved = k.projectOf(s, rw);
+  assert.ok(moved && moved.id !== p.id, 'nothing is lost');
+  assert.deepEqual([moved.phase, moved.step], ['sell', 'economics']);
+  assert.equal(moved.agreement, undefined);
+});
+
+/* Deliver */
+
+test('a build reports exactly what stops it, with the fix for each', () => {
+  const tpl = t('requests');
+  const s = k.emptyWorkspace();
+  const c = k.upsertClient(s, { ...k.blankClient(), name: 'Maple', website: 'maple.example' });
+  const w = k.startWork(s, c.id, tpl);
+  w.config.capabilities = [...k.defaultCapabilities(tpl), 'quote'];
+  const [a, b, cc] = k.requiredIntegrations(tpl, w.config.capabilities);
+  assert.ok(a && b && cc, 'the requests desk with quotes needs three systems');
+  w.config.assistantName = '  ';
+  w.config.connections = { [a.id]: 'unavailable', [cc.id]: 'requested' };
+  w.config.systems = { [b.id]: 'HomeGrown ERP' };
+  const run = k.runBuild(w, tpl, c);
+  const step = id => run.steps.find(x => x.id === id);
+  assert.equal(run.ok, false);
+  assert.deepEqual([step('config').status, step('config').fix], ['failed', 'setup'], 'an empty name is a setup fix');
+  assert.deepEqual([step('conn-' + a.id).status, step('conn-' + a.id).fix], ['failed', 'scope'], 'an unavailable system changes the scope');
+  assert.deepEqual([step('conn-' + b.id).status, step('conn-' + b.id).fix], ['failed', 'custom'], 'an unknown system needs a custom connector');
+  assert.deepEqual([step('conn-' + cc.id).status, step('conn-' + cc.id).fix], ['blocked', 'setup'], 'a pending access request waits');
+  assert.match(step('conn-' + cc.id).detail, /grant access/);
+  assert.equal(step('assemble').status, 'blocked', 'nothing is assembled while a step fails');
+  assert.equal(k.deliveryPath(tpl, w), 'custom');
+  w.config.connections = {};
+  w.config.systems = {};
+  w.config.assistantName = 'Maple assistant';
+  assert.equal(k.runBuild(w, tpl, c).steps.find(x => x.id === 'conn-' + a.id).status, 'blocked', 'not connected yet');
+  k.applySampleSetup(w, tpl, c);
+  const good = k.recordBuild(w, tpl, c);
+  assert.ok(good.ok && good.steps.every(x => x.status === 'done'));
+  assert.ok(k.built(w));
+  w.config.assistantName = 'Renamed';
+  assert.equal(k.built(w), false, 'a configuration change needs a new build');
+});
+
+test('the sample client is recognised as a demonstration, and paid extras are never on by default', () => {
+  assert.equal(k.isSampleDraft({ ...k.blankDraft(), client: { ...k.sampleClient, sample: true } }), true);
+  assert.equal(k.isSampleDraft({ ...k.blankDraft(), client: { ...k.sampleClient, sample: false } }), false, 'typing the same site is a real read');
+  assert.equal(k.isSampleDraft({ ...k.blankDraft(), client: { ...k.blankClient(), website: 'maple.example', sample: true } }), false);
+  for (const developers of ['no', 'some', 'yes']) {
+    for (const tpl of k.templates) {
+      const s = k.emptyWorkspace();
+      s.agency = { ...s.agency, developers };
+      const c = k.upsertClient(s, { ...k.blankClient(), name: 'Maple', website: 'maple.example' });
+      const p = k.createProject(s, c.id, [tpl.id]);
+      const extras = k.extrasFor(s, p);
+      assert.ok(extras.length, tpl.id + ' offers optional extras');
+      for (const x of extras) assert.equal(x.on, false, `${tpl.id} · ${x.label} is not preselected (developers: ${developers})`);
+      const e = k.components(s, p)[0].estimate;
+      assert.equal(k.economics(tpl, k.components(s, p)[0].config.capabilities, e).assistanceFee, 0, tpl.id + ' starts without assistance fees');
+    }
+  }
+});
+
+test('the demo workspace shows one proposal awaiting a decision and approvals behind delivery', () => {
+  const s = k.seedDemoSales(k.demoWorkspace());
+  const waiting = s.projects.filter(p => p.proposals?.at(-1)?.sharedAt && k.decisionOf(p.proposals.at(-1)) === 'awaiting');
+  assert.deepEqual(waiting.map(p => p.id), ['juniper-reactivation']);
+  const j = waiting[0];
+  assert.deepEqual([k.projectNext(s, j).phase, k.projectNext(s, j).step], ['sell', 'approval']);
+  assert.equal(j.proposals.at(-1).decision.followUp, '2026-12-08');
+  for (const id of ['p-fernwood-shopify', 'p-harbor-requests', 'p-lark-onboarding']) {
+    const p = s.projects.find(x => x.id === id);
+    assert.equal(p.agreement.proposal, 1, id + ' was approved on a proposal');
+    assert.ok(!p.agreement.carried && k.approved(s, p), id);
+    assert.ok(p.clientConfirmed <= p.proposals[0].sharedAt && p.proposals[0].sharedAt <= p.agreement.at, id + ' dates are in order');
+  }
+  for (const p of s.projects) {
+    assert.ok(p.clientConfirmed, p.id + ' confirmed the client');
+    assert.ok(p.designed || k.projectNext(s, p).phase === 'discover', p.id + ' is scoped or still in Discover');
+  }
+  assert.equal(k.projectNext(s, s.projects.find(p => p.id === 'p-fieldnote-leads')).phase, 'sell');
+  assert.equal(k.projectNext(s, s.projects.find(p => p.id === 'northwind-ops')).phase, 'discover');
+  const again = k.seedDemoSales(k.demoWorkspace());
+  assert.deepEqual(again.projects.map(p => [p.id, p.proposals?.map(x => [x.version, x.sharedAt, x.decision?.status])]), s.projects.map(p => [p.id, p.proposals?.map(x => [x.version, x.sharedAt, x.decision?.status])]), 'reproducible');
+});
+
+test('a rejected proposal put on hold or closed keeps the project, its solutions and its history, and can be reversed', () => {
+  const s = k.seedDemoSales(k.demoWorkspace());
+  const j = s.projects.find(p => p.id === 'juniper-reactivation');
+  const count = s.projects.length, works = k.components(s, j).map(w => w.id), versions = j.proposals.length;
+  // On hold: declined, still active
+  k.recordDecision(s, j, 'declined', { note: 'No budget until April' });
+  assert.equal(k.decisionOf(k.latestProposal(j)), 'declined');
+  assert.equal(k.latestProposal(j).decision.note, 'No budget until April');
+  assert.ok(!j.archived, 'on hold stays among active projects');
+  assert.equal(j.agreement, undefined);
+  assert.equal(k.approved(s, j), false, 'a rejected proposal never opens delivery');
+  assert.deepEqual([k.projectNext(s, j).phase, k.projectNext(s, j).step], ['sell', 'approval']);
+  // Closed: declined and archived; nothing is deleted
+  j.archived = new Date().toISOString();
+  assert.equal(s.projects.length, count);
+  assert.deepEqual(k.components(s, j).map(w => w.id), works, 'the solutions stay with the project');
+  assert.equal(j.proposals.length, versions, 'every version is kept');
+  // Reversed: restored, and the client approves after all
+  delete j.archived;
+  k.recordDecision(s, j, 'approved', { evidence: 'Call, 9 Jan' });
+  assert.ok(k.approved(s, j));
+  assert.equal(j.agreement.proposal, k.latestProposal(j).version);
+  assert.equal(k.projectNext(s, j).phase, 'deliver');
+});
+
+test('requested changes record the note and never progress to delivery; the revision is a new version', () => {
+  const { s, p, works } = scoped();
+  k.generateProposal(s, p);
+  k.shareProposal(p);
+  k.recordDecision(s, p, 'changes', { note: 'Spanish replies before go-live' });
+  assert.equal(p.agreement, undefined);
+  assert.equal(k.approved(s, p), false);
+  assert.deepEqual([k.projectNext(s, p).phase, k.projectNext(s, p).step], ['sell', 'approval']);
+  assert.equal(k.phaseDone(s, p).sell, false);
+  works[0].estimate = { ...works[0].estimate, setupPrice: k.projectTotals(s, p).setup - 250 };
+  const v2 = k.generateProposal(s, p);
+  assert.equal(v2.version, 2, 'the revision is the next version');
+  assert.equal(k.decisionOf(p.proposals[0]), 'changes', 'v1 keeps the request for changes');
+  assert.equal(p.proposals[0].decision.note, 'Spanish replies before go-live');
+  assert.equal(k.approved(s, p), false, 'still nothing to deliver until v2 is approved');
+  k.shareProposal(p);
+  k.recordDecision(s, p, 'approved');
+  assert.equal(p.agreement.proposal, 2);
+});
+
+/* Weekend AI Studios onboarding */
+
+test('the client name is inferred from the read and falls back to the domain', () => {
+  assert.equal(k.inferName({ status: 'read', title: 'Star Health Insurance - Buy Medical, Accident and Travel Insurance Policies', siteName: 'Star Health', at: '' }, 'starhealth.in'), 'Star Health');
+  assert.equal(k.inferName({ status: 'read', siteName: 'Medline', at: '' }, 'medline.com'), 'Medline');
+  assert.equal(k.inferName(undefined, 'https://www.fernwood-outdoor.com/shop'), 'Fernwood Outdoor');
+  assert.equal(k.inferName({ status: 'read', title: 'Welcome', at: '' }, 'acme.io'), 'Acme');
+  assert.equal(k.inferName(undefined, 'brightsmiles.co.uk'), 'Brightsmiles', 'second-level country suffixes are not the name');
+  assert.equal(k.inferName(undefined, 'https://shop.harbor-dental.com.au'), 'Harbor Dental');
+  assert.equal(k.inferName(undefined, 'example.co'), 'Example');
+});
+
+test('exactly two prepared scenarios: Star Health fills the demo, Medline is the sample client, IKEA is gone', () => {
+  assert.equal(k.demoClient.name, 'Star Health');
+  assert.equal(k.demoClient.website, 'starhealth.in');
+  assert.equal(k.sampleClient.name, 'Medline');
+  assert.ok(!k.sampleClients.some(c => /ikea/i.test(c.name + c.website)), 'IKEA is no longer a scenario');
+  assert.equal(k.preparedRead('ikea.com'), undefined, 'no prepared IKEA read');
+  assert.ok(k.preparedRead('medline.com').prepared, 'Medline keeps its illustrative scenario');
+});
+
+test('Star Health reads as a dated summary of its public homepage and leads to two hypothetical opportunities', () => {
+  const site = k.preparedRead('starhealth.in');
+  assert.equal(site.status, 'read');
+  assert.match(site.prepared, /public homepage, prepared for this demo on 6 Dec 2026/);
+  assert.deepEqual(site.sources.map(s => s.url), ['https://www.starhealth.in/']);
+  const client = { ...k.blankClient(), name: 'Star Health', website: 'starhealth.in', site };
+  assert.equal(k.clientKind(client), 'insurance');
+  const { options, strong } = k.optionsFor(client);
+  assert.ok(strong);
+  const names = options.map(m => k.framingFor(m.template, k.capabilitiesFor(m.template, client)).name);
+  assert.deepEqual(names, ['Lead Qualification & Consultation Desk', 'Policy Knowledge Assistant'], 'both map to existing templates');
+  assert.deepEqual(options.map(m => m.template.id), ['leads', 'knowledge']);
+  const findings = k.findingsFor(k.baseFacts(client));
+  assert.ok(findings.length >= 3 && findings.every(f => f.title && f.text && f.source && f.url === 'https://www.starhealth.in/'));
+  assert.equal(findings[0].title, 'Health cover for every life stage');
+  for (const f of findings) assert.doesNotMatch(f.title + ' ' + f.text, /commissioned|confirmed|connected|partner|client of/i, 'findings only state what the homepage says');
+  for (const id of ['leads', 'knowledge']) assert.match(k.signalFor(k.templateById(id), k.capabilitiesFor(k.templateById(id), client), 'Star Health'), /^AI could help /, 'opportunities are possibilities');
+});
+
+test('the consultation desk qualifies a structured enquiry, routes it to the right advisor and books only after confirmation', () => {
+  const t = k.templateById('leads');
+  const client = { name: 'Star Health', host: 'starhealth.in', kind: 'insurance' };
+  const ctx = { t, client, caps: k.capabilitiesFor(t, { ...k.blankClient(), name: 'Star Health', website: 'starhealth.in', site: k.preparedRead('starhealth.in') }), assistantName: 'Star Health assistant', approval: true };
+  const fields = k.enquiryForm(ctx);
+  assert.deepEqual(fields.map(f => f.id), ['cover', 'members', 'parents', 'sum', 'needs', 'city', 'when']);
+  const values = Object.fromEntries(fields.map(f => [f.id, f.value]));
+  let chat = k.startDemo(ctx);
+  chat = k.act(ctx, chat, { action: k.enquiryAction({ ...values, cover: 'parents' }), label: 'My parents' });
+  const slots = chat.messages.at(-1).widget;
+  assert.equal(slots.type, 'slots');
+  assert.match(slots.title, /Arjun Mehta/, 'parents are routed to the senior plans advisor');
+  const trace = chat.messages.at(-1).trace;
+  assert.ok(trace.steps.some(s => s.tool === 'score_lead') && typeof trace.ms === 'number', 'the run is traced and measured');
+  chat = k.act(ctx, chat, { action: slots.slots[0].action, label: slots.slots[0].label });
+  assert.equal(chat.messages.at(-1).widget.type, 'confirm', 'nothing is booked before a person confirms');
+  chat = k.act(ctx, chat, { action: chat.messages.at(-1).widget.confirm.action, label: 'Confirm' });
+  const done = chat.messages.at(-1).widget;
+  assert.equal(done.type, 'done');
+  assert.equal(done.title, 'Consultation booked');
+  assert.ok(done.lines.some(([key, value]) => key === 'Advisor' && value.startsWith('Arjun Mehta')));
+  const family = k.act(ctx, k.startDemo(ctx), { action: k.enquiryAction(values), label: 'Family' }).messages.at(-1).widget;
+  assert.match(family.title, /Priya Raman/, 'a family enquiry goes to the family health advisor');
+});
+
+test('the policy assistant cites checked public guidance and does not invent policy coverage', () => {
+  const t = k.templateById('knowledge');
+  const site = k.preparedRead('starhealth.in');
+  const caps = k.capabilitiesFor(t, { ...k.blankClient(), name: 'Star Health', website: 'starhealth.in', site });
+  assert.ok(caps.includes('policy'));
+  const ctx = { t, client: { name: 'Star Health', host: 'starhealth.in', kind: 'insurance' }, caps, assistantName: 'Star Health assistant', approval: true };
+  const chat = k.act(ctx, k.startDemo(ctx), { action: k.startDemo(ctx).messages[0].chips[0].action, label: 'Is maternity covered?' });
+  const w = chat.messages.at(-1).widget;
+  assert.equal(w.type, 'policy');
+  assert.ok(w.sources.every(s => s.url.startsWith('https://www.starhealth.in/') && s.checked), 'citations link to checked primary sources');
+  assert.ok(w.caveat && w.points.every(p => !/\d+\s*(months|years)\b.*\bcovered\b/i.test(p.detail)), 'general guidance with a caveat, no personal terms');
+  assert.match(chat.messages.at(-1).text, /can’t confirm/i);
+  assert.doesNotMatch(chat.messages.at(-1).text, /covered after \d+ months/i);
+});
+
+test('every template has a five-act scene and a guided walkthrough', () => {
+  for (const tpl of k.templates) for (const caps of [k.defaultCapabilities(tpl), allCaps(tpl)]) {
+    const s = k.sceneFor(tpl, caps, 'Star Health');
+    for (const key of ['title', 'detail', 'experience', 'guidance', 'execution', 'outcome']) assert.ok(s[key], `${tpl.id}.${key}`);
+    assert.ok(s.item.title && s.item.label, tpl.id + ' scene item');
+  }
+  const t = k.templateById('leads');
+  const ctx = { t, client: { name: 'Star Health', host: 'starhealth.in', kind: 'insurance' }, caps: k.defaultCapabilities(t), assistantName: 'a', approval: true };
+  assert.deepEqual(k.guideFor(ctx).map(s => s.action.split(':')[0]), ['enquiry', 'slot', 'confirm']);
+});
+
+test('the office quote recalculates when the workstations or quantities change', () => {
+  const tpl = k.templateById('requests');
+  const x = { t: tpl, client: { name: 'Fernwood Office', host: 'fernwood.example', kind: 'furnishing' }, caps: ['quote'], approval: true };
+  const base = k.quoteDefaults(x);
+  assert.equal(base.seats, 24);
+  const a = k.priceQuote(x, base);
+  const more = k.withSeats(base, 30);
+  assert.equal(more.lines.find(l => l.sku === 'DSK-1680').qty, 30);
+  assert.equal(more.lines.find(l => l.sku === 'SRV-DLV').qty, 1, 'delivery does not scale');
+  const b = k.priceQuote(x, more);
+  assert.ok(b.subtotal > a.subtotal);
+  assert.equal(b.subtotal, more.lines.reduce((s, l) => s + l.qty * l.price, 0));
+  assert.equal(a.status, 'review', '15% is above the rep limit, so a manager approves');
+  const drafted = k.draftQuote(x, k.reviewQuote(x, a, 'approve'));
+  assert.equal(drafted.status, 'drafted');
+  assert.ok(drafted.traces.every(tr => typeof tr.ms === 'number'), 'durations are measured');
+  assert.equal(k.priceQuote(x, { ...base, lines: base.lines.map(l => ({ ...l, qty: 0 })) }).status, 'invalid', 'an empty quote is not priced');
+});
+
+test('every template has the standard demo fields, with no estimates', () => {
+  for (const tpl of k.templates) for (const caps of [k.defaultCapabilities(tpl), allCaps(tpl)]) {
+    const s = k.storyFor(tpl, caps);
+    for (const key of ['actor', 'trigger', 'action', 'logic', 'artifact', 'human']) assert.ok(s[key], `${tpl.id}.${key}`);
+    assert.ok(s.before.length >= 3 && s.after.length >= 2 && s.prerequisites.length, tpl.id);
+    assert.doesNotMatch(JSON.stringify(s), /\d+\s?%|\$\d|hours? saved|save[sd]? \d/i, tpl.id + ' states no savings');
+    assert.match(k.signalFor(tpl, caps, 'Star Health'), /^AI could help /, tpl.id + ' signal is a possibility');
+  }
+  assert.deepEqual(k.storyFor(k.templateById('requests'), ['quote']).before, ['Customer requirements', 'Find products', 'Check pricing', 'Prepare quotation']);
+});
+
+test('the questionnaire is gone from onboarding and old links move forward', () => {
+  assert.ok(!k.draftStages.includes('questions'));
+  assert.equal(k.legacyStages.questions, 'opportunities');
+  assert.equal(k.normalizeDraft({ ...k.blankDraft(), stage: 'questions' }).stage, 'opportunities');
+});
+
+const insuranceContext = (id = 'leads') => {
+  const t = k.templateById(id);
+  const client = {...k.blankClient(), name:'Star Health', website:'starhealth.in', site:k.preparedRead('starhealth.in')};
+  return { t, client:k.demoClientFor(client), caps:k.capabilitiesFor(t,client), assistantName:'Star Health assistant', approval:true };
+};
+const sendInsurance = (c, state, input, options) => k.act(c,state,typeof input === 'string' ? {text:input} : input,options);
+const enquiryValues = c => Object.fromEntries(k.enquiryForm(c).map(f=>[f.id,f.value]));
+
+test('insurance exploration retains corrections, cited comparisons and explicit uncertainty across turns', () => {
+  const c=insuranceContext();
+  let s=k.startDemo(c);
+  s=sendInsurance(c,s,'I need cover for my family of four in Chennai');
+  assert.match(s.memory.enquiry,/cover=family/);
+  s=sendInsurance(c,s,'Actually, change to my parents in Mumbai, 25 lakh');
+  assert.match(s.memory.enquiry,/cover=parents/); assert.match(s.memory.enquiry,/city=Mumbai/); assert.match(s.memory.enquiry,/members=2/);
+  s=sendInsurance(c,s,'Compare the categories');
+  assert.ok(s.messages.some(m=>m.widget?.type==='options'));
+  assert.equal(s.messages.at(-1).widget.options[0].id,'senior','the category for parents comes first because the customer asked about parents');
+  assert.ok(s.messages.at(-1).widget.sources.every(v=>v.url.startsWith('https://www.starhealth.in/')));
+  s=sendInsurance(c,s,'What about waiting periods?');
+  assert.match(s.messages.at(-1).text,/exact plan/);
+  s=sendInsurance(c,s,'Are you sure my claim will be paid?');
+  assert.match(s.messages.at(-1).text,/can’t guarantee/);
+  s=sendInsurance(c,s,'Does an experimental gene therapy qualify under my contract?');
+  assert.match(s.messages.at(-1).text,/don’t have enough verified information/);
+  assert.match(s.memory.enquiry,/city=Mumbai/);
+});
+
+test('insurance booking, rescheduling and cancellation commit once, retain state and survive confirmation failures', () => {
+  const c=insuranceContext(); let s=k.startDemo(c);
+  s=sendInsurance(c,s,{action:k.enquiryAction(enquiryValues(c)),label:'Send enquiry'});
+  s=sendInsurance(c,s,{action:'slot:0'});
+  const confirm=s.messages.at(-1).widget.confirm.action;
+  assert.equal(s.memory.bookingStatus,undefined);
+  s=sendInsurance(c,s,{action:confirm},{fail:true});
+  assert.equal(s.traces.at(-1).failed,true); assert.equal(s.memory.bookingStatus,undefined); assert.ok(s.memory['pending:booking']);
+  s=sendInsurance(c,s,{action:confirm});
+  assert.equal(s.memory.bookingStatus,'booked'); assert.match(s.memory.booking,/Tue 11:00/);
+  const version=s.memory.bookingVersion;
+  s=sendInsurance(c,s,{action:confirm}); assert.equal(s.memory.bookingVersion,version,'duplicate confirmations do not create appointments');
+  s=sendInsurance(c,s,'Change my appointment time');
+  assert.equal(s.messages.at(-1).widget.type,'slots');
+  s=sendInsurance(c,s,{action:'slot:1'}); assert.match(s.memory.booking,/Tue 11:00/,'old booking persists before confirmation');
+  s=sendInsurance(c,s,{action:'confirm:booking'}); assert.match(s.memory.booking,/Thu 15:00/);
+  s=sendInsurance(c,s,'Cancel my appointment');
+  assert.equal(s.memory.bookingStatus,'booked');
+  s=sendInsurance(c,s,{action:'confirm:cancel-booking'}); assert.equal(s.memory.bookingStatus,'cancelled'); assert.ok(s.memory.enquiry);
+  s=sendInsurance(c,s,'Cancel my appointment'); assert.match(s.messages.at(-1).text,/no confirmed appointment/);
+});
+
+test('insurance guards invalid enquiries, stale slots and stops pending actions when requirements change', () => {
+  const c=insuranceContext(); let s=k.startDemo(c);
+  s=sendInsurance(c,s,{action:'slot:1'}); assert.equal(s.memory.bookingStatus,undefined); assert.match(s.messages.at(-1).text,/no longer available/);
+  s=sendInsurance(c,s,{action:k.enquiryAction({...enquiryValues(c),members:'200'})});
+  assert.equal(s.memory.enquiry,undefined); assert.equal(s.messages.at(-1).widget.type,'enquiry');
+  s=sendInsurance(c,s,{action:k.enquiryAction({...enquiryValues(c),when:'exploring'})});
+  assert.equal(s.messages.at(-1).widget.type,'table','no appointment implied while just exploring');
+  s=sendInsurance(c,s,'Book an advisor consultation'); s=sendInsurance(c,s,{action:'slot:0'});
+  s=sendInsurance(c,s,'Actually only me in Delhi');
+  assert.equal(s.memory['pending:booking'],undefined); assert.equal(s.memory.offeredSlots,undefined);
+  s=sendInsurance(c,s,{action:'confirm:booking'}); assert.equal(s.memory.bookingStatus,undefined);
+});
+
+test('insurance changes are applied without restarting, and suggestions follow the state without repeating', () => {
+  const c=insuranceContext(); let s=k.startDemo(c);
+  const chips=()=>s.messages.at(-1).chips.map(ch=>ch.label);
+  s=sendInsurance(c,s,{action:'ins:compare',label:'Compare cover types'});
+  assert.equal(s.messages.at(-1).widget.type,'options');
+  assert.ok(!chips().includes('Compare cover types'),'a completed action is not suggested again');
+  s=sendInsurance(c,s,{action:k.enquiryAction(enquiryValues(c)),label:'Send enquiry'});
+  s=sendInsurance(c,s,{action:'cancel:booking'});
+  s=sendInsurance(c,s,'Please add my parents too');
+  assert.match(s.memory.enquiry,/parents=yes/); assert.match(s.memory.enquiry,/members=6/); assert.match(s.memory.enquiry,/city=Chennai/,'the rest of the enquiry is kept');
+  assert.equal(s.messages.at(-1).widget.type,'options','the categories are recalculated for the new household');
+  assert.ok(s.messages.at(-1).widget.options.some(o=>o.id==='senior'&&o.fit));
+  assert.ok(!chips().includes('Include my parents'));
+  s=sendInsurance(c,s,'What is the weather in Mumbai?');
+  assert.match(s.memory.enquiry,/city=Chennai/,'an unrelated question does not change requirements');
+  s=sendInsurance(c,s,{action:'ins:prefer:floater',label:'I’m interested in family floater'});
+  assert.match(s.memory.enquiry,/interest=floater/);
+  s=sendInsurance(c,s,'Book a consultation'); assert.match(s.messages.at(-1).widget.title,/Arjun Mehta/,'parents included routes to the senior plans advisor');
+  assert.deepEqual(s.messages.at(-1).chips,[],'no suggestions compete with an open calendar');
+  s=sendInsurance(c,s,{action:'slot:0'}); s=sendInsurance(c,s,{action:'confirm:booking',label:'Confirm'});
+  assert.deepEqual(chips(),['Change my appointment','Cancel my appointment'],'after the outcome only the appointment can be managed; no new tasks are invented');
+  s=sendInsurance(c,s,'I want to buy the policy and pay now');
+  assert.match(s.messages.at(-1).text,/isn’t part of this sandbox/); assert.equal(s.memory.bookingStatus,'booked');
+});
+
+test('insurance questions about a family member never rewrite who needs cover, and explicit comparisons get a side-by-side table', () => {
+  const c=insuranceContext(); let s=k.startDemo(c);
+  s=sendInsurance(c,s,"We're a family of 4 in Mumbai and want 25 lakh cover");
+  assert.match(s.memory.enquiry,/cover=family/); assert.match(s.memory.enquiry,/members=4/);
+  s=sendInsurance(c,s,'Actually add my parents too');
+  assert.match(s.memory.enquiry,/parents=yes/); assert.match(s.memory.enquiry,/members=6/);
+  s=sendInsurance(c,s,'Is diabetes covered for my dad?');
+  assert.match(s.memory.enquiry,/cover=family/,'a question about dad is not a change of cover'); assert.match(s.memory.enquiry,/members=6/);
+  s=sendInsurance(c,s,'compare floater vs individual for us');
+  const table=s.messages.find(m=>m.widget?.type==='compare');
+  assert.ok(table,'an explicit comparison is a table'); assert.deepEqual(table.widget.columns,['','Family floater','Individual cover','Cover for parents']);
+  assert.equal(s.messages.at(-1).widget.type,'options','the categories follow, so a preference can be recorded');
+  assert.doesNotMatch(s.messages.map(m=>m.text).join(' '),/For (my|me and my)/,'the assistant speaks to the customer, not as them');
+  s=sendInsurance(c,s,'Just my parents now');
+  assert.match(s.memory.enquiry,/cover=parents/,'an explicit statement still changes who needs cover');
+});
+
+test('the insurance knowledge tour uses the same sourced answers and confirmed follow-up action', () => {
+  const c=insuranceContext('knowledge'); let s=k.startDemo(c);
+  for(const step of k.guideFor(c)) s=sendInsurance(c,s,{action:step.action,label:step.label});
+  assert.equal(s.messages.at(-1).widget.type,'done');
+  assert.equal(s.messages.at(-1).widget.title,'Policy follow-up prepared');
+  assert.ok(s.memory.followupTopic);
+  assert.ok(s.traces.flatMap(t=>t.steps).some(step=>step.kind==='resource' && step.uri.startsWith('https://www.starhealth.in/')));
+});
+
+test('v30 insurance: a clean start, a blank enquiry on request, and one follow-up question at a time until the enquiry is complete', () => {
+  const c=insuranceContext(); let s=k.startDemo(c);
+  assert.equal(s.messages.length,1,'only the greeting: no prefilled conversation');
+  assert.ok(!s.messages[0].widget,'no widget before it is needed');
+  s=sendInsurance(c,s,{action:'ins:start',label:'Find cover for my family'});
+  assert.equal(s.messages.at(-1).widget.type,'enquiry','the enquiry appears only when asked for');
+  s=k.startDemo(c);
+  s=sendInsurance(c,s,'We’re a family of four');
+  assert.match(s.memory.enquiry,/cover=family/); assert.match(s.memory.enquiry,/members=4/);
+  assert.match(s.messages.at(-1).text,/How much cover/,'the next missing detail is asked');
+  assert.deepEqual(s.messages.at(-1).chips.map(ch=>ch.action),['ins:set:sum=5 lakh','ins:set:sum=10 lakh','ins:set:sum=25 lakh']);
+  s=sendInsurance(c,s,{action:'ins:set:sum=10 lakh',label:'₹10 lakh'});
+  assert.match(s.memory.enquiry,/sum=10 lakh/);
+  assert.match(s.messages.at(-1).text,/^Noted\..*Which city/,'a short acknowledgement and the next question, not a table');
+  assert.ok(!s.messages.at(-1).widget);
+  s=sendInsurance(c,s,{action:'ins:set:city=Mumbai',label:'Mumbai'});
+  assert.match(s.memory.enquiry,/city=Mumbai/);
+  s=sendInsurance(c,s,{action:'ins:set:city=Atlantis',label:'Atlantis'});
+  assert.match(s.memory.enquiry,/city=Mumbai/,'a value outside the supported options is never stored');
+});
+
+/* Conversation depth: follow-ups, changes, cancellations and honest limits (generic client, default capabilities) */
+
+const deepCtx = (id, over = {}) => ({ t: t(id), client: { name: 'Medline', host: 'medline.com', kind: 'general' }, caps: k.defaultCapabilities(t(id)), assistantName: 'Assistant', approval: true, ...over });
+/** Sends free text and returns the new state plus the bot replies for that turn. */
+const say = (ctx, s, text) => { const n = s.messages.length; const next = k.act(ctx, s, { text }); return [next, next.messages.slice(n + 1)]; };
+const generic = /In this demo I can help with things like/;
+const ranOk = (s, cap) => s.traces.at(-1).steps.some(st => st.cap === cap && st.status === 'ok');
+
+test('knowledge: a seven-turn session answers follow-ups from the sample passages, admits gaps and cancels its own ticket', () => {
+  const ctx = deepCtx('knowledge');
+  let s = k.startDemo(ctx), r;
+  [s, r] = say(ctx, s, 'What can I expense on a work trip?');
+  const first = r.at(-1).text;
+  [s, r] = say(ctx, s, 'What about meals?');
+  assert.notEqual(r.at(-1).text, first, 'a follow-up is not a repeat of the first answer');
+  assert.match(r.at(-1).text, /\$45 a day/);
+  assert.deepEqual(r.at(-1).widget.sources.map(x => x.title), ['Medline Travel & Expenses Policy · §2.1']);
+  [s, r] = say(ctx, s, 'Is there a limit for hotels?');
+  assert.match(r.at(-1).text, /doesn’t cover hotels, so I won’t guess/);
+  assert.equal(r.at(-1).widget, undefined, 'no invented source for a gap');
+  assert.doesNotMatch(r.at(-1).text, /\$\d/, 'no invented figure');
+  assert.ok(r.at(-1).chips.some(ch => ch.action.startsWith('ask:')), 'offers a person');
+  [s, r] = say(ctx, s, 'I’ve lost VPN access');
+  assert.equal(r.at(-1).widget.type, 'confirm');
+  [s, r] = say(ctx, s, 'yes');
+  assert.equal(r.at(-1).widget.title, 'Ticket IT-1042 created');
+  assert.equal(JSON.parse(s.memory.tickets)[0].status, 'open');
+  assert.ok(r.at(-1).chips.some(ch => ch.action === 'cancel-ticket') && !r.at(-1).chips.some(ch => ch.action === 'access'), 'suggestions follow the open ticket');
+  [s, r] = say(ctx, s, 'Actually cancel that ticket');
+  assert.equal(r.at(-1).widget.type, 'confirm', 'cancelling waits for confirmation like creating');
+  assert.equal(JSON.parse(s.memory.tickets)[0].status, 'open', 'nothing changes before confirmation');
+  [s, r] = say(ctx, s, 'yes');
+  assert.match(r.at(-1).widget.title, /IT-1042 cancelled/);
+  assert.equal(JSON.parse(s.memory.tickets)[0].status, 'cancelled');
+  [s, r] = say(ctx, s, 'Can you approve my expense?');
+  assert.match(r.at(-1).text, /Approvals aren’t something this assistant does/);
+  assert.equal(r.at(-1).widget, undefined);
+  [s, r] = say(ctx, s, 'Move it to Friday');
+  assert.match(r.at(-1).text, /no meeting to move/);
+  for (const m of s.messages.filter(m => m.from === 'bot').slice(1)) assert.doesNotMatch(m.text, generic, m.text);
+  const figures = s.messages.filter(m => m.from === 'bot').flatMap(m => m.text.match(/\$\d+/g) ?? []);
+  assert.ok(figures.every(f => f === '$45'), 'every figure comes from the sample passages');
+});
+
+test('knowledge: a ticket not yet confirmed is dropped, and the meeting desk moves and cancels its own meeting', () => {
+  const ctx = deepCtx('knowledge');
+  let s = k.startDemo(ctx), r;
+  [s, r] = say(ctx, s, 'I’ve lost VPN access');
+  [s, r] = say(ctx, s, 'cancel that ticket');
+  assert.match(r.at(-1).text, /haven’t raised it/);
+  assert.ok(!Object.keys(s.memory).some(key => key.startsWith('pending:')) && !s.memory.tickets);
+  [s, r] = say(ctx, s, 'Book a meeting with IT');
+  assert.equal(r.at(-1).widget.type, 'notice', 'meetings stay off with default capabilities');
+  assert.ok(r.at(-1).chips.some(ch => ch.action === 'ticket'), 'says what it can do instead');
+
+  const on = deepCtx('knowledge', { caps: [...k.defaultCapabilities(t('knowledge')), 'meetings'] });
+  s = k.startDemo(on);
+  [s, r] = say(on, s, 'Book a meeting with IT');
+  [s, r] = say(on, s, 'Thursday');
+  [s, r] = say(on, s, 'yes');
+  assert.equal(s.memory.meeting, 'Thu 10:00');
+  [s, r] = say(on, s, 'Can we move it to Friday?');
+  assert.match(r.at(-1).text, /no free time for Friday/);
+  assert.equal(s.memory.meeting, 'Thu 10:00', 'an unavailable day changes nothing');
+  [s, r] = say(on, s, 'yes');
+  [s, r] = say(on, s, 'yes');
+  assert.equal(s.memory.meeting, 'Wed 14:00');
+  [s, r] = say(on, s, 'Cancel the meeting');
+  [s, r] = say(on, s, 'yes');
+  assert.equal(s.memory.meetingStatus, 'cancelled');
+  assert.match(r.at(-1).widget.title, /cancelled/i);
+});
+
+test('leads: a seven-turn session books, moves and cancels a booking, with state the outcome reads', () => {
+  const ctx = deepCtx('leads');
+  let s = k.startDemo(ctx), r;
+  [s, r] = say(ctx, s, 'I want to book a consultation');
+  [s, r] = say(ctx, s, 'Can I come on Saturday?');
+  assert.match(r.at(-1).text, /2 free times for Saturday/);
+  [s, r] = say(ctx, s, 'First time');
+  assert.deepEqual(r.at(-1).widget.slots.map(x => x.label), ['Sat 10:30', 'Sat 13:00']);
+  [s, r] = say(ctx, s, 'The 1pm one');
+  assert.equal(r.at(-1).widget.type, 'confirm');
+  [s, r] = say(ctx, s, 'yes');
+  assert.equal(r.at(-1).widget.title, 'Booking confirmed');
+  assert.equal(s.memory.booked, 1);
+  assert.ok(r.at(-1).chips.some(ch => ch.action === 'cancel-booking') && !r.at(-1).chips.some(ch => ch.action === 'book'), 'suggestions follow the booking');
+  [s, r] = say(ctx, s, 'When is my booking?');
+  assert.match(r.at(-1).text, /Sat 13:00 with Sam/);
+  [s, r] = say(ctx, s, 'Change it to next week');
+  assert.deepEqual(r.at(-1).widget.slots.map(x => x.label), ['Mon 09:00']);
+  [s, r] = say(ctx, s, '9am');
+  assert.equal(r.at(-1).widget.title, 'Move booking?');
+  [s, r] = say(ctx, s, 'yes');
+  assert.equal(s.memory.booked, 2);
+  assert.ok(r.at(-1).widget.lines.some(([key, v]) => key === 'Changed from' && /Sat 13:00/.test(v)));
+  [s, r] = say(ctx, s, 'Cancel my booking');
+  [s, r] = say(ctx, s, 'no');
+  assert.equal(s.memory.booked, 2, 'declining the cancellation keeps the booking');
+  [s, r] = say(ctx, s, 'Cancel my booking');
+  [s, r] = say(ctx, s, 'yes');
+  assert.equal(s.memory.bookingStatus, 'cancelled', 'outcomeOf drops a cancelled booking');
+  assert.match(r.at(-1).widget.title, /cancel/i, 'and never counts a cancellation as a booking');
+  [s, r] = say(ctx, s, 'Do you do house calls?');
+  assert.match(r.at(-1).text, /don’t see “house calls”/);
+  [s, r] = say(ctx, s, 'Can I pay a deposit now?');
+  assert.match(r.at(-1).text, /can’t take payments/);
+  for (const m of s.messages.filter(m => m.from === 'bot').slice(1)) assert.doesNotMatch(m.text, generic, m.text);
+});
+
+test('leads: changing or cancelling with nothing booked says so instead of restarting or handing off', () => {
+  const ctx = deepCtx('leads');
+  let s = k.startDemo(ctx), r;
+  [s, r] = say(ctx, s, 'Change it to next week');
+  assert.match(r.at(-1).text, /don’t have a booking/);
+  [s, r] = say(ctx, s, 'Cancel my booking');
+  assert.match(r.at(-1).text, /don’t have a booking/);
+  assert.ok(!s.traces.some(tr => tr.steps.some(st => st.status === 'ok' && ['book', 'crm'].includes(st.cap))));
+});
+
+test('shopify: a seven-turn session compares, adds, removes and answers out-of-catalogue questions honestly', () => {
+  const ctx = deepCtx('shopify');
+  let s = k.startDemo(ctx), r;
+  [s, r] = say(ctx, s, 'Show me popular products');
+  [s, r] = say(ctx, s, 'Compare the first two');
+  assert.equal(r.at(-1).widget.type, 'compare');
+  [s, r] = say(ctx, s, 'Which one is lighter?');
+  assert.match(r.at(-1).text, /Trail 16 Daypack is the lighter of the two, at 540 g/);
+  [s, r] = say(ctx, s, 'Add the cheaper one to my cart');
+  assert.deepEqual(r.at(-1).widget.items.map(i => i.title), ['Trail 16 Daypack']);
+  assert.ok(!r.at(-1).chips.some(ch => ch.action === 'cart'), 'the add-to-cart starter is not repeated');
+  [s, r] = say(ctx, s, 'What is your returns policy?');
+  assert.match(r.at(-1).text, /Returns and refunds aren’t something I can answer/);
+  assert.equal(r.at(-1).widget, undefined, 'no unrelated product list');
+  [s, r] = say(ctx, s, 'Add the Ridge too');
+  assert.deepEqual(r.at(-1).widget.items.map(i => i.title), ['Trail 16 Daypack', 'Ridge 22 Daypack']);
+  [s, r] = say(ctx, s, 'Remove it from the cart');
+  assert.deepEqual(r.at(-1).widget.items.map(i => i.title), ['Trail 16 Daypack'], 'removes, never adds again');
+  [s, r] = say(ctx, s, 'Swap the Trail for the bottle');
+  assert.deepEqual(r.at(-1).widget.items.map(i => i.title), ['Insulated Bottle 750 ml']);
+  [s, r] = say(ctx, s, 'Remove it');
+  assert.equal(r.at(-1).widget.items.length, 0);
+  assert.equal(s.memory.cartItems, '');
+  for (const text of ['Do you ship to Mars?', 'Talk to a person', 'Can I get a discount?']) {
+    [s, r] = say(ctx, s, text);
+    assert.ok(!r.at(-1).widget, text + ' gets a plain answer');
+    assert.doesNotMatch(r.at(-1).text, generic);
+  }
+});
+
+test('unsupported requests get an honest reply and run nothing consequential', () => {
+  const cases = { knowledge: ['Can you approve my expense?', 'Can you pay me back for the trip?'], leads: ['Can you give me a discount?', 'What should I do about my back pain?'], shopify: ['Where is my order?', 'Can I pay with PayPal?'] };
+  for (const [id, texts] of Object.entries(cases)) for (const text of texts) {
+    const ctx = deepCtx(id);
+    const [s, r] = say(ctx, k.startDemo(ctx), text);
+    assert.match(r.at(-1).text, /can’t|isn’t something|aren’t something/, id + ': ' + text);
+    assert.doesNotMatch(r.at(-1).text, generic);
+    assert.ok(!['book', 'crm', 'tickets', 'cart'].some(cap => ranOk(s, cap)), id + ' runs nothing');
+  }
+});
+
+test('the guided walkthroughs are unchanged by the follow-ups', () => {
+  assert.deepEqual(k.tourFor('leads').map(x => x.action), ['book', 'visited:new', 'slot:0', 'confirm:booking']);
+  assert.deepEqual(k.tourFor('shopify').map(x => x.action), ['browse', 'compare', 'add:0']);
+  assert.deepEqual(k.tourFor('knowledge', deepCtx('knowledge')).map(x => x.action), ['expense', 'restricted', 'access', 'confirm:ticket']);
+  for (const id of ['leads', 'shopify', 'knowledge']) {
+    const ctx = deepCtx(id);
+    let s = k.startDemo(ctx);
+    for (const step of k.guideFor(ctx)) s = k.act(ctx, s, { action: step.action, label: step.label });
+    assert.ok(!s.traces.some(tr => tr.failed), id);
+    assert.ok(s.messages.at(-1).widget, id + ' ends on a result');
   }
 });

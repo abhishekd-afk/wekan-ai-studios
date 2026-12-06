@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, FlaskConical, RotateCcw, Sparkles, SquareDashed, X } from 'lucide-react';
 import { defaultCapabilities, templateById } from './catalogue';
-import { Demo } from './Demo';
+import { Playground } from './Playground';
 import { kindLabel, type Kind } from './discovery';
 import { allowedStage, Onboarding } from './Onboarding';
-import { blankDraft, draftStages, isDraftEmpty, legacyStages, saveDraft, type DraftStage, type Mode, type Workspace } from './model';
+import { blankDraft, draftStages, isDraftEmpty, isSampleDraft, legacyStages, saveDraft, type DraftStage, type Mode, type Workspace } from './model';
 import { load, resetDemo, update, useWorkspace } from './session';
-import { Dialog, WeKanMark } from './ui';
+import { Brand } from './Brand';
+import { Dialog } from './ui';
 import { WorkspacePage } from './Workspace';
 
 function subscribe(listener: () => void) {
@@ -28,7 +29,7 @@ export function App() {
   const online = useOnline();
   const [status, setStatus] = useState('');
   const [dialog, setDialog] = useState<'' | 'restart' | 'workspace'>('');
-  useEffect(() => { document.title = 'WeKan AI Kit'; }, []);
+  useEffect(() => { document.title = 'WeKan AI Studios'; }, []);
   useEffect(() => {
     if (!status) return;
     const id = window.setTimeout(() => setStatus(''), 7000);
@@ -86,7 +87,8 @@ export function App() {
           const saved = update('onboarding', w => {
             const d = w.draft;
             if (!d) return;
-            dest = saveDraft(w, d);
+            // Path A: a real client resumes as a project, prefilled. Path B: the sample client stays behind; the workspace opens on a fresh real-client start.
+            dest = isSampleDraft(d) ? 'projects/new?first' : saveDraft(w, d);
             if (details.agency.trim()) w.name = details.agency.trim();
             const at = new Date().toISOString();
             w.account ??= details.method === 'google'
@@ -96,6 +98,7 @@ export function App() {
             delete w.draft;
           });
           if (!saved) setStatus('Saved in this tab only. Browser storage is unavailable.');
+          else if (dest.endsWith('?resumed')) setStatus('This client already has this project, so it opened where you left off. Its history is unchanged.');
           else if (details.method === 'google') setStatus('Workspace created. Sign-in was simulated; nothing was sent to Google.');
           location.hash = '#/saved/' + dest;
         }}/>
@@ -106,11 +109,12 @@ export function App() {
   return <>
     <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
     <header className="topbar">
-      <a className="wordmark" href={mode === 'onboarding' ? (state.ready && area === 'saved' ? '#/saved' : '#/') : link()}><WeKanMark/><span>WeKan <b>AI Kit</b></span></a>
+      <a className="wordmark" href={mode === 'onboarding' ? (state.ready && area === 'saved' ? '#/saved' : '#/') : link()}><Brand height={30}/></a>
       <div className="topbar-slot" id="topbar-slot"/>
       <span className="spacer"/>
       {savedHasDraft && <a className="btn-link sm" href="#/start">Resume onboarding</a>}
-      {area !== 'share' && <PrototypeMenu onChoose={choose}/>}
+      <span className="topbar-fill" id="topbar-fill"/>
+      {area !== 'share' && <PrototypeMenu onChoose={choose} compact={mode === 'onboarding' && area !== 'saved'}/>}
     </header>
     {!online && <p className="banner offline" role="status">You’re offline. Your work is saved in this browser; reading homepages needs a connection.</p>}
     {status && <p className="banner" role="status">{status}<button className="icon-btn" aria-label="Dismiss" onClick={() => setStatus('')}><X size={15}/></button></p>}
@@ -131,7 +135,7 @@ function Redirect({ to, notice, fix }: { to: string; notice?: string; fix?: () =
   return notice ? <p className="banner" role="status">{notice}</p> : null;
 }
 
-function PrototypeMenu({ onChoose }: { onChoose: (o: 'restart' | 'workspace' | 'demo') => void }) {
+function PrototypeMenu({ onChoose, compact }: { onChoose: (o: 'restart' | 'workspace' | 'demo') => void; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -155,7 +159,7 @@ function PrototypeMenu({ onChoose }: { onChoose: (o: 'restart' | 'workspace' | '
     if (e.key === 'ArrowUp') { e.preventDefault(); all[(i - 1 + all.length) % all.length]?.focus(); }
   }
   return <div className="proto" ref={wrap} onKeyDown={key}>
-    <button ref={button} className="proto-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><FlaskConical size={14} aria-hidden="true"/>Prototype<ChevronDown size={14} aria-hidden="true"/></button>
+    <button ref={button} className={'proto-btn' + (compact ? ' compact' : '')} aria-haspopup="menu" aria-expanded={open} aria-label="Prototype controls" title="Prototype controls" onClick={() => setOpen(!open)}><FlaskConical size={14} aria-hidden="true"/>{!compact && <>Prototype<ChevronDown size={14} aria-hidden="true"/></>}</button>
     {open && <div className="proto-menu" role="menu" aria-label="Prototype states">{items.map(item => { const Icon = item.icon; return <button key={item.id} role="menuitem" onClick={() => { setOpen(false); onChoose(item.id); }}>
       <Icon size={16} aria-hidden="true"/><span><strong>{item.label}</strong><small>{item.detail}</small></span></button>; })}</div>}
   </div>;
@@ -170,9 +174,10 @@ function SharePage({ id, query }: { id?: string; query: URLSearchParams }) {
   const host = (query.get('h') ?? '').slice(0, 120).replace(/[^\w.-]/g, '');
   const requested = (query.get('c') ?? '').split(',');
   const caps = query.get('c') !== null ? t.capabilities.filter(c => c.core || requested.includes(c.id)).map(c => c.id) : defaultCapabilities(t);
+  const rules = Object.fromEntries((query.get('r') ?? '').split(',').map(x => x.split(':')).filter(([k, v]) => /^\w{1,20}$/.test(k ?? '') && Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]));
   return <main className="share-page" id="main" tabIndex={-1} style={{ ['--hue' as string]: t.hue }}>
     <div className="share-head"><p className="eyebrow">Interactive demo for {name}</p><h1>{t.name}</h1><p className="lede">{t.outcome}</p></div>
-    <Demo t={t} client={{ name, host, kind }} caps={caps} assistantName={name + ' assistant'} approval={query.get('a') !== '0'}/>
+    <Playground t={t} client={{ name, host, kind }} caps={caps} assistantName={name + ' assistant'} approval={query.get('a') !== '0'} rules={rules} label="Interactive demo · sample data"/>
     <p className="fine">A demonstration with sample data. Bookings, messages and orders are simulated; nothing reaches a real system.</p>
   </main>;
 }

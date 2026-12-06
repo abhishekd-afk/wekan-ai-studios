@@ -102,7 +102,7 @@ export function OpportunityDetail({ client, t, caps, onCaps, estimate, progress,
   </div>;
 }
 
-function ProblemSection({ client, t, caps, match, fits, problem, onProblem }: { client: Client; t: Template; caps: string[]; match?: Match; fits: boolean; problem?: string; onProblem?: (text: string) => void }) {
+export function ProblemSection({ client, t, caps, match, fits, problem, onProblem }: { client: Client; t: Template; caps: string[]; match?: Match; fits: boolean; problem?: string; onProblem?: (text: string) => void }) {
   const frame = framingFor(t, caps);
   const reasons = match?.reasons ?? [];
   const unique = reasons.filter((e, i) => reasons.findIndex(x => x.label === e.label) === i);
@@ -142,7 +142,7 @@ function ProblemSection({ client, t, caps, match, fits, problem, onProblem }: { 
 
 type QA = { id: string; q: string; a: ReactNode };
 
-function Understand({ client, t, caps, toggleCap, opened, onOpen }: { client: Client; t: Template; caps: string[]; toggleCap: (id: string, on: boolean) => void; opened: string[]; onOpen: (id: string) => void }) {
+export function Understand({ client, t, caps, toggleCap, opened, onOpen, only }: { client: Client; t: Template; caps: string[]; toggleCap: (id: string, on: boolean) => void; opened: string[]; onOpen: (id: string) => void; only?: string[] }) {
   const enabled = enabledCapabilities(t, caps);
   const frame = framingFor(t, caps);
   const needed = requiredIntegrations(t, caps);
@@ -157,13 +157,13 @@ function Understand({ client, t, caps, toggleCap, opened, onOpen }: { client: Cl
     { id: 'limits', q: 'What are the limitations?', a: <ul className="plain">{t.limitations.map(x => <li key={x}>{x}</li>)}</ul> },
     { id: 'effort', q: 'How much work is it to build?', a: <><div className="difficulty" aria-label={['', 'Light', 'Moderate', 'Substantial'][level] + ' effort'}>{[1, 2, 3].map(n => <i key={n} className={n <= level ? 'on' : ''}/>)}<strong>{['', 'Light', 'Moderate', 'Substantial'][level]}</strong><span>about {hours} hours · {needed.length} connection{needed.length === 1 ? '' : 's'}</span></div><ol className="steps-list">{t.build.map(x => <li key={x}>{x}</li>)}</ol></> },
   ];
-  return <div className="qa">{items.map(item => <details key={item.id} className="qa-item" onToggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) onOpen(item.id); }}>
+  return <div className="qa">{items.filter(item => !only || only.includes(item.id)).map(item => <details key={item.id} className="qa-item" onToggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) onOpen(item.id); }}>
     <summary><span>{item.q}</span>{opened.includes(item.id) && <Check size={14} className="seen-tick" aria-label="Opened"/>}<ChevronDown size={18} aria-hidden="true"/></summary>
     <div className="qa-body">{item.a}</div>
   </details>)}</div>;
 }
 
-function Ask({ client, t, caps, toggleCap, alternatives, value, onAsked, onAlternative, onEconomics }: { client: Client; t: Template; caps: string[]; toggleCap: (id: string, on: boolean) => void; alternatives: Match[]; value: string; onAsked: () => void; onAlternative?: (id: string) => void; onEconomics?: () => void }) {
+export function Ask({ client, t, caps, toggleCap, alternatives, value, onAsked, onAlternative, onEconomics }: { client: Client; t: Template; caps: string[]; toggleCap: (id: string, on: boolean) => void; alternatives: Match[]; value: string; onAsked: () => void; onAlternative?: (id: string) => void; onEconomics?: () => void }) {
   const [log, setLog] = useState<{ q: string; r: AdvisorReply }[]>([]);
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
@@ -173,7 +173,6 @@ function Ask({ client, t, caps, toggleCap, alternatives, value, onAsked, onAlter
     const question = q.trim();
     if (!question) return;
     const r = advise({ t, caps, clientName: client.name, alternatives, value }, question);
-    if (r.apply) toggleCap(r.apply.capability, r.apply.on);
     setLog(l => [...l, { q: question, r }]);
     setText('');
     onAsked();
@@ -185,7 +184,10 @@ function Ask({ client, t, caps, toggleCap, alternatives, value, onAsked, onAlter
         <p className="ask-q">{x.q}</p>
         <div className="ask-a"><p>{x.r.text}</p>
           {x.r.points && <ul className="plain">{x.r.points.map(p => <li key={p}>{p}</li>)}</ul>}
-          {x.r.apply && i === log.length - 1 && enabledCapabilities(t, caps).some(c => c.id === x.r.apply!.capability) === x.r.apply.on && <button type="button" className="chip" onClick={() => toggleCap(x.r.apply!.capability, !x.r.apply!.on)}>Undo</button>}
+          {x.r.apply && (() => { const a = x.r.apply!; const applied = enabledCapabilities(t, caps).some(c => c.id === a.capability) === a.on; return <div className="chip-row">
+            {applied ? <><span className="applied"><Check size={13}/> Applied</span><button type="button" className="chip" onClick={() => toggleCap(a.capability, !a.on)}>Undo</button></>
+              : <button type="button" className="chip chip-cta" onClick={() => toggleCap(a.capability, a.on)}>Apply this change</button>}
+          </div>; })()}
           {x.r.actions && x.r.actions.length > 0 && <div className="chip-row">{x.r.actions.map(a => { const on = enabledCapabilities(t, caps).some(c => c.id === a.capability); const applied = a.on === on; return <button key={a.capability} type="button" className="chip" disabled={applied} onClick={() => toggleCap(a.capability, a.on)}>{applied ? <><Check size={13}/> Applied</> : a.label}</button>; })}</div>}
           {x.r.link === 'alternative' && x.r.alternative && onAlternative && <button type="button" className="btn-link" onClick={() => onAlternative(x.r.alternative!)}>Look at {templateById(x.r.alternative)?.name} <ArrowRight size={14}/></button>}
           {x.r.link === 'economics' && onEconomics && <button type="button" className="btn-link" onClick={onEconomics}>Open the economics <ArrowRight size={14}/></button>}
@@ -204,7 +206,7 @@ function Ask({ client, t, caps, toggleCap, alternatives, value, onAsked, onAlter
 }
 
 /** A short, one-time transition while the client is matched against every template; the matches stay lit. */
-function Assembling({ client, matched, onDone }: { client: Client; matched: string[]; onDone: () => void }) {
+export function Assembling({ client, matched, onDone }: { client: Client; matched: string[]; onDone: () => void }) {
   useEffect(() => {
     if (reduceMotion()) { onDone(); return; }
     const id = window.setTimeout(onDone, 2500);
