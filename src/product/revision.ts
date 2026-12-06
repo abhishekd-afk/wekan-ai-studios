@@ -1,7 +1,7 @@
-import { enabledCapabilities, framingFor, requiredIntegrations, ruleText, ruleValues, rulesFor, templateById, type Capability, type Rule, type Template } from './catalogue';
+import { enabledCapabilities, framingFor, requiredIntegrations, ruleText, ruleValues, rulesFor, templateById, type Capability, type Integration, type Rule, type Template } from './catalogue';
 import {
   approved, components, decisionOf, isCustomSystem, latestProposal, liveRelease, proposalCurrent, recordChange, scopeFingerprint, syncEffort,
-  type AssetId, type Project, type Requirement, type Work, type Workspace,
+  reviewPhase, type AssetId, type Project, type ReviewStep, type Requirement, type Work, type Workspace,
 } from './model';
 import { economics, helpOf, usd, withHelp } from './pricing';
 import { changedAssets, defaultIntro, draftProposal, generateProposal } from './proposal';
@@ -14,7 +14,7 @@ import { acceptanceCriteria, assessRequirement } from './scope';
  */
 
 export type RevisionFile = { name: string; size: number; type: string };
-export type Area = 'capabilities' | 'rules' | 'systems' | 'approval' | 'pricing' | 'volume' | 'delivery' | 'assistance' | 'proposal';
+export type Area = 'capabilities' | 'rules' | 'systems' | 'approval' | 'pricing' | 'volume' | 'delivery' | 'assistance' | 'proposal' | 'deliverables';
 export type RevisionAnswer = string | string[] | number | { setup: number; monthly: number };
 export type RevisionDraft = {
   startedAt: string;
@@ -30,7 +30,7 @@ export type RevisionRecord = { at: string; fromVersion: number; toVersion: numbe
 
 export const areaLabel: Record<Area, string> = {
   capabilities: 'What it does', rules: 'Business rules', systems: 'Connected systems', approval: 'Human approval', pricing: 'Prices',
-  volume: 'Expected usage', delivery: 'Go-live date', assistance: 'Implementation help', proposal: 'Proposal wording',
+  volume: 'Expected usage', delivery: 'Go-live date', assistance: 'Implementation help', proposal: 'Proposal wording', deliverables: 'Additional deliverable',
 };
 
 export type Finding = { area: Area; text: string; clause: string };
@@ -61,10 +61,15 @@ const priceWords = /\b(price|pricing|cost|cheaper|expensive|discount|budget|fee|
 const monthlyWords = /\b(month|monthly|\/mo|per mo|recurring|running|retainer|subscription)\b/i;
 const volumeWords = /\b(volume|traffic|scale|more (users|enquiries|inquiries|requests|conversations|orders|customers|staff|patients))\b|\d[\d,]*\s*(?:\w+\s){0,2}(?:per|a|each|every)\s*(?:month|week|day)\b/i;
 const deliveryWords = /\b(deadline|go[- ]?live|launch|timeline|sooner|urgent|asap|by (the )?(end of )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*|before (christmas|diwali|the holidays|year[- ]end)|in \d+ weeks?)\b/i;
+/** Something extra the agency hands over (a report, training, documentation). It joins the scope of work and is priced. */
+const deliverableWords = /\b(deliverables?|reports?|dashboards?|training|documentation|handover|runbook|user guide|workshop)\b/i;
 const proposalWords = /\b(brief|wording|proposal|presentation|intro(duction)?|summary|deck)\b/i;
 const helpWords = /\b(help|assist\w*|developer\w*|engineer\w*|implementation|consult\w*|build it for|do it for)\b/i;
 const documentWords = /\b(attach\w*|document\w*|spec\w*|spreadsheet|sheet|pdf|file|brand guide|guidelines)\b/i;
 const systemVerb = /\b(?:use|uses|using|with|to|into|from|in|via|connect(?:ed)? to|integrat\w* with|sync\w* with|switch(?:ed|ing)? to|move(?:d)? to|moving to)\s+([A-Z][\w.&+-]*(?:\s[A-Z][\w.&+-]*)?)/;
+
+/** The named products in an integration's examples ("HubSpot, Salesforce, Pipedrive"), without generic phrases like "an HRIS". */
+export const systemNames = (i: Integration) => i.examples.split(/,\s*|\s+or\s+|[()]/).map(e => e.trim()).filter(e => /^[A-Z]/.test(e) && e.length > 2 && !/^(Email|ERP)$/.test(e));
 
 function clausesOf(d: Pick<RevisionDraft, 'request' | 'extra'>) {
   return [d.request, d.extra].join('\n').split(/[\n.;!?]+|,\s+(?=(?:and\s+)?(?:also|plus|add|remove|drop|change|make|lower|raise|increase|reduce|switch|use|connect)\b)/i)
@@ -116,6 +121,7 @@ export function analyseRevision(state: Workspace, p: Project, d: RevisionDraft) 
   const prices: { amount: number; monthly: boolean }[] = [];
   let volume: number | undefined;
   let deliveryText = '';
+  const askedHelp = new Set<'consultation' | 'implementation'>();
   for (const clause of clausesOf(d)) {
     let matched = false;
     for (const x of c.works) {
@@ -139,13 +145,31 @@ export function analyseRevision(state: Workspace, p: Project, d: RevisionDraft) 
         found.push({ area: 'rules', text: v !== undefined ? `${r.label} ${ruleText(r, v)}` : `Change: ${r.label.toLowerCase()}`, clause });
       }
       const named = (clause.charAt(0).toLowerCase() + clause.slice(1)).match(systemVerb)?.[1]?.trim();
-      for (const i of requiredIntegrations(x.t, x.w.config.capabilities)) {
-        const mentions = overlap(words(clause), words(i.name + ' ' + i.scope)) > 0 || i.examples.toLowerCase().split(/,\s*|\sor\s/).some(e => e.trim().length > 2 && clause.toLowerCase().includes(e.trim().toLowerCase()));
-        if (!mentions || !named || /^(the|a|an|our|their|it)$/i.test(named)) continue;
+      const required = requiredIntegrations(x.t, x.w.config.capabilities);
+      const claimed = new Set<string>();
+      // Supported systems are recognised by name anywhere in the clause, for every integration the template offers. Already
+      // required integrations win a name both could use. One that isn't required yet brings the capability that needs it.
+      for (const i of [...required, ...x.t.integrations.filter(y => !required.includes(y))]) {
+        const hit = systemNames(i).filter(n => !claimed.has(n.toLowerCase()) && new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(clause)).sort((a, b) => b.length - a.length)[0];
+        const isOn = required.includes(i);
+        if (!hit) {
+          if (!isOn) continue;
+          const mentions = overlap(words(clause), words(i.name + ' ' + i.scope)) > 0;
+          if (!mentions || !named || /^(the|a|an|our|their|it)$/i.test(named)) continue;
+        }
+        const system = hit ?? named!;
+        if (removal.test(clause)) continue;
+        claimed.add(system.toLowerCase());
         matched = true;
-        if ((x.w.config.systems?.[i.id] ?? '').toLowerCase() === named.toLowerCase()) { settled.push(`${i.name} already uses ${named}.`); continue; }
-        systemHits.set(x.w.id + ':' + i.id, named);
-        found.push({ area: 'systems', text: `${i.name}: ${named}${isCustomSystem(i, named) ? ' (needs a custom connector)' : ''}`, clause });
+        if (!isOn) {
+          const cap = x.t.capabilities.find(y => !y.core && y.needs === i.id);
+          if (!cap) continue;
+          capPlan.set(x.w.id + ':' + cap.id, 'add');
+          found.push({ area: 'capabilities', text: 'Add ' + cap.name, clause });
+        }
+        if ((x.w.config.systems?.[i.id] ?? '').toLowerCase() === system.toLowerCase()) { settled.push(`${i.name} already uses ${system}.`); continue; }
+        systemHits.set(x.w.id + ':' + i.id, system);
+        found.push({ area: 'systems', text: `${i.name}: ${system}${isCustomSystem(i, system) ? ' (needs a custom connector)' : ''}`, clause });
       }
       if (approvalWords.test(clause) || noApproval.test(clause)) {
         const want = !noApproval.test(clause);
@@ -162,8 +186,16 @@ export function analyseRevision(state: Workspace, p: Project, d: RevisionDraft) 
     }
     if (volumeWords.test(clause)) { matched = true; areas.add('volume'); volume = perMonth(clause) ?? volume; found.push({ area: 'volume', text: volume ? `About ${volume.toLocaleString('en-US')} a month` : 'Expected usage changes', clause }); }
     if (deliveryWords.test(clause)) { matched = true; areas.add('delivery'); deliveryText = clause; found.push({ area: 'delivery', text: 'Go-live timing', clause }); }
-    if (proposalWords.test(clause)) { matched = true; areas.add('proposal'); found.push({ area: 'proposal', text: 'Proposal wording', clause }); }
-    if (helpWords.test(clause)) { matched = true; areas.add('assistance'); found.push({ area: 'assistance', text: 'Implementation help', clause }); }
+    const deliverable = deliverableWords.test(clause) && !removal.test(clause) && !matched;
+    if (deliverable) { matched = true; areas.add('deliverables'); areas.add('pricing'); found.push({ area: 'deliverables', text: clause.replace(/^(please\s+)?(also\s+)?(add|include)\s+/i, '').replace(/\s+as an? (additional |extra )?deliverable$/i, '').replace(/^./, m => m.toUpperCase()), clause }); }
+    else if (proposalWords.test(clause)) { matched = true; areas.add('proposal'); found.push({ area: 'proposal', text: 'Proposal wording', clause }); }
+    if (helpWords.test(clause)) {
+      matched = true; areas.add('assistance');
+      // What the client asked for by name is selected; the agency can untick it. Nothing is selected on a general mention.
+      if (/\bdeveloper consultation\b|\bconsult(ing|ation)? (from|with) (your|a|an)\b/i.test(clause)) askedHelp.add('consultation');
+      if (/\bimplementation (assistance|help|support)\b|\b(engineers?|developers?) (to )?build\b|\bbuild it for\b|\bdo it for\b|\byour engineers\b/i.test(clause)) askedHelp.add('implementation');
+      found.push({ area: 'assistance', text: askedHelp.size ? 'Implementation help: ' + [...askedHelp].map(h => h === 'consultation' ? 'Developer Consultation' : 'implementation assistance').join(', ') : 'Implementation help', clause });
+    }
     if (matched) continue;
     if (words(clause).size < 2) { unsupported.push({ clause, reason: 'Too general to act on. Say what should change, for example what it should do, a price or a date.', recorded: false }); continue; }
     const a = assessRequirement(clause, c.works.map(x => x.w));
@@ -201,9 +233,10 @@ export function analyseRevision(state: Workspace, p: Project, d: RevisionDraft) 
       if (!ruleHits.has(key) && !(areas.has('rules') && !ruleHits.size)) continue;
       questions.push({ id: 'rule:' + key, area: 'rules', kind: 'number', label: label(x, r.label), help: r.detail + ` Now ${ruleText(r, values[r.id])}.`, value: ruleHits.get(key) ?? values[r.id], min: r.min, max: r.max, unit: r.unit === '$' ? undefined : r.unit, prefix: r.unit === '$' ? '$' : undefined });
     }
-    for (const i of requiredIntegrations(x.t, x.w.config.capabilities)) {
+    for (const i of x.t.integrations) {
       const key = x.w.id + ':' + i.id;
-      if (!systemHits.has(key) && !(areas.has('systems') && !systemHits.size)) continue;
+      const isOn = requiredIntegrations(x.t, x.w.config.capabilities).includes(i);
+      if (!systemHits.has(key) && !(isOn && areas.has('systems') && !systemHits.size)) continue;
       questions.push({ id: 'system:' + key, area: 'systems', kind: 'text', label: label(x, `Which system for ${i.name.toLowerCase()}?`), help: `Supported: ${i.examples}. Anything else needs a custom connector (estimated, labelled).`, value: systemHits.get(key) ?? x.w.config.systems?.[i.id] ?? '', placeholder: i.examples.split(/,\s*/)[0] });
     }
     if (approvalHits.has(x.w.id) || (areas.has('approval') && !approvalHits.size)) {
@@ -218,7 +251,7 @@ export function analyseRevision(state: Workspace, p: Project, d: RevisionDraft) 
     if (areas.has('volume')) questions.push({ id: 'volume:' + x.w.id, area: 'volume', kind: 'number', label: label(x, `${x.t.usage.unit.charAt(0).toUpperCase() + x.t.usage.unit.slice(1)} a month`), help: `Now ${Math.round(x.w.estimate.volume).toLocaleString('en-US')}. Usage drives hosting and model costs.`, value: volume ?? x.w.estimate.volume, min: 0, max: 10_000_000 });
     if (areas.has('assistance')) {
       const h = helpOf(x.w.estimate);
-      questions.push({ id: 'help:' + x.w.id, area: 'assistance', kind: 'multi', label: label(x, 'Do you want help building the change?'), help: 'Optional and never preselected. Rates are illustrative until NitroStack publishes them.', options: [{ value: 'consultation', label: 'Developer Consultation', detail: 'A specialist guides your developers.' }, { value: 'implementation', label: 'Implementation assistance', detail: 'Engineers build most of it.' }], value: [...(h.consultation ? ['consultation'] : []), ...(h.implementation ? ['implementation'] : [])] });
+      questions.push({ id: 'help:' + x.w.id, area: 'assistance', kind: 'multi', label: label(x, 'Do you want help building the change?'), help: 'Optional and never preselected. Rates are illustrative until NitroStack publishes them.', options: [{ value: 'consultation', label: 'Developer Consultation', detail: 'A specialist guides your developers.' }, { value: 'implementation', label: 'Implementation assistance', detail: 'Engineers build most of it.' }], value: [...new Set([...(h.consultation ? ['consultation'] : []), ...(h.implementation ? ['implementation'] : []), ...askedHelp])] });
     }
   }
   if (areas.has('delivery')) questions.push({ id: 'delivery', area: 'delivery', kind: 'date', label: 'When does the client want it live?', help: deliveryText ? `From the request: “${deliveryText}”. Recorded as a delivery constraint; it doesn’t change the price.` : 'Recorded as a delivery constraint; it doesn’t change the price.', value: '' });
@@ -246,6 +279,9 @@ export function planRevision(state: Workspace, p: Project, d: RevisionDraft) {
   const rows: DiffRow[] = [];
   const add = (area: DiffArea, text: string, b?: string, af?: string) => { let r = rows.find(x => x.area === area); if (!r) rows.push(r = { area, items: [] }); r.items.push({ text, before: b, after: af }); };
   const summary: string[] = [];
+  /** What kind of change this is (the classification the downstream review follows). */
+  const kinds = new Set<ChangeKind>();
+  let solutionTouched = false;
   const reprice: { workId: string; name: string; suggested: { setup: number; monthly: number }; current: { setup: number; monthly: number } }[] = [];
 
   for (const x of after.works) {
@@ -258,8 +294,8 @@ export function planRevision(state: Workspace, p: Project, d: RevisionDraft) {
       const core = x.t.capabilities.filter(y => y.core).map(y => y.id);
       const nextCaps = [...new Set([...core, ...mine])];
       const was = enabledCapabilities(x.t, x.w.config.capabilities).map(y => y.id);
-      for (const id of nextCaps.filter(y => !was.includes(y))) { const n = x.t.capabilities.find(y => y.id === id)!.name; add('Solution', 'Adds ' + n); lines.push('Added ' + n); }
-      for (const id of was.filter(y => !nextCaps.includes(y))) { const n = x.t.capabilities.find(y => y.id === id)!.name; add('Solution', 'Removes ' + n); lines.push('Removed ' + n); }
+      for (const id of nextCaps.filter(y => !was.includes(y))) { const cap = x.t.capabilities.find(y => y.id === id)!; add('Solution', 'Adds ' + cap.name); lines.push('Added ' + cap.name); kinds.add(cap.needs && !requiredIntegrations(old.t, cfgBefore.capabilities).some(i => i.id === cap.needs) ? kindOf(x.t.integrations.find(i => i.id === cap.needs)) : 'New functionality'); }
+      for (const id of was.filter(y => !nextCaps.includes(y))) { const n = x.t.capabilities.find(y => y.id === id)!.name; add('Solution', 'Removes ' + n); lines.push('Removed ' + n); kinds.add('Modified functionality'); }
       x.w.config.capabilities = nextCaps;
       const nameBefore = nameOf(old), nameAfter = nameOf(x);
       if (nameBefore !== nameAfter) add('Solution', 'Presented as', nameBefore, nameAfter);
@@ -270,7 +306,7 @@ export function planRevision(state: Workspace, p: Project, d: RevisionDraft) {
       if (typeof v !== 'number' || !Number.isFinite(v) || v === values[r.id]) continue;
       const clamped = Math.min(r.max, Math.max(r.min, v));
       x.w.config.rules = { ...x.w.config.rules, [r.id]: clamped };
-      add('Solution', r.label, ruleText(r, values[r.id]), ruleText(r, clamped)); lines.push(`${r.label} ${ruleText(r, clamped)}`);
+      add('Solution', r.label, ruleText(r, values[r.id]), ruleText(r, clamped)); lines.push(`${r.label} ${ruleText(r, clamped)}`); kinds.add('Modified functionality');
     }
     for (const i of requiredIntegrations(x.t, x.w.config.capabilities)) {
       const v = answer<string>(d, q('system:' + x.w.id + ':' + i.id))?.trim();
@@ -281,13 +317,14 @@ export function planRevision(state: Workspace, p: Project, d: RevisionDraft) {
       add('Requirements', `${i.name} uses ${v}${isCustomSystem(i, v) ? ', which needs a custom connector' : ''}`, was || 'Not named', v);
       add('Requirements', `Access to ${v} is requested again in Setup & access`);
       lines.push(`${i.name}: ${v}`);
+      kinds.add(kindOf(i)); solutionTouched = true;
     }
     const newly = requiredIntegrations(x.t, x.w.config.capabilities).filter(i => !requiredIntegrations(old.t, cfgBefore.capabilities).some(y => y.id === i.id));
-    for (const i of newly) add('Requirements', `New access needed: ${i.name.toLowerCase()} (${i.examples})`);
+    for (const i of newly) { add('Requirements', `New access needed: ${i.name.toLowerCase()} (${i.examples})`); kinds.add(kindOf(i)); }
     const gone = requiredIntegrations(old.t, cfgBefore.capabilities).filter(i => !requiredIntegrations(x.t, x.w.config.capabilities).some(y => y.id === i.id));
     for (const i of gone) add('Requirements', `No longer needs ${i.name.toLowerCase()}`);
     const appr = answer<string>(d, q('approval:' + x.w.id));
-    if (appr && (appr === 'yes') !== x.w.config.approval) { x.w.config.approval = appr === 'yes'; add('Solution', 'Human approval', cfgBefore.approval ? 'A person confirms first' : 'Acts on its own', x.w.config.approval ? 'A person confirms first' : 'Acts on its own'); lines.push(x.w.config.approval ? 'A person confirms first' : 'Acts without confirmation'); }
+    if (appr && (appr === 'yes') !== x.w.config.approval) { x.w.config.approval = appr === 'yes'; add('Solution', 'Human approval', cfgBefore.approval ? 'A person confirms first' : 'Acts on its own', x.w.config.approval ? 'A person confirms first' : 'Acts on its own'); lines.push(x.w.config.approval ? 'A person confirms first' : 'Acts without confirmation'); kinds.add('Modified functionality'); }
     syncEffort(x.w);
 
     const vol = answer<number>(d, q('volume:' + x.w.id));
@@ -295,7 +332,7 @@ export function planRevision(state: Workspace, p: Project, d: RevisionDraft) {
     const help = answer<string[]>(d, q('help:' + x.w.id));
     if (help) {
       const h = helpOf(x.w.estimate);
-      for (const key of ['consultation', 'implementation'] as const) if (help.includes(key) !== h[key]) { x.w.estimate = withHelp(x.w.estimate, key, help.includes(key)); add('Implementation', (help.includes(key) ? 'Adds ' : 'Removes ') + (key === 'consultation' ? 'Developer Consultation' : 'implementation assistance')); }
+      for (const key of ['consultation', 'implementation'] as const) if (help.includes(key) !== h[key]) { x.w.estimate = withHelp(x.w.estimate, key, help.includes(key)); add('Implementation', (help.includes(key) ? 'Adds ' : 'Removes ') + (key === 'consultation' ? 'Developer Consultation' : 'implementation assistance')); kinds.add('Implementation assistance'); }
     }
     const price = answer<{ setup: number; monthly: number }>(d, q('price:' + x.w.id));
     const rOld = economics(old.t, cfgBefore.capabilities, old.w.estimate);
@@ -322,15 +359,17 @@ export function planRevision(state: Workspace, p: Project, d: RevisionDraft) {
   }
 
   const reqs: Requirement[] = [];
+  const custom = new Set(a.unsupported.filter(y => y.recorded).map(y => y.clause));
   const mk = (text: string, kind: Requirement['kind']): Requirement => ({ id: crypto.randomUUID(), text, kind, source: 'agency', confirmed: true });
   for (const u of a.unsupported.filter(y => y.recorded)) reqs.push(mk(u.clause, 'requirement'));
   for (const f of a.found.filter(y => y.area === 'rules' && y.text.startsWith('A configuration rule'))) reqs.push(mk(f.clause, 'constraint'));
+  for (const f of a.found.filter(y => y.area === 'deliverables')) reqs.push(mk('Deliverable: ' + f.text, 'requirement'));
   const date = answer<string>(d, q('delivery'));
   if (date) reqs.push(mk('Go-live target: ' + date, 'constraint'));
   for (const line of d.extra.split('\n').map(s => s.trim()).filter(Boolean)) if (!reqs.some(r => r.text === line)) reqs.push(mk(line, 'requirement'));
   const known = new Set((np.requirements ?? []).map(r => r.text.toLowerCase()));
   const fresh = reqs.filter(r => !known.has(r.text.toLowerCase()));
-  if (fresh.length) { np.requirements = [...(np.requirements ?? []), ...fresh]; for (const r of fresh) add('Scope', (r.kind === 'constraint' ? 'Constraint: ' : 'Requirement: ') + r.text); summary.push(...fresh.map(r => r.text)); }
+  if (fresh.length) { np.requirements = [...(np.requirements ?? []), ...fresh]; for (const r of fresh) { add('Scope', (r.kind === 'constraint' ? 'Constraint: ' : 'Requirement: ') + r.text); kinds.add(r.kind === 'constraint' ? (r.text.startsWith('Go-live target') ? 'Delivery requirement' : 'Modified functionality') : custom.has(r.text) ? 'Custom requirement (quote pending)' : 'Additional deliverable'); } summary.push(...fresh.map(r => r.text)); }
   const intro = answer<string>(d, q('intro'))?.trim();
   if (intro && intro !== (p.intro ?? defaultIntro(state, p))) { np.intro = intro; add('Proposal', 'New opening paragraph'); summary.push('Proposal wording updated'); }
   for (const f of d.files) add('Proposal', `Reference kept: ${f.name}`);
@@ -348,8 +387,17 @@ export function planRevision(state: Workspace, p: Project, d: RevisionDraft) {
   const changed = rows.some(r => r.area !== 'Proposal' || r.items.some(i => !i.text.startsWith('Reference kept'))) || assets.length > 0;
   const nextVersion = latest?.sharedAt ? latest.version + 1 : latest?.version ?? 1;
   if (changed) add('Proposal', assets.length ? `Version ${nextVersion} regenerates: ${assets.map(id => assetName[id]).join(', ')}` : `Version ${nextVersion}, with the same four resources`);
-  return { analysis: a, next, project: np, rows, assets, changed, nextVersion, summary, reprice, before: tb, after: ta };
+  if (changed && !kinds.size) kinds.add('Commercial-only revision');
+  /** Requested changes → Solution → Scope → Economics → Proposal. A commercial-only revision reviews economics and the proposal. */
+  const solution = solutionTouched || rows.some(r => r.area === 'Solution');
+  const scope = solution || rows.some(r => r.area === 'Scope' || r.area === 'Requirements');
+  const steps: ReviewStep[] = [...(solution ? ['solutions' as const] : []), ...(scope ? ['scope' as const] : []), 'economics', 'proposal'];
+  return { analysis: a, next, project: np, rows, assets, changed, nextVersion, summary, reprice, before: tb, after: ta, kinds: [...kinds], steps };
 }
+
+export type ChangeKind = 'New functionality' | 'Modified functionality' | 'New software integration' | 'New data source' | 'Additional deliverable' | 'Implementation assistance' | 'Delivery requirement' | 'Custom requirement (quote pending)' | 'Commercial-only revision';
+const dataSources = new Set(['docs', 'database', 'storage', 'data', 'pricebook', 'catalog']);
+const kindOf = (i?: Integration): ChangeKind => i && dataSources.has(i.id) ? 'New data source' : 'New software integration';
 
 export const assetName: Record<AssetId, string> = { video: 'walkthrough video', demo: 'interactive experience', brief: 'solution brief', estimate: 'cost estimate' };
 
@@ -365,16 +413,19 @@ export function applyRevision(state: Workspace, projectId: string, opts: { fail?
   const plan = planRevision(state, p, d);
   if (!plan.changed) throw new Error('Nothing in the revision changes the solution, scope, prices or proposal yet.');
   const { next, project: np } = plan;
-  np.designed = { at: now(), scope: scopeFingerprint(next, np) };
+  const at = now();
+  // The solution, scope and requirements change together. Nothing is re-confirmed for the agency: each affected section waits
+  // for its review, in order, and the proposal is regenerated from Economics once they are confirmed.
   delete np.agreement;
-  const v = generateProposal(next, np);
-  if (opts.fail) throw new Error('The revised proposal couldn’t be generated.');
-  if (!proposalCurrent(next, np, v) || v.scope !== np.designed.scope) throw new Error('The revised scope and prices didn’t line up, so nothing was changed.');
-  np.revisions = [...(np.revisions ?? []), { at: now(), fromVersion: d.fromVersion, toVersion: v.version, request: d.request, changes: plan.summary, unsupported: plan.analysis.unsupported.map(u => u.clause) }];
+  if (opts.fail) throw new Error('The revision couldn’t be applied.');
+  if (!plan.steps.includes('scope') && np.designed?.scope !== scopeFingerprint(next, np)) throw new Error('The revision changed the scope without asking for its review, so nothing was changed.');
+  np.revisionReview = { at, version: plan.nextVersion, steps: plan.steps, kinds: plan.kinds };
+  np.revisions = [...(np.revisions ?? []), { at, fromVersion: d.fromVersion, toVersion: plan.nextVersion, request: d.request, changes: plan.summary, unsupported: plan.analysis.unsupported.map(u => u.clause) }];
   delete np.revision;
-  np.phase = 'sell'; np.step = 'proposal';
-  np.updatedAt = now();
-  return { next, version: v.version };
+  const first = plan.steps[0];
+  np.phase = reviewPhase(first); np.step = first;
+  np.updatedAt = at;
+  return { next, version: plan.nextVersion, step: first, phase: reviewPhase(first) };
 }
 
 /** Starts (or resumes) describing the changes a client asked for on the latest shared version. */

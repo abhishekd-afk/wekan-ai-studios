@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, CircleAlert, FileText, Link2, Paperclip, Plus, RotateCcw, X } from 'lucide-react';
 import { framingFor, templateById } from './catalogue';
-import { decisionOf, latestProposal } from './model';
+import { decisionOf, latestProposal, reviewLabel, type ReviewStep } from './model';
 import { usd } from './pricing';
 import { applyRevision, areaLabel, planRevision, startRevision, type Area, type Question, type RevisionAnswer, type RevisionDraft, type RevisionFile } from './revision';
 import { Dock, NumberInput } from './ui';
@@ -33,9 +33,9 @@ export function Revision(x: P) {
   const cancel = () => { editP(pr => { delete pr.revision; }); go('sell', 'approval'); };
   const confirm = () => {
     try {
-      const { next, version } = applyRevision(structuredClone(state), p.id);
+      const { next, phase, step } = applyRevision(structuredClone(state), p.id);
       edit(s => { s.work = next.work; s.projects = next.projects; });
-      location.hash = href('sell', 'proposal') + '?revised=' + version;
+      location.hash = href(phase, step);
       window.scrollTo({ top: 0 });
     } catch (e) { setError(e instanceof Error ? e.message : 'The revision couldn’t be applied.'); }
   };
@@ -149,11 +149,29 @@ function Review({ d, plan, answer, client }: { d: RevisionDraft; plan: Plan; ans
       {i.before !== undefined && <span className="rv30-ba"><s>{i.before}</s><ArrowRight size={13} aria-hidden="true"/><b>{i.after}</b></span>}</li>)}</ul></dd></div>)}</dl>
       : <p className="muted">Nothing changes yet.</p>}
     {plan.analysis.unsupported.length > 0 && <p className="fine">Not changed: {plan.analysis.unsupported.map(u => '“' + u.clause + '”').join(', ')}. {plan.analysis.unsupported.some(u => u.recorded) ? 'Custom items are recorded with the quote pending.' : ''}</p>}
-    <p className="fine">Confirming updates the solution, its interactive preview, the scope, the prices and the proposal together. Earlier versions and decisions stay in the history. Implementation stays closed until {client} approves v{plan.nextVersion}.</p>
+    {plan.changed && <p className="rv31-kind"><small>Type of change</small>{plan.kinds.join(' · ')}</p>}
+    {plan.changed && <p className="fine">Confirming applies these changes together. You’ll then review {plan.steps.map(s => reviewLabel[s].toLowerCase()).join(', then ')} in that order; v{plan.nextVersion} is generated from the confirmed scope and prices. Implementation stays closed until {client} approves it.</p>}
   </div>;
 }
 
 /** Shown on the proposal after a revision is applied. */
+/**
+ * After Confirm changes: the affected sections in order, the current one marked. Shown on each of those pages until the revised
+ * proposal is shared. A commercial-only revision lists Economics and Proposal only.
+ */
+export function RevisionTrail({ steps, kinds, version, at, href }: { steps: { id: ReviewStep; done: boolean }[]; kinds: string[]; version: number; at: ReviewStep | undefined; href: (s: ReviewStep) => string }) {
+  return <nav className="rv31-trail" aria-label={`Reviewing the changes for v${version}`}>
+    <p><b>Reviewing requested changes</b><span>{kinds.join(' · ')}</span></p>
+    <ol>
+      <li className="done"><Check size={13} aria-hidden="true"/><span>Requested changes</span></li>
+      {steps.map(s => <li key={s.id} className={(s.done ? 'done' : '') + (s.id === at ? ' here' : '')}>
+        {s.done ? <Check size={13} aria-hidden="true"/> : <span className="dot" aria-hidden="true"/>}
+        <a href={href(s.id)} aria-current={s.id === at ? 'step' : undefined}>{s.id === 'proposal' ? `Proposal v${version}` : reviewLabel[s.id]}</a>{s.done && <span className="sr-only"> (reviewed)</span>}
+      </li>)}
+    </ol>
+  </nav>;
+}
+
 export function RevisedNote({ version, client }: { version: number; client: string }) {
   return <p className="change-flash rv30-done" role="status"><Check size={15}/> v{version} includes the changes {client} asked for. Share it, then press Continue to record their answer.</p>;
 }

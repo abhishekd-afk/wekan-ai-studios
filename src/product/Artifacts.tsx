@@ -1,7 +1,8 @@
 import { CalendarDays, Check, CircleAlert, FileText, MailCheck, ShieldCheck, ShoppingBag, TrendingDown, TrendingUp, UserRound } from 'lucide-react';
 import { isOn, playgroundKind, type Template } from './catalogue';
 import { insuranceProfile } from './insurance';
-import { enquiryForm, type DemoContext, type Msg, type Trace, type Widget } from './conversation';
+import { enquiryForm, type DemoClient, type DemoContext, type Msg, type Trace, type Widget } from './conversation';
+import { scenarioOf } from './scenarios';
 import { heroOf, type PlaygroundData } from './Playground';
 import { formatMetric, quoteDefaults, quoteTotals, type SandboxContext } from './sandbox';
 import { storyFor } from './story';
@@ -24,8 +25,10 @@ export type Outcome = { key: string; label: string; headline: string; traces: Tr
  * The meaningful completion the person reached, derived from the sandbox state, or nothing. Failed runs never count, and the
  * completion disappears again if the state stops supporting it (a cancelled appointment, for example).
  */
-export function outcomeOf(t: Template, caps: string[], d?: PlaygroundData): Outcome | undefined {
+export function outcomeOf(t: Template, caps: string[], d?: PlaygroundData, client?: Pick<DemoClient, 'kind'>): Outcome | undefined {
   if (!d) return undefined;
+  // Only the template's whole success scenario counts; one answer, one search or one run is still exploration.
+  if (!scenarioOf({ t, caps, client }, d).complete) return undefined;
   if (d.kind === 'chat') {
     const mem = d.chat.memory, msgs = d.chat.messages;
     const ok = msgs.filter(m => m.from === 'bot' && m.widget && !m.trace?.failed);

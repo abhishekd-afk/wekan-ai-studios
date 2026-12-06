@@ -8,16 +8,17 @@ import type { Sandbox } from './model';
 import {
   approveWorkflow, briefingDefaults, briefingQuestions, costCentres, documentDefaults, draftQuote, executeRequest, failedStep, formatMetric, metricsFor, openCase, priceQuote, quoteCustomers, quoteDefaults, quoteTotals,
   requestDefaults, requestPresets, resumeRuns, reviewQuote, reviewRequest, runBriefing, runDocuments, runWorkflow, scheduleBriefing, submitRequest, withSeats, workflowDefaults,
-  type BriefingInput, type BriefingRun, type DocumentInput, type DocumentRun, type QuoteInput, type QuoteRun, type RequestInput, type RequestRun, type SandboxContext, type WorkflowInput, type WorkflowRun,
+  parseFields, type DocItem, type BriefingInput, type BriefingRun, type DocumentInput, type DocumentRun, type QuoteInput, type QuoteRun, type RequestInput, type RequestRun, type SandboxContext, type WorkflowInput, type WorkflowRun,
 } from './sandbox';
 import { NumberInput, Segmented, reduceMotion } from './ui';
+import { track, type SessionLog } from './scenarios';
 import { storyFor } from './story';
 
 type ChatData = { kind: 'chat'; chat: DemoState };
-type WorkflowData = { kind: 'workflow'; input: WorkflowInput; run?: WorkflowRun };
-type DocumentData = { kind: 'document'; input: DocumentInput; run?: DocumentRun };
-type ApprovalData = { kind: 'approval'; mode: 'request' | 'quote'; request: RequestInput; requestRun?: RequestRun; quote: QuoteInput; quoteRun?: QuoteRun };
-type BriefData = { kind: 'intelligence'; input: BriefingInput; run?: BriefingRun };
+type WorkflowData = { kind: 'workflow'; input: WorkflowInput; run?: WorkflowRun; log?: SessionLog };
+type DocumentData = { kind: 'document'; input: DocumentInput; run?: DocumentRun; log?: SessionLog };
+type ApprovalData = { kind: 'approval'; mode: 'request' | 'quote'; request: RequestInput; requestRun?: RequestRun; quote: QuoteInput; quoteRun?: QuoteRun; log?: SessionLog };
+type BriefData = { kind: 'intelligence'; input: BriefingInput; run?: BriefingRun; log?: SessionLog };
 export type PlaygroundData = ChatData | WorkflowData | DocumentData | ApprovalData | BriefData;
 
 export type PlaygroundProps = {
@@ -92,15 +93,27 @@ const ruleInputs = (x: SandboxContext) => { const v = ruleValues(x.t, x.caps, x.
 
 type TourStep = { label: string; caption: string; apply: (d: PlaygroundData) => PlaygroundData };
 
+/** The walkthrough's sample answers for a document: every required field filled with a plausible sample value. */
+function completeItem(i: DocItem): DocItem {
+  const fields = parseFields(i.text);
+  const value = (k: string) => /date/i.test(k) ? new Date().toISOString().slice(0, 10) : /^signed$/i.test(k) ? 'yes' : /signed by|name/i.test(k) ? 'Jordan Lee' : /phone/i.test(k) ? '555-0199' : /medication/i.test(k) ? 'None' : 'Provided (sample)';
+  return { ...i, text: i.required.map(k => k + ': ' + (fields.find(([f]) => f.toLowerCase() === k.toLowerCase())?.[1] || value(k))).concat(fields.filter(([f]) => !i.required.some(k => k.toLowerCase() === f.toLowerCase())).map(([f, v]) => f + ': ' + v)).join('\n') };
+}
+/** A renewed document: expiry dates moved two years out. */
+const renewItem = (i: DocItem): DocItem => ({ ...completeItem(i), text: completeItem(i).text!.replace(/^((?:Expires|Valid until):\s*)\d{4}-\d{2}-\d{2}$/gim, (_, k) => k + new Date(Date.now() + 730 * 864e5).toISOString().slice(0, 10)) });
+
 export function sandboxTour(x: SandboxContext): TourStep[] {
   const on = (cap: string) => isOn(x.t, x.caps, cap);
   const kind = playgroundKind(x.t);
   if (kind === 'workflow') return [
     { label: 'Run workflow', caption: 'The trigger finds customers who haven’t come back and removes anyone without consent.', apply: d => d.kind === 'workflow' ? { ...d, run: runWorkflow(x, d.input) } : d },
+    { label: 'Widen the window to 24 months', caption: 'Adjusting the audience finds more people; consent is checked again.', apply: d => { if (d.kind !== 'workflow') return d; const input = { ...d.input, maxMonths: Math.max(d.input.maxMonths, 24) }; return { ...d, input, run: runWorkflow(x, input) }; } },
     ...(on('send') && x.approval ? [{ label: 'Approve and send', caption: 'Nothing is sent until a person approves the batch.', apply: (d: PlaygroundData) => d.kind === 'workflow' && d.run ? { ...d, run: approveWorkflow(x, d.run) } : d }] : []),
   ];
   if (kind === 'document') return [
     { label: 'Process documents', caption: 'Each document is stored, read and checked against the checklist.', apply: d => d.kind === 'document' ? { ...d, run: runDocuments(x, d.input) } : d },
+    { label: 'Add what’s missing', caption: 'The new starter supplies the missing details, and the checklist is checked again.', apply: d => { if (d.kind !== 'document') return d; const input = { items: d.input.items.map(completeItem) }; return { ...d, input, run: runDocuments(x, input) }; } },
+    ...(!(on('escalate') && x.approval) ? [{ label: 'Upload the renewed document', caption: 'A document that expires soon is replaced, so the checklist is complete.', apply: (d: PlaygroundData) => { if (d.kind !== 'document') return d; const input = { items: d.input.items.map(renewItem) }; return { ...d, input, run: runDocuments(x, input) }; } }] : []),
     ...(on('escalate') && x.approval ? [{ label: 'Open a case for staff', caption: 'Missing and expiring documents go to a person with the context attached.', apply: (d: PlaygroundData) => d.kind === 'document' && d.run ? { ...d, run: openCase(x, d.run) } : d }] : []),
   ];
   if (kind === 'intelligence') return [
@@ -109,6 +122,7 @@ export function sandboxTour(x: SandboxContext): TourStep[] {
     ...(on('schedule') ? [{ label: 'Send this every Monday', caption: 'The briefing arrives every week without anyone preparing it.', apply: (d: PlaygroundData) => d.kind === 'intelligence' && d.run ? { ...d, run: scheduleBriefing(x, d.run) } : d }] : []),
   ];
   if (kind === 'approval' && on('quote')) return [
+    { label: 'Adjust the quantities', caption: 'The rep sets what the customer asked for.', apply: d => d.kind === 'approval' ? { ...d, mode: 'quote', quote: d.quote.seats !== undefined ? withSeats(d.quote, d.quote.seats + 2) : { ...d.quote, lines: d.quote.lines.map((l, i) => i === 0 ? { ...l, qty: l.qty + 1 } : l) } } : d },
     { label: 'Price the quote', caption: 'The desk prices each line from the price book and checks the discount rules.', apply: d => d.kind === 'approval' ? { ...d, mode: 'quote', quoteRun: priceQuote(x, d.quote) } : d },
     { label: 'Approve as the sales manager', caption: 'A discount above the rep’s limit waits for the sales manager.', apply: d => d.kind === 'approval' && d.quoteRun ? { ...d, quoteRun: reviewQuote(x, d.quoteRun, 'approve') } : d },
     { label: 'Create quotation draft', caption: 'The quotation is drafted for review. Nothing is sent to the customer.', apply: d => d.kind === 'approval' && d.quoteRun ? { ...d, quoteRun: draftQuote(x, d.quoteRun) } : d },
@@ -134,7 +148,7 @@ export function Playground({ t, client, caps, assistantName, approval, rules, sa
     return fresh(x, assistantName);
   });
   const dataRef = useRef(data);
-  const setData = (next: PlaygroundData) => { dataRef.current = next; setDataRaw(next); onSave?.({ key, data: next }); };
+  const setData = (raw: PlaygroundData) => { const next = track(dataRef.current, raw); dataRef.current = next; setDataRaw(next); onSave?.({ key, data: next }); };
   const [ownTech, setOwnTech] = useState(Boolean(defaultTech));
   const tech = techProp ?? ownTech;
   const setTech = (v: boolean) => { setOwnTech(v); onTech?.(v); };

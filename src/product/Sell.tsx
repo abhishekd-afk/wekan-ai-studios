@@ -7,7 +7,7 @@ import { downloadBlob, fileSlug, pdfFromMarkdown } from './brief';
 import { shareLink } from './Demo';
 import { Earnings } from './Earnings';
 import {
-  agreementStale, approved, builderFor, liveRelease, decisionOf, demoClientFor, latestProposal, projectTotals, proposalCurrent, scopeFingerprint,
+  agreementStale, approved, reviewBlocks, reviewOf, reviewPhase, builderFor, liveRelease, decisionOf, demoClientFor, latestProposal, projectTotals, proposalCurrent, scopeFingerprint,
   type AssetId, type Decision, type Phase, type Project, type Proposal, type Workspace,
 } from './model';
 import { economics, published, usd } from './pricing';
@@ -62,8 +62,11 @@ function Economics({ state, p, client, works, edit, editP, changeWork, go }: P) 
     });
     setFlash(e.label + ' added. Prices and the proposal update to include it.');
   };
+  /** During a revision review, Economics comes after the revised solution and scope are confirmed. */
+  const first = reviewBlocks(state, p, 'economics');
   function generate() {
-    edit(s => { const pr = s.projects?.find(y => y.id === p.id); if (pr) generateProposal(s, pr); });
+    if (first) { go(reviewPhase(first), first); return; }
+    edit(s => { const pr = s.projects?.find(y => y.id === p.id); if (!pr) return; generateProposal(s, pr); if (pr.revisionReview && !pr.revisionReview.priced) pr.revisionReview.priced = now(); });
     go('sell', 'proposal');
   }
   return <section className="p27-page econ27">
@@ -90,7 +93,7 @@ function Economics({ state, p, client, works, edit, editP, changeWork, go }: P) 
       <p className="fine">Hosting and model costs use NitroStack published rates checked {published.checked}. Assistance and labour rates are illustrative until NitroStack publishes them.</p>
     </div>}
     <Dock note={x && <span className="muted">{current ? `Proposal v${x.version} is up to date` : `Proposal v${x.version} is out of date`}</span>}>
-      <button className="btn-primary lg" onClick={generate}>{x && !current && x.sharedAt ? 'Generate proposal v' + (x.version + 1) : x && current ? 'Open proposal' : 'Generate proposal'} <ArrowRight size={18}/></button>
+      <button className="btn-primary lg" onClick={generate}>{first ? `Review the ${first === 'solutions' ? 'solution' : 'scope'} first` : x && !current && x.sharedAt ? 'Generate proposal v' + (x.version + 1) : x && current ? 'Open proposal' : 'Generate proposal'} <ArrowRight size={18}/></button>
     </Dock>
   </section>;
 }
@@ -128,6 +131,8 @@ function useDecision(x: P) {
   const { state, p, edit, go } = x;
   const [open, setOpen] = useState(false);
   const proceed = () => {
+    const first = reviewBlocks(state, p, 'proposal');
+    if (first) { go(reviewPhase(first), first); return; }
     const latest = latestProposal(p);
     const d = decisionOf(latest);
     if (latest?.sharedAt && approved(state, p) && (d === 'approved' || d === 'partial')) { go('deliver', 'setup'); return; }
@@ -172,7 +177,7 @@ function ProposalStep(x: P) {
   const status = !shown.sharedAt ? 'Draft, not shared yet' : `Shared ${fmtDate(shown.sharedAt)} · ${decisionLabel[decisionOf(shown)].toLowerCase()}`;
   return <section className="p27-page prop27 prop28">
     <Headline title={<>Proposal v{shown.version} for {client.name}</>} lede={status}/>
-    {!old && query.get('revised') && Number(query.get('revised')) === latest.version && !latest.sharedAt && <RevisedNote version={latest.version} client={client.name}/>}
+    {!old && reviewOf(state, p)?.next === 'proposal' && !latest.sharedAt && <RevisedNote version={latest.version} client={client.name}/>}
     {old && <p className="notice"><CircleAlert size={15}/> You’re looking at v{shown.version}, kept as it was. <a className="btn-link sm" href={href('sell', 'proposal')}>Open v{latest.version}</a></p>}
     {!old && latest.sharedAt && !current && <p className="notice"><CircleAlert size={15}/> The scope or prices changed after v{latest.version} was shared. Continue shares v{latest.version + 1}{pending.length ? ', with a new ' + pending.map(a => resourceLabel[a].toLowerCase()).join(', ') : ''}; everything else stays as it is.</p>}
 

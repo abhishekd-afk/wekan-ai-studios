@@ -12,7 +12,7 @@ import { Explore } from './Explore';
 import { answerLabel, joinAnswer, splitAnswer, type Asked, type Question } from './intake';
 import {
   addComponent, applySystemAnswer, baseFacts, capabilitiesFor, components, createProject, customConnectors, demoClientFor, isCustomSystem, layersFor,
-  rankedFor, scopeFingerprint, syncEffort, type Client, type Config, type Requirement, type Work,
+  rankedFor, reviewBlocks, reviewOf, scopeFingerprint, syncEffort, type Client, type Config, type Requirement, type Work,
 } from './model';
 import { Ask } from './Opportunity';
 import { hasRun } from './Playground';
@@ -328,7 +328,7 @@ function Solutions({ state, p, client, works, edit, editP, go, link, changeScope
     </div>
     {inProject.length > 1 && <p className="p27-combo" role="note"><Layers size={16} aria-hidden="true"/> This project was set up with {inProject.length} solutions before each project held one. They stay as they are; any other solution for {client.name} starts its own project.</p>}
     <Dock note={separate ? <span className="muted">Each project holds one solution. {nameFor(current!)} stays in this project.</span> : undefined}>
-      <button className="btn-primary lg" onClick={confirm}>{separate ? <>Start a separate project <ArrowUpRight size={18}/></> : !current ? <>Continue with {frame.name} <ArrowRight size={18}/></> : <>Continue <ArrowRight size={18}/></>}</button>
+      <button className="btn-primary lg" onClick={confirm}>{separate ? <>Start a separate project <ArrowUpRight size={18}/></> : !current ? <>Continue with {frame.name} <ArrowRight size={18}/></> : reviewOf(state, p)?.next === 'solutions' ? <>Confirm the revised solution <ArrowRight size={18}/></> : <>Continue <ArrowRight size={18}/></>}</button>
     </Dock>
     <Experience open={full} onClose={() => setFull(false)} t={t} client={demoClientFor(client)} clientName={client.name} caps={c} saved={saved} origin={() => win.current?.getBoundingClientRect()}
       onSave={sb => editP(x => { x.playground = { ...x.playground, [t.id]: sb }; })} onRun={() => setSeen(s => ({ ...s, [t.id]: { ...s[t.id], ran: true } }))}/>
@@ -390,7 +390,9 @@ function Scope(x: PW) {
   const value = t.value.sentence({ ...defaultValue(t), ...w.estimate.value });
   const current = p.designed?.scope === scopeFingerprint(state, p);
   const unknown = works.flatMap(y => { const yt = templateById(y.templateId)!; return requiredIntegrations(yt, y.config.capabilities).filter(i => !y.config.systems?.[i.id]).map(i => i.name); });
-  const confirm = () => { editP((y, s) => { y.designed = { at: now(), scope: scopeFingerprint(s, y) }; }); go('sell', 'economics'); };
+  /** During a revision review the solution is confirmed before the scope. */
+  const first = reviewBlocks(state, p, 'scope');
+  const confirm = () => { if (first) { go('discover', first); return; } editP((y, s) => { y.designed = { at: now(), scope: scopeFingerprint(s, y) }; }); go('sell', 'economics'); };
   const alternatives = rankedFor(client).recommended.filter(m => m.template.id !== t.id);
   const layers = layersFor(t, client, c.capabilities);
   return <section className="p27-page scope27">
@@ -431,7 +433,7 @@ function Scope(x: PW) {
     </Disclosure>
     {p.designed && !current && <p className="notice"><CircleAlert size={15}/> Changed since you confirmed it on {fmtDate(p.designed.at)}. Confirming again updates the proposal and the tests that depend on it.</p>}
     <Dock note={works.length > 1 ? <span className="muted">Confirms all {works.length} solutions{unknown.length ? ` · ${unknown.length} system${unknown.length === 1 ? '' : 's'} still to confirm` : ''}</span> : unknown.length ? <span className="muted">{unknown.join(', ')} still to confirm</span> : current && <span className="muted">Confirmed {fmtDate(p.designed!.at)}</span>}>
-      <button className="btn-primary lg" onClick={confirm}>Confirm scope <ArrowRight size={18}/></button>
+      <button className="btn-primary lg" onClick={confirm}>{first ? 'Review the solution first' : 'Confirm scope'} <ArrowRight size={18}/></button>
     </Dock>
   </section>;
 }

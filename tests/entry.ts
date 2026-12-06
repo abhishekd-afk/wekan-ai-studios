@@ -15,3 +15,5 @@ export * from '../src/product/story';
 export * from '../src/product/proposal';
 export * from '../src/product/scope';
 export * from '../src/product/revision';
+export * from '../src/product/scenarios';
+export { sandboxTour, fresh } from '../src/product/Playground';

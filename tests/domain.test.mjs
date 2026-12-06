@@ -1246,7 +1246,7 @@ test('every template has a five-act scene and a guided walkthrough', () => {
   }
   const t = k.templateById('leads');
   const ctx = { t, client: { name: 'Star Health', host: 'starhealth.in', kind: 'insurance' }, caps: k.defaultCapabilities(t), assistantName: 'a', approval: true };
-  assert.deepEqual(k.guideFor(ctx).map(s => s.action.split(':')[0]), ['enquiry', 'slot', 'confirm']);
+  assert.deepEqual(k.guideFor(ctx).map(s => s.action.split(':')[0]), ['enquiry', 'ins', 'ins', 'ins', 'slot', 'confirm'], 'enquiry, options, a policy question, then the booking');
 });
 
 test('the office quote recalculates when the workstations or quantities change', () => {
@@ -1581,10 +1581,10 @@ test('unsupported requests get an honest reply and run nothing consequential', (
   }
 });
 
-test('the guided walkthroughs are unchanged by the follow-ups', () => {
+test('the guided walkthroughs cover the whole scenario, and the follow-ups leave them intact', () => {
   assert.deepEqual(k.tourFor('leads').map(x => x.action), ['book', 'visited:new', 'slot:0', 'confirm:booking']);
-  assert.deepEqual(k.tourFor('shopify').map(x => x.action), ['browse', 'compare', 'add:0']);
-  assert.deepEqual(k.tourFor('knowledge', deepCtx('knowledge')).map(x => x.action), ['expense', 'restricted', 'access', 'confirm:ticket']);
+  assert.deepEqual(k.tourFor('shopify').map(x => x.action), ['browse', 'compare', 'detail:0', 'add:0']);
+  assert.deepEqual(k.tourFor('knowledge', deepCtx('knowledge')).map(x => x.action), ['expense', 'expense-deadline', 'restricted', 'access', 'confirm:ticket']);
   for (const id of ['leads', 'shopify', 'knowledge']) {
     const ctx = deepCtx(id);
     let s = k.startDemo(ctx);
@@ -1592,4 +1592,73 @@ test('the guided walkthroughs are unchanged by the follow-ups', () => {
     assert.ok(!s.traces.some(tr => tr.failed), id);
     assert.ok(s.messages.at(-1).widget, id + ' ends on a result');
   }
+});
+
+/* v31 — predefined success scenarios: the impact CTA follows a completed scenario, never a message count or a keyword. */
+const starClient = () => k.demoClientFor({ ...k.blankClient(), name: 'Star Health', website: 'starhealth.in', site: k.preparedRead('starhealth.in') });
+const genericClient = { name: 'Medline', host: 'medline.com', kind: 'general' };
+const capVariants = t => { const core = t.capabilities.filter(c => c.core).map(c => c.id); const all = t.capabilities.map(c => c.id); return [core, all, k.defaultCapabilities(t), ...t.capabilities.filter(c => !c.core).map(c => all.filter(x => x !== c.id))]; };
+const contexts = function* () {
+  for (const t of k.templates) for (const caps of capVariants(t)) for (const client of ['leads', 'knowledge'].includes(t.id) ? [genericClient, starClient()] : [genericClient]) for (const approval of [true, false]) yield { t, client, caps, approval };
+};
+const step31 = (ctx, d, step) => ({ ...d, chat: k.act(ctx, d.chat, { action: step.action, label: step.label }) });
+
+test('every template defines its scenario: context, required information, alternatives, completion and the artifact', () => {
+  for (const x of contexts()) {
+    const d = k.fresh(x, 'A');
+    const sc = k.scenarioOf(x, d);
+    assert.ok(sc.context && sc.requires.length && sc.alternatives.length && sc.artifact, x.t.id + ' scenario is described');
+    assert.ok(sc.steps.length >= 2, x.t.id + ' has more than one meaningful step');
+    assert.equal(sc.complete, false, x.t.id + ' starts incomplete');
+  }
+});
+
+test('one step never completes a scenario; the guided walkthrough completes it for every template, client and capability variant', () => {
+  for (const x of contexts()) {
+    const ctx = { ...x, assistantName: 'A' };
+    let d = k.fresh(x, 'A');
+    const steps = d.kind === 'chat' ? k.guideFor(ctx) : k.sandboxTour(x);
+    const run = (dd, s) => dd.kind === 'chat' ? step31(ctx, dd, s) : k.track(dd, s.apply(dd));
+    d = run(d, steps[0]);
+    const id = `${x.t.id}/${x.client.name}/${x.caps.join(',')}/approval=${x.approval}`;
+    assert.equal(k.scenarioOf(x, d).complete, false, id + ': the first step alone doesn’t complete');
+    for (const s of steps.slice(1)) d = run(d, s);
+    const sc = k.scenarioOf(x, d);
+    assert.ok(sc.complete, `${id}: the walkthrough completes the scenario (next: ${sc.next?.label})`);
+    assert.ok(steps.length >= 2 && steps.length <= 8, id + ': a realistic length, not artificially prolonged');
+  }
+});
+
+test('repeating one prompt or typing outcome keywords does not complete a scenario', () => {
+  const t = k.templateById('knowledge');
+  const x = { t, client: genericClient, caps: t.capabilities.map(c => c.id), approval: true };
+  const ctx = { ...x, assistantName: 'A' };
+  let d = k.fresh(x, 'A');
+  const first = k.guideFor(ctx)[0];
+  for (let i = 0; i < 8; i++) d = step31(ctx, d, first);
+  assert.equal(k.scenarioOf(x, d).complete, false, 'eight identical prompts');
+  let e = k.fresh(x, 'A');
+  e = { ...e, chat: k.act(ctx, e.chat, { text: 'booked confirmed approved done ticket raised thank you' }) };
+  assert.equal(k.scenarioOf(x, e).complete, false, 'keywords alone');
+});
+
+test('a combined first message counts every requirement it gives, and cancelling reassesses completion', () => {
+  const t = k.templateById('leads');
+  const x = { t, client: starClient(), caps: k.defaultCapabilities(t), approval: true };
+  const ctx = { ...x, assistantName: 'A' };
+  let d = k.fresh(x, 'A');
+  d = step31(ctx, d, k.guideFor(ctx)[0]);
+  assert.ok(k.scenarioOf(x, d).steps.filter(m => m.done).length >= 2, 'the enquiry form gives the need and the preferences at once');
+  const g = { ...x, client: genericClient };
+  const gctx = { ...g, assistantName: 'A' };
+  let e = k.fresh(g, 'A');
+  for (const s of k.guideFor(gctx)) e = step31(gctx, e, s);
+  assert.ok(k.scenarioOf(g, e).complete, 'booked');
+  e = step31(gctx, e, { action: 'cancel-booking', label: 'Cancel my booking' });
+  const w = e.chat.messages.at(-1).widget;
+  assert.equal(w?.type, 'confirm', 'cancelling asks first');
+  e = step31(gctx, e, w.confirm);
+  const sc = k.scenarioOf(g, e);
+  assert.equal(sc.complete, false, 'a cancelled booking is no longer a completed scenario');
+  assert.equal(sc.next.id, 'slot', 'the next step is to book again');
 });

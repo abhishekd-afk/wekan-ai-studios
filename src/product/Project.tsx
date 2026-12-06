@@ -3,14 +3,15 @@ import { Activity, ArrowLeft, ArrowRight, BadgeDollarSign, Check, CircleAlert, H
 import { framingFor, templateById, type Template } from './catalogue';
 import { openQuestions, discoveryQuestions } from './intake';
 import {
-  baseFacts, components, legacyPhase, liveRelease, perComponent, phaseLabel, phaseOutcome, phaseSteps, phases, projectNext, recordChange, runningInProduction, stepDone, syncEffort,
-  type Client, type Config, type Phase, type Project, type Work, type Workspace,
+  baseFacts, components, legacyPhase, reviewOf, reviewPhase, liveRelease, perComponent, phaseLabel, phaseOutcome, phaseSteps, phases, projectNext, recordChange, runningInProduction, stepDone, syncEffort,
+  type Client, type Config, type Phase, type ReviewStep, type Project, type Work, type Workspace,
 } from './model';
 import { Discover } from './Discover';
 import { Sell } from './Sell';
 import { Deliver } from './Deliver';
 import { Live } from './Live';
 import { implementationLocked, revisionOpen } from './revision';
+import { RevisionTrail } from './RevisionPage';
 import { useMedia, useUiPref } from './ui';
 
 export type Edit = (fn: (s: Workspace) => void) => void;
@@ -51,6 +52,7 @@ export function Replace({ to }: { to: string }) {
 
 function ProjectView({ state, link, edit, mode, query, p, client, works, phase, step }: Ctx & { p: Project; client: Client; works: Work[]; phase?: string; step?: string }) {
   const next = projectNext(state, p);
+  const review = reviewOf(state, p);
   const lockedImpl = implementationLocked(state, p);
   let asked = (phases as string[]).includes(phase ?? '') ? phase as Phase : p.phase;
   if (asked === 'deliver' && lockedImpl) { asked = 'sell'; step = 'approval'; }
@@ -163,6 +165,7 @@ function ProjectView({ state, link, edit, mode, query, p, client, works, phase, 
       </ol></nav>
       <div className="phase-main">
         {w?.updating && ph !== 'live' && <p className="notice draft-note"><CircleAlert size={15}/> You’re preparing a new version. Live v{w.updating.from} keeps serving {client.name} until the new one is deployed and verified.</p>}
+        {review?.next && (ph === 'discover' || ph === 'sell') && st !== 'revision' && <RevisionTrail steps={review.steps} kinds={review.kinds} version={review.version} at={review.steps.some(y => y.id === st) ? st as ReviewStep : undefined} href={s => href(reviewPhase(s), s)}/>}
         {showSwitch && <div className="comp-switch" role="tablist" aria-label="Solution">
           {works.map(x => { const xt = templateById(x.templateId)!; return <a key={x.id} role="tab" aria-selected={x.id === w?.id} href={href(ph, st, { c: x.id })}><span className="swatch" style={{ background: xt.hue }} aria-hidden="true"/>{nameOf(x)}{runningInProduction(x) && <small>live</small>}</a>; })}
         </div>}

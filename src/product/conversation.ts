@@ -172,7 +172,18 @@ const optionLabel = (fields: EnquiryField[], id: string, value: string) => value
 export function guideFor(c: DemoContext): { action: string; label: string; caption: string }[] {
   if (c.t.id === 'leads') {
     const values = Object.fromEntries(enquiryForm(c).map(f => [f.id, f.value]));
+    // The walkthrough plays the template's whole success scenario, not a shortcut to the booking.
+    if (c.client.kind === 'insurance') return [
+      { action: enquiryAction(values), label: 'Send enquiry', caption: 'The customer says who needs cover, how much and where, in a few taps.' },
+      { action: 'ins:compare', label: 'Compare cover types', caption: 'Suitable cover categories, each paraphrasing the cited public guidance.' },
+      { action: 'ins:waiting', label: 'How waiting periods work', caption: 'A follow-up question is answered from the guidance, with its source, never invented.' },
+      { action: 'ins:book', label: 'Talk to an advisor', caption: 'The advisor who handles this kind of cover offers free times.' },
+      { action: 'slot:0', label: 'Pick the first time', caption: 'The customer picks a time and reviews it before anything is booked.' },
+      // The insurance desk always asks the customer to confirm, whatever the agency's approval setting.
+      { action: 'confirm:booking', label: 'Confirm', caption: 'Nothing is booked until the customer confirms.' },
+    ];
     return [
+      { action: 'services', label: 'What do you offer?', caption: 'The visitor asks what’s on offer; the answer comes from the client’s own list.' },
       { action: enquiryAction(values), label: 'Send enquiry', caption: 'The visitor says what they need in a few taps.' },
       { action: 'slot:0', label: 'Pick the first time', caption: 'The assistant offers free times from the advisor’s calendar.' },
       ...(c.approval ? [{ action: 'confirm:booking', label: 'Confirm', caption: 'Nothing is booked until the visitor confirms.' }] : []),
@@ -180,8 +191,11 @@ export function guideFor(c: DemoContext): { action: string; label: string; capti
   }
   if (c.t.id === 'knowledge' && has(c, 'policy')) return [
     { action: 'cover', label: 'Is maternity covered on a family floater plan?', caption: 'An advisor asks in plain words.' },
-    { action: 'followup', label: 'Create a follow-up for the customer', caption: 'The answer turns into a follow-up, prepared for approval.' },
-    ...(c.approval ? [{ action: 'confirm:followup', label: 'Confirm', caption: 'A person approves before anything is created.' }] : []),
+    { action: 'waiting', label: 'What’s the waiting period for an existing condition?', caption: 'A follow-up on another topic, again with the clause cited.' },
+    ...(has(c, 'followup') || has(c, 'tickets') ? [
+      { action: 'followup', label: 'Create a follow-up for the customer', caption: 'The answer turns into a follow-up, prepared for approval.' },
+      { action: 'confirm:followup', label: 'Confirm', caption: 'A person approves before anything is created.' },
+    ] : [{ action: 'plans', label: 'Compare two plans for a family of four', caption: 'Plans side by side, each line from the wording it came from.' }]),
   ];
   return tourFor(c.t.id, c).filter(s => c.approval || !s.action.startsWith('confirm:'));
 }
@@ -281,8 +295,9 @@ const leads: Script = {
       const lead = insured ? `Thanks. ${who.name}, our ${who.role}, can take you through cover for ${f.cover === 'self' ? 'you' : f.cover === 'family' ? 'your family' : f.cover === 'parents' ? 'your parents' : 'them'}. These times are free:` : `Thanks. These times are free for a ${String(f.service).toLowerCase()}:`;
       return [bot(lead, { type: 'slots', title: 'Free times · ' + (insured ? who.name : 'sample calendar'), slots: (insured ? [['Tue 11:00', who.name], ['Tue 16:30', who.name], ['Wed 10:00', who.name]] : slots).map(([label, w], i) => ({ label, detail: insured ? '20 min · phone' : 'with ' + w, action: 'slot:' + i })) })];
     }
-    if (action === 'services' && arg) {
-      const asked = arg.replace(/^.*?\b(?:do|can) you (?:do|offer|provide|have)\s+(?:any\s+)?/i, '').replace(/[?.!]+$/, '').trim();
+    // “What do you offer?” is the plain list; only a named service (“do you do house calls?”) is looked up.
+    const asked = action === 'services' && arg ? arg.replace(/^.*?\b(?:do|can) you (?:do|offer|provide|have)\b\s*(?:any\s+)?/i, '').replace(/[?.!]+$/, '').trim() : '';
+    if (action === 'services' && asked) {
       const words = asked.toLowerCase().split(/[^\p{L}]+/u).filter(w => w.length > 3).map(w => w.replace(/s$/, ''));
       const hit = words.length ? v.services.find(([x]) => { const name = x.toLowerCase().split(/[^\p{L}]+/u); return words.every(w => name.includes(w)); }) : undefined;
       tr.call('respond', { question: arg }, hit ? 'Found in the service list' : 'Not in the service list', 'Answered from information the client approved');
@@ -600,6 +615,7 @@ const shopify: Script = {
   tour: [
     { action: 'browse', label: 'Show me popular products', caption: 'A shopper asks ChatGPT for products; the app answers from the store’s catalogue.' },
     { action: 'compare', label: 'Compare the top two', caption: 'Interactive widgets compare products on real attributes.' },
+    { action: 'detail:0', label: 'Tell me more about the first one', caption: 'Product questions are answered from the catalogue, without guessing.' },
     { action: 'add:0', label: 'Add the first one to my cart', caption: 'The shopper adds to cart and continues on the store’s checkout.' },
   ],
 };
@@ -912,15 +928,25 @@ const knowledge: Script = {
     { action: 'stock', label: `Do we have ${stock(c).main.short} in stock near ${stock(c).near}?`, caption: 'A rep asks in plain words; the assistant reads live stock and cites the spec sheet.' },
     { action: 'substitute', label: 'Find an approved substitute', caption: 'Interactive results compare approved substitutes that are in stock.' },
     { action: 'contract', label: 'Contract pricing for ' + stock(c).customer.split(' (')[0], caption: 'Permissions hold: restricted pricing is never shown to the wrong role.' },
-    { action: 'backorder', label: 'Notify the account team', caption: 'The assistant moves from answer to action and prepares a ticket.' },
-    { action: 'confirm:ticket', label: 'Confirm', caption: 'A person approves before anything is created.' },
+    ...knowledgeAct(c, { action: 'backorder', label: 'Notify the account team', caption: 'The assistant moves from answer to action and prepares a ticket.' }),
   ] : [
     { action: 'expense', label: 'What can I expense on a work trip?', caption: 'An employee asks a policy question and gets a cited answer.' },
+    { action: 'expense-deadline', label: 'How long do I have to submit?', caption: 'A follow-up gets the exact passage, not the whole policy again.' },
     { action: 'restricted', label: 'What about salary bands?', caption: 'Search respects permissions: restricted sources are never used.' },
-    { action: 'access', label: 'I’ve lost VPN access', caption: 'The assistant moves from answer to action and prepares a ticket.' },
-    { action: 'confirm:ticket', label: 'Confirm', caption: 'A person approves before anything is created.' },
+    ...knowledgeAct(c, { action: 'access', label: 'I’ve lost VPN access', caption: 'The assistant moves from answer to action and prepares a ticket.' }),
   ],
 };
+
+/** The walkthrough's last act: a ticket when tickets are on, otherwise a meeting with IT when meetings are on, otherwise none. */
+function knowledgeAct(c: DemoContext | undefined, ticket: TourStep): TourStep[] {
+  if (!c || has(c, 'tickets')) return [ticket, { action: 'confirm:ticket', label: 'Confirm', caption: 'A person approves before anything is created.' }];
+  if (has(c, 'meetings')) return [
+    { action: 'meeting', label: 'Book a meeting with IT', caption: 'The assistant moves from answer to action and checks the IT calendar.' },
+    { action: 'meet:0', label: itTimes[0], caption: 'A free slot from the sample calendar.' },
+    { action: 'confirm:meeting', label: 'Confirm', caption: 'A person approves before the invite goes out.' },
+  ];
+  return [];
+}
 
 const reactivation: Script = {
   greeting: c => `${c.assistantName} is ready. I can find ${c.client.name}’s past ${vocab[c.client.kind].person}s worth contacting and draft follow-ups for your approval.`,

@@ -14,7 +14,8 @@ export { summaryOf } from './Enquiry';
 import type { Sandbox } from './model';
 import { configKey, fresh, initialData, sandboxTour, SandboxBody, tracesOf, type PlaygroundData } from './Playground';
 import { failedStep, type SandboxContext } from './sandbox';
-import { sceneFor, storyFor, valueFor, type Story, type Value } from './story';
+import { scenarioOf, track } from './scenarios';
+import { sceneFor, storyFor, valueFor, type Story, type Value, type Visual } from './story';
 import { reduceMotion } from './ui';
 import { brandFor, brandStyle } from './clientBrand';
 import { Calendar, ConfirmInline, ConfirmModal, DoneCard, OptionCards, PolicyCard, ProfilePanel } from './Widgets';
@@ -55,7 +56,7 @@ function ExperienceInner({ onClose, t, client, clientName, caps, saved, onSave, 
   const key = configKey(t, client, caps, true, assistant);
   const [data, setDataRaw] = useState<PlaygroundData>(() => initialData(x, assistant, saved, key));
   const dataRef = useRef(data);
-  const setData = (next: PlaygroundData) => { dataRef.current = next; setDataRaw(next); onSave({ key, data: next }); };
+  const setData = (raw: PlaygroundData) => { const next = track(dataRef.current, raw); dataRef.current = next; setDataRaw(next); onSave({ key, data: next }); };
   const [stage, setStage] = useState<Act>(tracesOf(data).length ? 'try' : 'scene');
   const [tech, setTech] = useState(false);
   const [failNext, setFailNext] = useState(false);
@@ -121,7 +122,8 @@ function ExperienceInner({ onClose, t, client, clientName, caps, saved, onSave, 
     return () => clearTimeout(id);
   }, [tour]);
 
-  const outcome = outcomeOf(t, caps, data);
+  const outcome = outcomeOf(t, caps, data, client);
+  const scenario = scenarioOf({ t, caps, client }, data);
   // A short acknowledgement when the session first reaches a completion, not when it reopens already complete.
   const known = useRef(outcome?.key);
   const [cheer, setCheer] = useState(false);
@@ -198,22 +200,10 @@ function ExperienceInner({ onClose, t, client, clientName, caps, saved, onSave, 
               <button type="button" className="btn-primary xp-cta" onClick={begin} autoFocus>Let’s begin <ArrowRight size={18}/></button>
             </div>
           </div>}
-          {stage === 'outcome' && <div className="xp-outcome v30">
-            <div className="xp-impact-grid">
-              <div className="xp-impact-art">
-                <small className="xp-eyebrow">What happened</small>
-                <h2>{outcome ? value.happened : 'Nothing is complete yet.'}</h2>
-                {outcome && <p className="xp-impact-sub">{outcome.headline}</p>}
-                <div className="xp-artifact" ref={artRef}><ArtifactView x={x} d={data}/></div>
-              </div>
-              {outcome ? <div className="xp-impact-copy">
-                <small className="xp-eyebrow">What the business receives</small>
-                <ul className="xp-receives">{value.receives.map(([lead, rest]) => <li key={lead}><Check size={16} aria-hidden="true"/><span><strong>{lead}</strong>{rest}</span></li>)}</ul>
-                <small className="xp-eyebrow">Why it matters</small>
-                <p className="xp-why"><mark>{value.why[0]}</mark>{value.why[1]}</p>
-                <p className="xp-impact-note">From your session in the sandbox. Every record is simulated.</p>
-              </div> : <p className="xp-impact-copy">Go back to the product to finish an action.</p>}
-            </div>
+          {stage === 'outcome' && <div className="xp-outcome imp31">
+            <h2>{outcome ? value.happened : 'Nothing is complete yet.'}</h2>
+            <div className="imp31-artifact" ref={artRef}><ArtifactView x={x} d={data}/></div>
+            {outcome ? <p className="imp31-value"><mark>{value.impact[0]}</mark>{value.impact[1]}</p> : <p className="imp31-value">Go back to the product to finish the scenario.</p>}
             <button type="button" className="btn-primary" onClick={() => setStage('compare')} autoFocus>See the comparison <ArrowRight size={17}/></button>
           </div>}
           {stage === 'compare' && <div className="xp-outcome v28 compare v30">
@@ -226,6 +216,7 @@ function ExperienceInner({ onClose, t, client, clientName, caps, saved, onSave, 
             <span className="xp-sandbox-note">Simulation · supported scenarios, no live AI or external actions</span>
             {tour && <span className="xp-tour-status" role="status">{tour.playing ? 'Walkthrough' : 'Paused'} · {Math.min(steps.length, tour.step + 1)} / {steps.length}</span>}
             <div className={'xp-next' + (outcome ? ' ready' : '') + (cheer ? ' cheer' : '')} aria-live="polite">
+              {!outcome && scenario.next && !tour && <span className="xp-scenario"><b>{scenario.steps.filter(y => y.done).length} of {scenario.steps.length}</b> · Next: {scenario.next.label}</span>}
               {outcome && <><span className="xp-next-done"><Check size={14} aria-hidden="true"/>{outcome.label}</span>
                 <button type="button" className="btn-primary xp-impact" onClick={toOutcome}>See the business impact <ArrowRight size={16}/></button></>}
             </div>
@@ -295,26 +286,26 @@ export function BusinessChange({ story, name }: { story: Story; name: string }) 
  * The transformation, illustrated in four parts: the conventional friction, what the solution handles, what the business
  * receives, and what stays with people. Then one sentence of business value. Illustrative; no savings are claimed.
  */
-function Transformation({ story, value, name, clientName }: { story: Story; value: Value; name: string; clientName: string }) {
-  return <section className="tx tx30" aria-label="How the process changes">
-    <div className="tx-lane before">
-      <header><small>Conventional process · illustrative</small><span>{value.friction}</span></header>
-      <ol>{story.before.map((s, i) => { const Icon = iconFor(s); return <li key={s} style={{ ['--i' as string]: i }}>
-        {i > 0 && <span className="tx-wait" aria-hidden="true"><Hourglass size={12}/></span>}
-        <span className="tx-node"><Icon size={18} aria-hidden="true"/></span><b>{s}</b></li>; })}</ol>
+function Transformation({ story, value, name, clientName }: { story: Story; value: Value & Visual; name: string; clientName: string }) {
+  const Start = iconFor(story.before[0]);
+  return <section className="tx31" aria-label="How the process changes">
+    <div className="tx31-row before">
+      <small className="tx31-label">Conventional process</small>
+      <ol className="tx31-flow">{story.before.map((s, i) => { const Icon = iconFor(s); return <li key={s} style={{ ['--i' as string]: i }}>
+        {i > 0 && <span className="tx31-link wait" aria-hidden="true"><Hourglass size={11}/></span>}
+        <span className="tx31-step"><span className="tx31-node"><Icon size={20} aria-hidden="true"/></span><b>{s}</b></span></li>; })}</ol>
     </div>
-    <div className="tx-lane after">
-      <header><small>With the {name}</small><span>Fewer hand-offs, the same people in charge</span></header>
-      <ol>
-        <li style={{ ['--i' as string]: 0 }}><span className="tx-node"><MessageSquareText size={18} aria-hidden="true"/></span><b>{story.after[0] ?? story.before[0]}</b></li>
-        <li className="tx-app" style={{ ['--i' as string]: 1 }}><span className="tx-node app"><Sparkles size={18} aria-hidden="true"/></span><b>The solution handles</b>
-          <span className="tx-absorbed">{value.handles.map(m => <i key={m}><Check size={11} aria-hidden="true"/>{m}</i>)}</span></li>
-        <li className="tx-result" style={{ ['--i' as string]: 2 }}><span className="tx-node result"><BadgeCheck size={18} aria-hidden="true"/></span><b>The business receives</b><span className="tx-what">{value.outcome}</span></li>
-        <li className="tx-person" style={{ ['--i' as string]: 3 }}><span className="tx-node person"><UserRound size={18} aria-hidden="true"/></span><b>People stay responsible</b><span className="tx-what">{story.human}</span></li>
+    <div className="tx31-row after">
+      <small className="tx31-label" title={name}>With the proposed solution</small>
+      <ol className="tx31-flow">
+        <li style={{ ['--i' as string]: 0 }}><span className="tx31-step"><span className="tx31-node"><Start size={20} aria-hidden="true"/></span><b>{story.before[0]}</b></span></li>
+        <li className="via" style={{ ['--i' as string]: 1 }}><span className="tx31-link solid" aria-hidden="true"/><span className="tx31-via"><Sparkles size={13} aria-hidden="true"/>Handled by the assistant</span><span className="tx31-link solid" aria-hidden="true"/></li>
+        <li className="result" style={{ ['--i' as string]: 2 }}><span className="tx31-step"><span className="tx31-node result"><BadgeCheck size={22} aria-hidden="true"/></span><b>{value.result}</b></span></li>
       </ol>
     </div>
-    <p className="tx-value"><strong>{value.value}</strong></p>
-    <p className="tx-note">The conventional process is illustrative, not a measurement of {clientName}’s current workflow. No time or cost savings are claimed.</p>
+    <p className="tx31-person"><UserRound size={15} aria-hidden="true"/>{value.person}</p>
+    <p className="tx31-gain">{value.gain.split(/(?<=\.)\s+/).map(x => <span key={x}>{x}</span>)}</p>
+    <p className="tx31-note">Illustrative, not a measurement of {clientName}’s current workflow.</p>
   </section>;
 }
 

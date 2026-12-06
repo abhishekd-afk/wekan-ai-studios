@@ -261,4 +261,22 @@ const values: Record<string, Value> = {
     friction: 'Requests arrive by email, incomplete, and someone has to find the approver', handles: ['Validates the request', 'Finds the approver', 'Records each decision'],
     outcome: 'A decided, tracked request', value: 'Requests arrive complete and reach the right approver, who still makes every decision.' },
 };
-export const valueFor = (t: Template, caps: string[]): Value => values[keyOf(t, caps)] ?? values.knowledge;
+/**
+ * The visual impact and comparison screens: one value statement (emphasis, rest), the result the new process ends in,
+ * the people who stay responsible and one closing line. Qualitative only; no savings or performance is claimed.
+ */
+export type Visual = { impact: [string, string]; result: string; person: string; gain: string };
+const visuals: Record<string, Visual> = {
+  consult: { impact: ['The advisor receives a qualified customer', ' with their requirements already captured.'], result: 'Qualified consultation', person: 'Advisors give the advice and recommend the plan.', gain: 'Less repetitive enquiry handling. More focus on customer consultations.' },
+  leads: { impact: ['The team receives a qualified, booked visitor', ' with their needs already captured.'], result: 'Booked appointment', person: 'Staff run the visit and handle the exceptions.', gain: 'Fewer back-and-forth messages. More time with customers.' },
+  policy: { impact: ['The advisor receives an answer they can cite', ', with the follow-up already prepared.'], result: 'Cited answer', person: 'Advisors confirm the wording and approve follow-ups.', gain: 'Less searching mid-call. More answers advisors can stand behind.' },
+  knowledge: { impact: ['The employee receives an answer they can check', ', and the next step is already raised.'], result: 'Answer and next step', person: 'Document owners keep approvals and judgement calls.', gain: 'Less searching and waiting. More answers people can trust.' },
+  data: { impact: ['The rep receives an answer from the data itself', ', ready to send.'], result: 'Grounded answer', person: 'Specialists handle the exceptions.', gain: 'Fewer internal hand-offs. More replies grounded in the data.' },
+  shopify: { impact: ['The store receives a ready cart', ' built from what the shopper asked for.'], result: 'Cart ready for checkout', person: 'The team keeps refunds and exceptions.', gain: 'Less waiting for answers. More help while shoppers decide.' },
+  reactivation: { impact: ['The team receives consented, personal follow-ups', ' ready to approve.'], result: 'Approved follow-ups', person: 'A person approves every batch.', gain: 'Less list work by hand. More relevant, consented outreach.' },
+  onboarding: { impact: ['Staff receive a validated checklist', ' with only the exceptions flagged.'], result: 'Validated checklist', person: 'Staff decide every exception.', gain: 'Less checking page by page. More attention on the exceptions.' },
+  briefing: { impact: ['Leaders receive the week’s changes', ' with the unusual days flagged.'], result: 'Weekly briefing', person: 'People decide what the flags mean.', gain: 'Less assembling reports. More time on what changed.' },
+  quote: { impact: ['The coordinator receives a priced, checked quotation', ' ready for review.'], result: 'Draft quotation', person: 'Managers approve discounts; nothing is sent automatically.', gain: 'Less building quotes line by line. More time for customers.' },
+  requests: { impact: ['The approver receives a complete request', ', routed to them automatically.'], result: 'Decided request', person: 'Approvers make every decision.', gain: 'Less chasing approvals. More visibility into every request.' },
+};
+export const valueFor = (t: Template, caps: string[]): Value & Visual => ({ ...(values[keyOf(t, caps)] ?? values.knowledge), ...(visuals[keyOf(t, caps)] ?? visuals.knowledge) });

@@ -147,6 +147,8 @@ export type Project = {
   /** The client's requested changes being described, and the revisions already applied (see revision.ts). */
   revision?: import('./revision').RevisionDraft;
   revisions?: import('./revision').RevisionRecord[];
+  /** After Confirm changes: the affected sections the agency reviews, in order, before the revised proposal is shared. */
+  revisionReview?: RevisionReview;
   origin?: 'onboarding' | 'workspace' | 'template' | 'demo' | 'earlier';
 };
 export type Account = { method: 'google-simulated' | 'local'; name: string; email?: string; owner?: string; at: string };
@@ -448,6 +450,40 @@ export function stepDone(state: Workspace, p: Project, phase: Phase, step: strin
   return false;
 }
 
+export type ReviewStep = 'solutions' | 'scope' | 'economics' | 'proposal';
+/** `priced` is when the agency generated the proposal from Economics during this review. */
+export type RevisionReview = { at: string; version: number; steps: ReviewStep[]; kinds: string[]; priced?: string };
+export const reviewLabel: Record<ReviewStep, string> = { solutions: 'Solution', scope: 'Scope', economics: 'Economics', proposal: 'Proposal' };
+const reviewNext: Record<ReviewStep, string> = { solutions: 'Review the revised solution', scope: 'Confirm the revised scope', economics: 'Review the revised economics', proposal: 'Share the revised proposal' };
+export const reviewPhase = (s: ReviewStep): Phase => s === 'solutions' || s === 'scope' ? 'discover' : 'sell';
+
+/**
+ * Where the agency is in reviewing a confirmed revision. Steps complete in order only: a step done out of turn doesn't count.
+ * The solution and scope must be confirmed again after the revision; economics once the proposal is regenerated from them.
+ */
+export function reviewOf(state: Workspace, p: Project) {
+  const r = p.revisionReview;
+  if (!r) return undefined;
+  const x = latestProposal(p);
+  const raw: Record<ReviewStep, boolean> = {
+    solutions: Boolean(p.solutionsConfirmed && p.solutionsConfirmed >= r.at),
+    scope: Boolean(p.designed && p.designed.at >= r.at && p.designed.scope === scopeFingerprint(state, p)),
+    economics: Boolean(r.priced && x && proposalCurrent(state, p, x)),
+    proposal: Boolean(x?.sharedAt && x.sharedAt >= r.at && proposalCurrent(state, p, x)),
+  };
+  let ok = true;
+  const steps = r.steps.map(id => { ok = ok && raw[id]; return { id, done: ok }; });
+  const next = steps.find(y => !y.done)?.id;
+  return { ...r, steps, next, label: next ? reviewNext[next] : undefined };
+}
+/** The earlier review step still open when the agency acts on `step`, if any. */
+export function reviewBlocks(state: Workspace, p: Project, step: ReviewStep) {
+  const rv = reviewOf(state, p);
+  if (!rv?.next || !rv.steps.some(y => y.id === step)) return undefined;
+  const order = rv.steps.map(y => y.id);
+  return order.indexOf(rv.next) < order.indexOf(step) ? rv.next : undefined;
+}
+
 /** The phase and step to resume, and the action waiting there. `open` is the number of discovery questions still unanswered. */
 export function projectNext(state: Workspace, p: Project): { phase: Phase; step: string; label: string } {
   const done = phaseDone(state, p);
@@ -465,6 +501,8 @@ export function projectNext(state: Workspace, p: Project): { phase: Phase; step:
     const open = client ? openQuestions(baseFacts(client), { ...client.answers, ...p.answers }, works.map(w => ({ templateId: w.templateId, caps: w.config.capabilities, systems: w.config.systems })), p.skipped) : [];
     return open.length ? { phase: 'discover', step: 'questions', label: 'Answer a few questions' } : { phase: 'discover', step: 'understanding', label: 'Check what we learned' };
   }
+  const rv = works.length ? reviewOf(state, p) : undefined;
+  if (rv?.next && !done.sell) return { phase: reviewPhase(rv.next), step: rv.next, label: rv.label! };
   if (!works.length || !p.solutionsConfirmed) return { phase: 'discover', step: 'solutions', label: 'Choose the solution' };
   if (!done.discover) return { phase: 'discover', step: 'scope', label: p.designed ? 'Confirm the changed scope' : 'Confirm the scope' };
   if (!done.sell) {
