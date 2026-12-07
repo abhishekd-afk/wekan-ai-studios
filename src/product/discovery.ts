@@ -56,13 +56,52 @@ export const needs = [
 
 const bookingTech = /calendly|acuity|fresha|vagaro|booksy|setmore|simplybook|square appointments|mindbody|zocdoc|opentable|resy|cal\.com|hubspot meetings/i;
 
+const quoteMax = 140;
+const sep = ' · ';
+
+/** Pieces of `s` split after the boundary pattern, with their offsets. */
+function pieces(s: string, boundary: RegExp) {
+  const out: { at: number; text: string }[] = [];
+  let at = 0;
+  for (const m of s.matchAll(boundary)) { const end = (m.index ?? 0) + m[0].length; out.push({ at, text: s.slice(at, end) }); at = end; }
+  out.push({ at, text: s.slice(at) });
+  return out.filter(p => p.text.trim());
+}
+
+/**
+ * The evidence around a match: the whole sentence it sits in, taken from the one page segment that contains it (a heading,
+ * a link or a sentence of copy), never a run of navigation labels. A long sentence is cut at clause boundaries, and only a
+ * single overlong clause is cut at word boundaries. Every cut is marked with an ellipsis.
+ */
 function quoteAround(text: string, match: RegExpExecArray) {
-  const start = Math.max(0, match.index - 60);
-  const end = Math.min(text.length, match.index + match[0].length + 60);
-  let raw = text.slice(start, end);
-  if (start > 0) raw = raw.replace(/^\S*\s+/, '');
-  if (end < text.length) raw = raw.replace(/\s+\S*$/, '');
-  return (start > 0 ? '…' : '') + raw.replace(/\s+/g, ' ').trim() + (end < text.length ? '…' : '');
+  const at = match.index, end = at + match[0].length;
+  const before = text.lastIndexOf(sep, at);
+  const s0 = before < 0 ? 0 : before + sep.length;
+  const after = text.indexOf(sep, end);
+  const seg = text.slice(s0, after < 0 ? text.length : after);
+  const m0 = at - s0, m1 = end - s0;
+  const sentence = pieces(seg, /[.!?]+(?=\s|$)/g).find(p => m0 < p.at + p.text.length) ?? { at: 0, text: seg };
+  const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
+  if (tidy(sentence.text).length <= quoteMax) return tidy(sentence.text);
+  const clauses = pieces(sentence.text, /[,;:–—](?=\s)/g);
+  const local0 = m0 - sentence.at, local1 = m1 - sentence.at;
+  let lo = clauses.findIndex(c => local0 < c.at + c.text.length);
+  let hi = clauses.findIndex(c => local1 <= c.at + c.text.length);
+  if (lo < 0) lo = 0; if (hi < lo) hi = lo;
+  const span = (a: number, b: number) => tidy(clauses.slice(a, b + 1).map(c => c.text).join(''));
+  if (span(lo, hi).length > quoteMax) {
+    const s = sentence.text, from = Math.max(0, local0 - 50), to = Math.min(s.length, local1 + 50);
+    let raw = s.slice(from, to);
+    if (from > 0) raw = raw.replace(/^\S*\s+/, '');
+    if (to < s.length) raw = raw.replace(/\s+\S*$/, '');
+    return (from > 0 ? '…' : '') + tidy(raw).replace(/[,;:–—]$/, '') + (to < s.length ? '…' : '');
+  }
+  while (true) {
+    if (hi + 1 < clauses.length && span(lo, hi + 1).length <= quoteMax) hi++;
+    else if (lo > 0 && span(lo - 1, hi).length <= quoteMax) lo--;
+    else break;
+  }
+  return (lo > 0 ? '…' : '') + span(lo, hi).replace(/[,;:–—]$/, '') + (hi < clauses.length - 1 ? '…' : '');
 }
 
 const negated = /\b(no|not|never|don'?t|doesn'?t|do not|does not|without|already (have|handled))\b/i;
@@ -105,7 +144,7 @@ export function textEvidence(text: string, source: 'note' | 'answer' | 'file'): 
   const out: Evidence[] = [];
   for (const s of signals) {
     const match = s.pattern.exec(clean);
-    if (match) out.push({ templateId: s.template, label: s.label, quote: '“' + quoteAround(clean, match).replace(/^…|…$/g, '') + '”', source, weight: s.weight + 2 });
+    if (match) out.push({ templateId: s.template, label: s.label, quote: '“' + quoteAround(clean, match) + '”', source, weight: s.weight + 2 });
   }
   return out;
 }
@@ -347,6 +386,6 @@ export function findingsFor(facts: ClientFacts): SiteFinding[] {
   for (const m of rank(facts)) for (const r of m.reasons) if (r.source === 'site' && (seen.get(r.label)?.weight ?? -1) < r.weight) seen.set(r.label, { weight: r.weight, template: r.templateId, quote: r.quote });
   return [
     ...(about ? [{ title: 'What ' + (facts.name.trim() || 'they') + ' does', text: about, source, url, icon: 'business' as const }] : []),
-    ...[...seen].sort((a, b) => b[1].weight - a[1].weight).map(([label, v]) => ({ title: label, text: '“' + v.quote.replace(/^…|…$/g, '').replace(/^[\s·|]+|[\s·|]+$/g, '').slice(0, 110) + '”', source, url, icon: iconFor[v.template] ?? 'note' })),
+    ...[...seen].sort((a, b) => b[1].weight - a[1].weight).map(([label, v]) => ({ title: label, text: '“' + v.quote.replace(/^[\s·|]+|[\s·|]+$/g, '') + '”', source, url, icon: iconFor[v.template] ?? 'note' })),
   ];
 }

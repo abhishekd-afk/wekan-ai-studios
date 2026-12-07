@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Bot, Check, ChevronRight, CircleAlert, CircleDashed, Hand, KeyRound, Maximize2, Minus, MousePointer2, Pause, Plus, Server, ShieldCheck, Sparkles, User, Database, MonitorSmartphone, X } from 'lucide-react';
+import { Bot, Check, ChevronRight, CircleAlert, CircleDashed, Hand, KeyRound, Maximize2, Minus, MousePointer2, Pause, Plus, Server, ShieldCheck, BadgeCheck, User, Database, MonitorSmartphone, X } from 'lucide-react';
 import { defaultValue, enabledCapabilities, requiredIntegrations, type Capability, type Integration, type Template } from './catalogue';
 import { sampleMessagesFor } from './samples';
 import type { Trace, TraceStep } from './conversation';
@@ -86,7 +86,7 @@ function Journey({ t, caps, clientName, picked, pick, onView, onInteract, ...pro
       <section className="jm-stage jm-outcome">
         <h4>Outcome</h4>
         <button type="button" className={'d-node jm-card jm-win' + sel('outcome')} aria-pressed={picked === 'outcome'} onClick={() => pick({ id: 'outcome', title: t.value.label, detail: [{ label: 'Outcome', value: t.outcome }, ...(props.artifact ? [] : [{ label: 'Benefit', value: benefit + ' (illustrative)' }]), { label: 'Before', value: t.problem }] })}>
-          <span className="jm-icon"><Sparkles size={20}/></span>
+          <span className="jm-icon"><BadgeCheck size={20}/></span>
           <span className="jm-text"><small>{props.artifact ? 'Result' : t.value.label + ' · illustrative'}</small><strong>{benefit}</strong></span>
         </button>
         <p className="jm-result">{t.outcome}</p>

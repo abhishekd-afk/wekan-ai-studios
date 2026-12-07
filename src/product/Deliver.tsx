@@ -38,7 +38,8 @@ export function Deliver(x: PW) {
   if (x.step === 'review') return <section className="p27-page deliver27">{head(<>Try the built solution as {x.client.name} will</>, 'This is the tested build in a test environment with sample data. Approving it unlocks deployment.')}
     {gate}<Preview w={x.w} t={x.t} client={x.client} change={change} go={goStage}/></section>;
   if (x.step === 'deploy') {
-    const blocked = !ready ? `Production needs ${x.client.name}’s approval of the current proposal. Development and Staging stay open.` : !previewed(x.w) ? 'Review and approve the tested build first.' : undefined;
+    const blocked = !ready ? <>Production needs {x.client.name}’s approval of the current proposal. Development and Staging stay open. <a className="btn-link sm" href={x.href('sell', 'approval')}>Open approval</a></>
+      : !previewed(x.w) ? <>Review and approve the tested build first. <a className="btn-link sm" href={x.href('deliver', 'review')}>Open review</a></> : undefined;
     return <section className="p27-page deliver27">{head(<>Ship the approved version</>, 'Deployment follows the real sequence and stops cleanly at the step that fails.')}
       <Deploy w={x.w} t={x.t} change={change} go={goStage} focus={x.query.get('focus') ?? undefined} blocked={blocked}/>
       <p className="fine">Development and Staging are prototype environments: NitroCloud documents a production deployment flow, not separate staging environments.</p></section>;

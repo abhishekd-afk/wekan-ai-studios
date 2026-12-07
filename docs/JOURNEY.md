@@ -1,3 +1,5 @@
+> **Historical (superseded 6 Dec 2026).** This describes an earlier six-stage journey with an inbox and a right-hand context panel. The current structure (five destinations; projects in Discovery, Proposal, Implementation and Operations) is in [CLAUDE.md](../CLAUDE.md), [PRODUCT.md](../PRODUCT.md) and [DESIGN.md](../DESIGN.md).
+
 # Navigation, journey and dependencies (source of truth)
 
 **Global navigation (stable):** Overview · Clients · Projects · Templates · Inbox · Settings. NitroStack administration is a separate portal.

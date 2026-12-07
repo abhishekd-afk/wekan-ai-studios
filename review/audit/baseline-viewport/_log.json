@@ -1,0 +1,223 @@
+[
+ {
+  "k": "demo projects",
+  "v": [
+   {
+    "id": "p-lark-onboarding",
+    "name": "Onboarding & Documentation Desk\nLark & Co.\nImplementation · "
+   },
+   {
+    "id": "p-fieldnote-leads",
+    "name": "Lead Qualification & Booking Desk\nFieldnote Studio\nProposal "
+   },
+   {
+    "id": "juniper-reactivation",
+    "name": "Follow-up & Reactivation Engine\nJuniper Dental\nProposal v1 ·"
+   },
+   {
+    "id": "northwind-ops",
+    "name": "Knowledge & Action Assistant + Business Briefing Assistant\nN"
+   },
+   {
+    "id": "p-harbor-requests",
+    "name": "Request & Approval Desk\nHarbor Works\nRunning"
+   },
+   {
+    "id": "p-fernwood-shopify",
+    "name": "Shopify ChatGPT Shopping App\nFernwood Outdoor\nRunning"
+   }
+  ]
+ },
+ {
+  "k": "demo clients",
+  "v": [
+   "fernwood",
+   "harbor",
+   "fieldnote",
+   "lark",
+   "juniperdental",
+   "northwind"
+  ]
+ },
+ {
+  "k": "home metrics",
+  "v": [
+   {
+    "sel": "h1, h2, .sidebar a, .btn-primary, .side-new, .sample-note",
+    "text": "New project",
+    "fs": "15px",
+    "fw": "650",
+    "lh": "22.5px",
+    "ls": "normal",
+    "color": "rgb(28, 21, 17)",
+    "bg": "rgb(255, 255, 255)",
+    "tt": "none",
+    "w": 203,
+    "h": 46,
+    "transition": "border-color 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.15s cubi"
+   },
+   {
+    "sel": "h1, h2, .sidebar a, .btn-primary, .side-new, .sample-note",
+    "text": "Home",
+    "fs": "14.5px",
+    "fw": "600",
+    "lh": "21.75px",
+    "ls": "normal",
+    "color": "rgb(28, 21, 17)",
+    "bg": "rgb(237, 235, 229)",
+    "tt": "none",
+    "w": 203,
+    "h": 42,
+    "transition": "all"
+   },
+   {
+    "sel": "h1, h2, .sidebar a, .btn-primary, .side-new, .sample-note",
+    "text": "Clients",
+    "fs": "14.5px",
+    "fw": "400",
+    "lh": "21.75px",
+    "ls": "normal",
+    "color": "rgb(74, 73, 69)",
+    "bg": "rgba(0, 0, 0, 0)",
+    "tt": "none",
+    "w": 203,
+    "h": 42,
+    "transition": "all"
+   },
+   {
+    "sel": "h1, h2, .sidebar a, .btn-primary, .side-new, .sample-note",
+    "text": "Projects",
+    "fs": "14.5px",
+    "fw": "400",
+    "lh": "21.75px",
+    "ls": "normal",
+    "color": "rgb(74, 73, 69)",
+    "bg": "rgba(0, 0, 0, 0)",
+    "tt": "none",
+    "w": 203,
+    "h": 42,
+    "transition": "all"
+   },
+   {
+    "sel": "h1, h2, .sidebar a, .btn-primary, .side-new, .sample-note",
+    "text": "Templates",
+    "fs": "14.5px",
+    "fw": "400",
+    "lh": "21.75px",
+    "ls": "normal",
+    "color": "rgb(74, 73, 69)",
+    "bg": "rgba(0, 0, 0, 0)",
+    "tt": "none",
+    "w": 203,
+    "h": 42,
+    "transition": "all"
+   },
+   {
+    "sel": "h1, h2, .sidebar a, .btn-primary, .side-new, .sample-note",
+    "text": "Billing",
+    "fs": "14.5px",
+    "fw": "400",
+    "lh": "21.75px",
+    "ls": "normal",
+    "color": "rgb(74, 73, 69)",
+    "bg": "rgba(0, 0, 0, 0)",
+    "tt": "none",
+    "w": 203,
+    "h": 42,
+    "transition": "all"
+   }
+  ]
+ },
+ {
+  "k": "FAIL template-explore",
+  "v": "locator.click: Timeout 7000ms exceeded."
+ },
+ {
+  "k": "project 0 resume url",
+  "v": "http://127.0.0.1:5173/#/demo/projects/p-lark-onboarding/deliver/review"
+ },
+ {
+  "k": "project 1 resume url",
+  "v": "http://127.0.0.1:5173/#/demo/projects/p-fieldnote-leads/sell/economics"
+ },
+ {
+  "k": "project 2 resume url",
+  "v": "http://127.0.0.1:5173/#/demo/projects/juniper-reactivation/sell/approval"
+ },
+ {
+  "k": "project 3 resume url",
+  "v": "http://127.0.0.1:5173/#/demo/projects/northwind-ops/discover/scope"
+ },
+ {
+  "k": "project 4 resume url",
+  "v": "http://127.0.0.1:5173/#/demo/projects/p-harbor-requests/live/overview"
+ },
+ {
+  "k": "project 5 resume url",
+  "v": "http://127.0.0.1:5173/#/demo/projects/p-fernwood-shopify/live/overview"
+ },
+ {
+  "k": "mobile overflowX home",
+  "v": 0
+ },
+ {
+  "k": "mobile overflowX projects",
+  "v": 0
+ },
+ {
+  "k": "mobile overflowX templates",
+  "v": 0
+ },
+ {
+  "k": "mobile overflowX billing",
+  "v": 0
+ },
+ {
+  "k": "mobile overflowX economics",
+  "v": 0
+ },
+ {
+  "k": "mobile overflowX live",
+  "v": 0
+ },
+ {
+  "k": "mobile overflowX deploy",
+  "v": 0
+ },
+ {
+  "k": "mobile overflowX scope",
+  "v": 0
+ },
+ {
+  "k": "compact overflowX home",
+  "v": 0
+ },
+ {
+  "k": "compact overflowX projects",
+  "v": 0
+ },
+ {
+  "k": "compact overflowX templates",
+  "v": 0
+ },
+ {
+  "k": "compact overflowX billing",
+  "v": 0
+ },
+ {
+  "k": "compact overflowX economics",
+  "v": 0
+ },
+ {
+  "k": "compact overflowX live",
+  "v": 0
+ },
+ {
+  "k": "compact overflowX deploy",
+  "v": 0
+ },
+ {
+  "k": "compact overflowX scope",
+  "v": 0
+ }
+]

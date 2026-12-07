@@ -28,13 +28,14 @@ export function useLoop(ref: RefObject<Element>) {
   return { running: !still && !paused && visible && shown, paused, still, setPaused };
 }
 
-/** An illustration with its own small pause control (WCAG 2.2.2). The control is hidden when motion is reduced, since nothing moves. */
+/** An illustration with a pause control (WCAG 2.2.2) that stays out of sight until it receives keyboard focus. There is none
+ *  when motion is reduced, since nothing moves. */
 function Looping({ className, label, children, extra }: { className: string; label: string; children: (running: boolean) => ReactNode; extra?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const loop = useLoop(ref);
   return <span ref={ref} className={'ill ' + className + (loop.running ? '' : ' halted') + (extra ? ' ' + extra : '')}>
     {children(loop.running)}
-    {!loop.still && <button type="button" className="ill-toggle" aria-pressed={loop.paused} aria-label={(loop.paused ? 'Play ' : 'Pause ') + label} title={loop.paused ? 'Play animation' : 'Pause animation'} onClick={() => loop.setPaused(!loop.paused)}>{loop.paused ? <Play size={10}/> : <Pause size={10}/>}</button>}
+    {!loop.still && <button type="button" className="ill-toggle reveal-on-focus" aria-pressed={loop.paused} aria-label={(loop.paused ? 'Play ' : 'Pause ') + label} title={loop.paused ? 'Play animation' : 'Pause animation'} onClick={() => loop.setPaused(!loop.paused)}>{loop.paused ? <Play size={10}/> : <Pause size={10}/>}</button>}
   </span>;
 }
 
@@ -46,173 +47,165 @@ export function EnquiryToOutcome({ settled }: { settled: boolean }) {
   return <Looping className="eo-wrap" label="enquiry illustration" extra={settled ? 'settled' : ''}>{() => <EnquiryArt/>}</Looping>;
 }
 
-/** Both objects share one horizontal axis (y = 42) and similar optical weight: a rounded enquiry bubble and a compact app. */
+/**
+ * One loop tells the whole product: a customer types an enquiry, it travels to the assistant, the assistant reads it into
+ * three fields, and an opportunity card assembles itself with a chosen time and a confirmation. The base styles are the
+ * finished frame, so a settled or reduced-motion illustration shows the outcome, still.
+ */
 function EnquiryArt() {
   const id = useId();
-  return <svg className="eo" viewBox="0 0 280 84" role="img" aria-label="A customer enquiry moves into an application and becomes an organised customer profile with a confirmed appointment">
+  const u = (n: string) => 'url(#' + id + n + ')';
+  return <svg className="eo eo2" viewBox="0 0 392 118" role="img" aria-label="A customer enquiry travels to an AI assistant, which turns it into an organised customer card with a confirmed appointment">
     <defs>
-      <linearGradient id={id + 'bubble'} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fffdf8"/><stop offset="1" stopColor="#f6ece0"/></linearGradient>
-      <linearGradient id={id + 'app'} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#ffffff"/><stop offset="1" stopColor="#fbf5ef"/></linearGradient>
-      <filter id={id + 'soft'} x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="3" stdDeviation="3.2" floodColor="#7a4a33" floodOpacity=".12"/></filter>
+      <linearGradient id={id + 'bubble'} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff"/><stop offset="1" stopColor="#fff1e8"/></linearGradient>
+      <linearGradient id={id + 'core'} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ff9a62"/><stop offset=".45" stopColor="#f0603a"/><stop offset="1" stopColor="#e0384f"/></linearGradient>
+      <radialGradient id={id + 'halo'}><stop stopColor="#ff9a76" stopOpacity=".45"/><stop offset="1" stopColor="#ff9a76" stopOpacity="0"/></radialGradient>
+      <filter id={id + 'soft'} x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#8a3a1c" floodOpacity=".14"/></filter>
     </defs>
-    <ellipse className="eo-ground" cx="140" cy="81" rx="118" ry="2.6" fill="#8a5a42" opacity=".07"/>
-    <g className="eo-app" filter={'url(#' + id + 'soft)'}>
-      <rect x="160" y="8" width="98" height="68" rx="14" fill={'url(#' + id + 'app)'} stroke="#ecdccf"/>
-      <path d="M160 23h98" stroke="#f1e5da"/>
-      <circle cx="171" cy="15.5" r="2" fill="#efd9cb"/><circle cx="178" cy="15.5" r="2" fill="#efd9cb"/>
-      <g className="eo-profile">
-        <circle cx="181" cy="41" r="10.5" fill="#fbe6dc"/>
-        <circle cx="181" cy="38" r="3.6" fill="#d98a6c"/>
-        <path d="M173.8 48.2c1.6-4.4 4.4-6.4 7.2-6.4s5.6 2 7.2 6.4" fill="#d98a6c"/>
-      </g>
-      <g className="eo-lines" strokeLinecap="round">
-        <path className="eo-line l1" d="M198 36h44" pathLength="1" stroke="#e7cdbf" strokeWidth="4"/>
-        <path className="eo-line l2" d="M198 45h30" pathLength="1" stroke="#f0e1d7" strokeWidth="4"/>
-      </g>
-      <g className="eo-slots">
-        <rect x="171" y="58" width="22" height="10" rx="4" fill="#f6ebe3"/>
-        <rect className="eo-slot-on" x="198" y="58" width="22" height="10" rx="4" fill="#e9643f"/>
-        <rect x="225" y="58" width="22" height="10" rx="4" fill="#f6ebe3"/>
-      </g>
+    <ellipse cx="196" cy="113" rx="176" ry="3" fill="#8a4a2c" opacity=".08"/>
+    <path className="eo2-path" d="M122 52C146 26 168 26 178 44" fill="none" stroke="#f1b79f" strokeWidth="1.6" strokeDasharray="2 5" strokeLinecap="round"/>
+    <path className="eo2-path out" d="M222 58C236 72 244 72 254 66" fill="none" stroke="#f1b79f" strokeWidth="1.6" strokeDasharray="2 5" strokeLinecap="round"/>
+    <g className="eo2-bubble" filter={u('soft')}>
+      <path d="M32 24h70c9 0 16 7 16 16v22c0 9-7 16-16 16H58l-12 10.5c-1.4 1.2-3.6.2-3.6-1.6V78H32c-9 0-16-7-16-16V40c0-9 7-16 16-16Z" fill={u('bubble')} stroke="#f1d3c3"/>
+      <circle className="eo2-dot d1" cx="49" cy="51" r="4.6" fill="#e8734d"/>
+      <circle className="eo2-dot d2" cx="67" cy="51" r="4.6" fill="#ef8a62"/>
+      <circle className="eo2-dot d3" cx="85" cy="51" r="4.6" fill="#f4a07c"/>
     </g>
-    <g className="eo-bubble" filter={'url(#' + id + 'soft)'}>
-      <path d="M40 16h60c9.4 0 17 7.6 17 17v10c0 9.4-7.6 17-17 17H62l-11.5 10c-1.4 1.2-3.5.2-3.5-1.6V60h-7c-9.4 0-17-7.6-17-17V33c0-9.4 7.6-17 17-17Z" fill={'url(#' + id + 'bubble)'} stroke="#ead8c8"/>
-      <circle className="eo-dot d1" cx="55" cy="38" r="4" fill="#d98a6c"/>
-      <circle className="eo-dot d2" cx="70" cy="38" r="4" fill="#d98a6c"/>
-      <circle className="eo-dot d3" cx="85" cy="38" r="4" fill="#d98a6c"/>
+    <g className="eo2-packet" aria-hidden="true"><rect x="60" y="45" width="16" height="12" rx="4" fill="#e8734d"/><path d="M63 51h10" stroke="#fff" strokeWidth="2" strokeLinecap="round"/></g>
+    <g className="eo2-core">
+      <circle className="eo2-halo" cx="200" cy="52" r="40" fill={u('halo')}/>
+      <circle className="eo2-ring" cx="200" cy="52" r="31" fill="none" stroke="#f3a383" strokeWidth="1.6" strokeDasharray="3 6" strokeLinecap="round"/>
+      <circle cx="200" cy="52" r="23" fill={u('core')} filter={u('soft')}/>
+      <path className="eo2-spark" d="M200 39.5c1.3 6.2 4.4 9.3 10.6 10.6-6.2 1.3-9.3 4.4-10.6 10.6-1.3-6.2-4.4-9.3-10.6-10.6 6.2-1.3 9.3-4.4 10.6-10.6Z" fill="#fff"/>
+      <circle cx="209.5" cy="42.5" r="2" fill="#fff" opacity=".85"/>
     </g>
-    <g className="eo-travel" aria-hidden="true">
-      <circle cx="55" cy="38" r="4" fill="#d98a6c"/><circle cx="70" cy="38" r="4" fill="#d98a6c"/><circle cx="85" cy="38" r="4" fill="#d98a6c"/>
+    {[0, 1, 2].map(i => <rect key={i} className={'eo2-bit b' + i} x="194" y="49" width="12" height="6" rx="3" fill={['#e8734d', '#f2a07c', '#e0384f'][i]} aria-hidden="true"/>)}
+    <g className="eo2-card" filter={u('soft')}>
+      <rect x="254" y="12" width="124" height="92" rx="15" fill="#fff" stroke="#f0dcd0"/>
+      <g className="eo2-person"><circle cx="275" cy="34" r="11" fill="#ffe4d6"/><circle cx="275" cy="31" r="4" fill="#e8734d"/><path d="M267.2 41.6c1.7-4.4 4.6-6.4 7.8-6.4s6.1 2 7.8 6.4" fill="#e8734d"/></g>
+      <path className="eo2-line l1" d="M293 29h56" pathLength="1" stroke="#f0cdbb" strokeWidth="5" strokeLinecap="round"/>
+      <path className="eo2-line l2" d="M293 40h36" pathLength="1" stroke="#f6e1d6" strokeWidth="5" strokeLinecap="round"/>
+      <rect x="266" y="56" width="30" height="18" rx="6" fill="#fbf0e9"/>
+      <rect className="eo2-slot" x="301" y="56" width="30" height="18" rx="6" fill="#ef6a3f"/>
+      <path className="eo2-slot-mark" d="M310 65h12" stroke="#fff" strokeWidth="2.2" strokeLinecap="round"/>
+      <rect x="336" y="56" width="30" height="18" rx="6" fill="#fbf0e9"/>
+      <path d="M266 90h44" stroke="#f6e7de" strokeWidth="5" strokeLinecap="round"/>
     </g>
-    <g className="eo-done">
-      <circle cx="256" cy="10" r="8.5" fill="#e9643f" stroke="#fffaf6" strokeWidth="2.5"/>
-      <path className="eo-check" d="m252.3 10.2 2.6 2.6 4.8-5" pathLength="1" fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"/>
+    <g className="eo2-done">
+      <circle cx="376" cy="14" r="11" fill="#1f9a55" stroke="#fffaf6" strokeWidth="3"/>
+      <path className="eo2-check" d="m371.4 14.2 3.2 3.2 5.8-6.2" pathLength="1" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
     </g>
   </svg>;
 }
 
-type Pose = 'idle' | 'look' | 'write' | 'review' | 'done' | 'think' | 'smile';
-
-/** After the research is finished, a calm decorative cycle: a thoughtful look up, back to the notes, a smile, a small nod, then rest.
- *  It never writes again, so nothing suggests more research is happening. */
-const afterCycle: [Pose, number][] = [['idle', 3200], ['think', 1500], ['review', 1700], ['smile', 1000], ['done', 1100], ['idle', 2600]];
-
 /**
- * A researcher who notes each finding as it appears: a glance at the information, a short written mark, and after the last
- * finding a review, a lifted head, a smile and a nod. Driven by real finding events; it never holds the findings back.
+ * The researcher: a professional in a tailored blazer, holding a tablet with the client's notes. One calm, seamless loop
+ * with two expressions: she looks up, considering what she has read, then looks down to the tablet on her right and
+ * smiles, as if the picture has come together. Decorative; it never holds the findings back. Still (the conclusion) under
+ * reduced motion.
  */
-export function Researcher({ total, seen }: { total: number; seen: number }) {
-  return <Looping className="rs-wrap" label="researcher illustration">{running => <ResearcherArt total={total} seen={seen} running={running}/>}</Looping>;
+export function Researcher() {
+  return <Looping className="rs-wrap rz-wrap" label="researcher illustration">{() => <ResearcherArt/>}</Looping>;
 }
 
-function ResearcherArt({ total, seen, running }: { total: number; seen: number; running: boolean }) {
-  const still = reduceMotion();
-  const [pose, setPose] = useState<Pose>(still ? 'done' : 'idle');
-  const [written, setWritten] = useState(still ? total : 0);
-  const [finished, setFinished] = useState(still);
-  const count = useRef(still ? total : 0);
-  const target = useRef(0);
-  const busy = useRef(false);
-  const timers = useRef<number[]>([]);
-  const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); };
-  const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; };
-  useEffect(() => () => { clear(); busy.current = false; }, []);
-  // Notes are written for real findings even when the loop is paused: the marks are the record, the movement is decoration.
-  function step() {
-    if (count.current >= target.current) {
-      busy.current = false;
-      if (count.current >= total && total > 0) { setPose('review'); later(() => { setPose('done'); setFinished(true); }, 650); }
-      else setPose('idle');
-      return;
-    }
-    busy.current = true;
-    setPose('look');
-    later(() => setPose('write'), 320);
-    later(() => { count.current += 1; setWritten(count.current); }, 560);
-    later(step, 1080);
-  }
-  useEffect(() => {
-    if (still) return;
-    target.current = Math.max(target.current, Math.min(seen, total));
-    if (!busy.current) step();
-  }, [seen, total]);
-  // The decorative cycle runs only after the research is finished, and only while the illustration should move.
-  useEffect(() => {
-    if (!finished || still || !running) return;
-    let i = 0, timer = 0;
-    const next = () => { const [p, ms] = afterCycle[i % afterCycle.length]; setPose(p); i += 1; timer = window.setTimeout(next, ms); };
-    timer = window.setTimeout(next, 2400);
-    return () => clearTimeout(timer);
-  }, [finished, running]);
-  const marks = [0, 1, 2].slice(0, Math.max(1, Math.min(3, total)));
-  const id = useId();
-  return <svg className={'rs pose-' + pose + (finished ? ' finished' : '')} viewBox="0 0 200 232" role="img" aria-label={finished ? 'A friendly researcher has finished their notes and smiles' : 'A friendly researcher notes each finding in a notebook'}>
+function ResearcherArt() {
+  const id = useId().replace(/:/g, '');
+  const u = (n: string) => 'url(#' + id + n + ')';
+  const eye = (cx: number, side: string) => <g className="rz-eye">
+    <clipPath id={id + 'eye' + side}><path d={`M${cx - 7.6} 95Q${cx} 87.2 ${cx + 7.6} 95Q${cx} 101.2 ${cx - 7.6} 95Z`}/></clipPath>
+    <path d={`M${cx - 7.2} 89.6Q${cx} 84.2 ${cx + 7.2} 89.6`} fill="none" stroke="#b97f66" strokeOpacity=".45" strokeWidth="1"/>
+    <path d={`M${cx - 7.6} 95Q${cx} 87.2 ${cx + 7.6} 95Q${cx} 101.2 ${cx - 7.6} 95Z`} fill="#fbf7f3"/>
+    <g clipPath={u('eye' + side)}>
+      <g className="rz-iris">
+        <circle cx={cx} cy="95" r="3.9" fill={u('iris')}/>
+        <circle cx={cx} cy="95" r="1.8" fill="#170f10"/>
+        <circle cx={cx + 1.3} cy="93.6" r=".95" fill="#fff"/>
+      </g>
+      <path className="rz-lid" d={`M${cx - 9} 80H${cx + 9}V95H${cx + 7.6}Q${cx} 87.2 ${cx - 7.6} 95H${cx - 9}Z`} fill={u('lid')}/>
+    </g>
+    <path className="rz-lid" d={`M${cx - 8.2} 95.2Q${cx} 86.6 ${cx + 8.2} 95.2`} fill="none" stroke="#2a1a18" strokeWidth="1.7" strokeLinecap="round"/>
+    <path d={`M${cx - 6} 98.6Q${cx} 101 ${cx + 6} 98.6`} fill="none" stroke="#c28a72" strokeOpacity=".5" strokeWidth=".8" strokeLinecap="round"/>
+  </g>;
+  return <svg className="rs rz" viewBox="0 0 220 250" role="img" aria-label="A researcher in a blazer considers the findings, then looks at her tablet and smiles">
     <defs>
-      <linearGradient id={id + 'fade'} gradientUnits="userSpaceOnUse" x1="0" y1="196" x2="0" y2="232"><stop stopColor="#fff"/><stop offset="1" stopColor="#000"/></linearGradient>
-      <mask id={id + 'm'}><rect width="200" height="232" fill={'url(#' + id + 'fade)'}/></mask>
-      <linearGradient id={id + 'knit'} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#ec9174"/><stop offset="1" stopColor="#e07a5d"/></linearGradient>
+      <linearGradient id={id + 'fade'} gradientUnits="userSpaceOnUse" x1="0" y1="206" x2="0" y2="250"><stop stopColor="#fff"/><stop offset="1" stopColor="#000"/></linearGradient>
+      <mask id={id + 'm'}><rect width="220" height="250" fill={u('fade')}/></mask>
+      <radialGradient id={id + 'skin'} cx=".42" cy=".36" r=".72"><stop stopColor="#f6d8c4"/><stop offset=".62" stopColor="#edc3a8"/><stop offset="1" stopColor="#d9a588"/></radialGradient>
+      <linearGradient id={id + 'lid'} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#efc8ae"/><stop offset="1" stopColor="#e4b497"/></linearGradient>
+      <linearGradient id={id + 'neck'} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#d49c80"/><stop offset=".5" stopColor="#e9bea3"/><stop offset="1" stopColor="#edc6ad"/></linearGradient>
+      <linearGradient id={id + 'hair'} x1="0" y1="0" x2=".4" y2="1"><stop stopColor="#4a3029"/><stop offset=".55" stopColor="#2f1d1a"/><stop offset="1" stopColor="#21141379"/></linearGradient>
+      <linearGradient id={id + 'hairFront'} x1="0" y1="0" x2="1" y2=".6"><stop stopColor="#5b3a30"/><stop offset=".6" stopColor="#3a2420"/><stop offset="1" stopColor="#2a1917"/></linearGradient>
+      <radialGradient id={id + 'iris'} cx=".4" cy=".35" r=".7"><stop stopColor="#8a5a3c"/><stop offset="1" stopColor="#3f2418"/></radialGradient>
+      <linearGradient id={id + 'blazer'} x1="0" y1="0" x2=".2" y2="1"><stop stopColor="#46506a"/><stop offset=".55" stopColor="#343c52"/><stop offset="1" stopColor="#262c3d"/></linearGradient>
+      <linearGradient id={id + 'lapel'} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#56617d"/><stop offset="1" stopColor="#3b435a"/></linearGradient>
+      <linearGradient id={id + 'blouse'} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fffaf4"/><stop offset="1" stopColor="#efe5da"/></linearGradient>
+      <linearGradient id={id + 'screen'} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fffdfa"/><stop offset="1" stopColor="#f3ebe3"/></linearGradient>
+      <radialGradient id={id + 'lip'} cx=".5" cy=".3" r=".8"><stop stopColor="#d4867a"/><stop offset="1" stopColor="#b2645b"/></radialGradient>
+      <filter id={id + 'soft'} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter>
     </defs>
-    <g mask={'url(#' + id + 'm)'}>
-      {/* Torso: a soft coral knit over a cream tee */}
-      <g className="rs-body">
-        <path d="M91.5 108h17v28h-17Z" fill="#e3a888"/>
-        <path d="M40 234c0-46 3-74 17-87 10-9.4 25-14 43-14s33 4.6 43 14c14 13 17 41 17 87Z" fill={'url(#' + id + 'knit)'}/>
-        <path d="M138 142c13 11 19 36 20 92h-16c0-44-1-72-4-92Z" fill="#d8704f" opacity=".22"/>
-        <path d="M87 130.5c3.6 9.6 8 14.5 13 14.5s9.4-4.9 13-14.5c-4-1.4-8.4-2-13-2s-9 .6-13 2Z" fill="#fff4ea"/>
-        <path d="M85 130c4 11.6 9 17.5 15 17.5s11-5.9 15-17.5" fill="none" stroke="#d4694b" strokeWidth="2.6" strokeLinecap="round" opacity=".7"/>
-        <path d="M60 200c4-1.5 7-1.5 10 0M131 200c4-1.5 7-1.5 10 0" stroke="#d8704f" strokeWidth="1.6" strokeLinecap="round" opacity=".35"/>
-      </g>
-      {/* The arm that holds the notebook */}
-      <g className="rs-hold">
-        <path d="M59 150c-10 15-12 33-6 43 3 5 8.6 6 14.6 3.6" fill="none" stroke="#e3805f" strokeWidth="17" strokeLinecap="round"/>
-      </g>
-      {/* An open notebook: written lines on the left page, one new mark per finding on the right */}
-      <g className="rs-book">
-        <g transform="rotate(-7 100 176)">
-          <rect x="62" y="155" width="76" height="47" rx="5" fill="#c96b51"/>
-          <path d="M66 152.5c9-1.6 22-1.6 34 1.5v45.5c-12-3-25-3-34-1.5Z" fill="#fffdf8" stroke="#eadfd2"/>
-          <path d="M100 154c12-3.1 25-3.1 34-1.5v44.5c-9-1.5-22-1.5-34 1.5Z" fill="#fffdf8" stroke="#eadfd2"/>
-          <path d="M71 163h22M71 171h18M71 179h21" stroke="#efe2d6" strokeWidth="2.2" strokeLinecap="round"/>
-          {marks.map(i => <path key={i} className={'rs-mark' + (i < written ? ' on' : '')} d={`M106 ${162.5 + i * 8.5}h${i === 1 ? 15 : 21}`} pathLength="1" stroke="#c39a80" strokeWidth="2.4" strokeLinecap="round"/>)}
-          <path className={'rs-tick' + (finished ? ' on' : '')} d="m118 188.5 3 3 6.2-6.6" pathLength="1" fill="none" stroke="#e9643f" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/>
+    <g mask={u('m')}>
+      {/* Hair that falls behind the shoulders turns with the head */}
+      <path className="rz-turn" d="M66 96C60 58 84 34 112 34s52 24 46 62c-2 22 2 42 10 58-12 7-28 6-38-3H90c-10 9-26 10-38 3 8-16 16-36 14-58Z" fill={u('hair')}/>
+      {/* Blazer, blouse and lapels */}
+      <path d="M26 252c0-48 12-74 40-86l26-9 18 22 18-22 26 9c28 12 40 38 40 86Z" fill={u('blazer')}/>
+      <path d="M92 157 110 206 128 157c-5 6-11 9-18 9s-13-3-18-9Z" fill={u('blouse')}/>
+      <path d="M92 157c4 6 10 9 18 9s14-3 18-9" fill="none" stroke="#e2d4c6" strokeWidth="1.2"/>
+      <path d="M92 157 78 166l20 52 12-12Z" fill={u('lapel')}/>
+      <path d="m128 157 14 9-20 52-12-12Z" fill={u('lapel')}/>
+      <path d="M92 157 78 166l20 52M128 157l14 9-20 52" fill="none" stroke="#6c7896" strokeOpacity=".55" strokeWidth="1"/>
+      <circle cx="104" cy="232" r="2" fill="#20253350"/>
+      {/* Neck, with the shadow the jaw casts */}
+      <path d="M98 124h24v30c0 7-5 12-12 14-7-2-12-7-12-14Z" fill={u('neck')}/>
+      <ellipse cx="110" cy="132" rx="14" ry="7" fill="#b47a60" opacity=".38" filter={u('soft')}/>
+      <path d="M96 158c4 5 9 7.6 14 7.6s10-2.6 14-7.6" fill="none" stroke="#d6b06a" strokeWidth="1.1"/>
+      <circle cx="110" cy="166" r="1.8" fill="#e3bd70"/>
+      {/* The arm and hand holding the tablet */}
+      <path d="M60 186c6 26 22 38 50 38" fill="none" stroke={u('blazer')} strokeWidth="21" strokeLinecap="round"/>
+      <path d="M60 186c6 26 22 38 50 38" fill="none" stroke="#5a6684" strokeOpacity=".35" strokeWidth="1" transform="translate(0 -10)"/>
+      <g className="rz-tablet">
+        <g transform="rotate(-10 140 206)">
+          <rect x="112" y="186" width="58" height="40" rx="7" fill="#232733"/>
+          <rect x="115.5" y="189.5" width="51" height="33" rx="4" fill={u('screen')}/>
+          <rect className="rz-glow" x="115.5" y="189.5" width="51" height="33" rx="4" fill="#ffd9c4" opacity="0"/>
+          <path d="M121 197h26M121 204h34M121 211h20" stroke="#e7d7ca" strokeWidth="3" strokeLinecap="round"/>
+          <circle cx="158" cy="214" r="4.6" fill="#e9643f"/><path d="m155.8 214 1.6 1.6 3-3.2" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
         </g>
-        <path d="M66.5 196.5c-3.4-1.4-4.6-5.8-2-8.2 2.2-2 5.6-1.6 7.6.4l3 3.2c1.4 1.6.8 4-1 4.8-2.4 1-5 .9-7.6-.2Z" fill="#efbb9b"/>
+        <path d="M104 214c4-6 10-8 15-6l6 2c2.4 1 2.6 4 .4 5.2l-4 2.4 5 .6c2.4.4 2.6 3.6.2 4.4l-9 2.6c-6 1.6-12-1-14.6-5.2-1-1.8-.6-4 1-6Z" fill={u('skin')} stroke="#d09c80" strokeWidth=".8"/>
       </g>
-      {/* The writing arm, with a clearly visible pencil */}
-      <g className="rs-arm">
-        <path d="M141 150c10 14 14 32 9.4 42.6-3.4 6.8-12.4 6.4-21.4-.6" fill="none" stroke="#e68767" strokeWidth="17" strokeLinecap="round"/>
-        <g className="rs-hand">
-          <path d="m109.5 179.5 20-23" stroke="#33405a" strokeWidth="3.4" strokeLinecap="round"/>
-          <path d="m127.6 158.6 2.6-3" stroke="#e9643f" strokeWidth="3.4" strokeLinecap="round"/>
-          <path d="m109.5 179.5 1.4-4.6 3.2 2.8Z" fill="#f1d2a8"/>
-          <circle cx="109.9" cy="179" r=".9" fill="#2f2a2c"/>
-          <path d="M115.4 180.6c-1.6-4 .8-8 4.8-8.8l6.2-1c3.6-.4 6 3.2 4.6 6.4-1.2 2.8-3.6 4.6-6.8 5l-4.8.6c-1.8.2-3.4-.6-4-2.2Z" fill="#f1c2a3"/>
-        </g>
-      </g>
-      {/* Neck and head */}
-      <g className="rs-head"><g transform="translate(0 6)">
-        <path d="M63.5 78c-2-28 13.5-44 36.5-44s38.6 16 36.5 44c-.9 12.4-4.2 23-9.5 29.6-2 2.4-5 3.4-8 2.6H81c-3 .8-6-.2-8-2.6C67.7 101 64.4 90.4 63.5 78Z" fill="#2f2a30"/>
-        <ellipse cx="70" cy="80" rx="4.4" ry="6.4" fill="#eab092"/>
-        <ellipse cx="130" cy="80" rx="4.4" ry="6.4" fill="#eab092"/>
-        <path d="M71.5 74c0-21 12.5-32 28.5-32s28.5 11 28.5 32c0 19.6-12.4 33-28.5 33S71.5 93.6 71.5 74Z" fill="#f3c6a8"/>
-        <path d="M69 72c-.4-21.4 13.4-34.6 32.6-34.6 18.4 0 30.8 12.4 30 32.2-6.2-8.4-15.2-13.2-26.4-14.4-8.4 8.2-21.6 13.4-36.2 16.8Z" fill="#2f2a30"/>
-        <path d="M104 41.6c9.4.8 17.4 5.6 21.2 13.6" fill="none" stroke="#4a4249" strokeWidth="2" strokeLinecap="round" opacity=".8"/>
-        <circle cx="130.4" cy="88" r="1.7" fill="#e9643f"/>
-        <g className="rs-face">
-          <path className="rs-brows" d="M82.4 66.6c3.2-2.4 7.4-2.8 10.6-1.2M107 65.4c3.2-1.6 7.4-1.2 10.6 1.2" fill="none" stroke="#3a3034" strokeWidth="1.7" strokeLinecap="round"/>
-          <g className="rs-eyes">
-            <ellipse cx="88" cy="75.5" rx="2.9" ry="3.7" fill="#2a2326"/>
-            <ellipse cx="112" cy="75.5" rx="2.9" ry="3.7" fill="#2a2326"/>
-            <circle cx="89.1" cy="74.2" r="1" fill="#fff"/><circle cx="113.1" cy="74.2" r="1" fill="#fff"/>
-            <path d="M85 73l-1.8-1.2M115 73l1.8-1.2" stroke="#2a2326" strokeWidth="1.2" strokeLinecap="round"/>
+      {/* The head: face, features and front hair turn together */}
+      <g className="rz-turn">
+        <ellipse cx="74.5" cy="98" rx="5" ry="8" fill="#e2b093"/>
+        <ellipse cx="145.5" cy="98" rx="5" ry="8" fill="#e2b093"/>
+        <path d="M110 52c24 0 36.5 18 36.5 42 0 26-16 46-36.5 48-20.5-2-36.5-22-36.5-48 0-24 12.5-42 36.5-42Z" fill={u('skin')}/>
+        <path d="M82 120c6 13 16 21 28 22 12-1 22-9 28-22-7 8-16 12.4-28 12.4S89 128 82 120Z" fill="#c98d70" opacity=".28"/>
+        <circle cx="75.6" cy="108.5" r="2" fill="#e8c47a"/><circle cx="144.4" cy="108.5" r="2" fill="#e8c47a"/>
+        <g className="rz-face">
+          <ellipse className="rz-blush" cx="91" cy="110" rx="7" ry="4" fill="#e8907c" opacity=".2"/>
+          <ellipse className="rz-blush" cx="129" cy="110" rx="7" ry="4" fill="#e8907c" opacity=".2"/>
+          <g className="rz-brows" fill="none" stroke="#33211d" strokeWidth="2.3" strokeLinecap="round">
+            <path d="M88 85.4c5-3.6 10.6-4 16-1.4"/><path d="M116 84c5.4-2.6 11-2.2 16 1.4"/>
           </g>
-          <path d="M100.6 79.6c-1.2 3-1.8 5 .8 5.8" fill="none" stroke="#d69479" strokeWidth="1.4" strokeLinecap="round"/>
-          <ellipse cx="81.5" cy="86.5" rx="4.6" ry="3" fill="#ec8a6f" opacity=".26"/><ellipse cx="118.5" cy="86.5" rx="4.6" ry="3" fill="#ec8a6f" opacity=".26"/>
-          <path className="rs-smile" d="M93.6 91.6c3.8 3 9 3 12.8 0" fill="none" stroke="#a24f3c" strokeWidth="1.8" strokeLinecap="round"/>
-          <path className="rs-hmm" d="M95.5 92.4c2.6-.9 6-.7 8.6.4" fill="none" stroke="#a24f3c" strokeWidth="1.8" strokeLinecap="round"/>
-          <path className="rs-smile-wide" d="M92.6 90.6c4.6 6.4 10.2 6.4 14.8 0-4.8 1.6-10 1.6-14.8 0Z" fill="#fff" stroke="#a24f3c" strokeWidth="1.6" strokeLinejoin="round"/>
+          {eye(96, 'l')}{eye(124, 'r')}
+          <path d="M110 99c-.6 6-1.8 9.6-4 11.8 1.8 1.6 4.4 1.8 6.6.8" fill="none" stroke="#c48a70" strokeWidth="1.3" strokeLinecap="round" opacity=".8"/>
+          <path d="M106.4 112.2c1.2.6 2.4.6 3.4.2M113.4 112.2c-.9.5-2 .6-3 .2" fill="none" stroke="#b7795f" strokeWidth=".9" strokeLinecap="round" opacity=".6"/>
+          <g className="rz-mouth-a">
+            <path d="M101.6 121.2c3-2.4 5.8-2.6 8.4-1.4 2.6-1.2 5.4-1 8.4 1.4-5.6 1.2-11.2 1.2-16.8 0Z" fill="#b5675d"/>
+            <path d="M101.6 121.2c5.6 1.2 11.2 1.2 16.8 0-2.4 3.8-5.4 5.2-8.4 5.2s-6-1.4-8.4-5.2Z" fill={u('lip')}/>
+            <path d="M104.8 124.2c3.2.9 6.4.9 9.6 0" stroke="#fff" strokeOpacity=".28" strokeWidth=".9" fill="none" strokeLinecap="round"/>
+          </g>
+          <g className="rz-mouth-b">
+            <path d="M99.4 119.2c3.6-1 7-.6 10.6.6 3.6-1.2 7-1.6 10.6-.6-6.6 4.6-14.6 4.6-21.2 0Z" fill="#b5675d"/>
+            <path d="M99.4 119.2c6.6 4.6 14.6 4.6 21.2 0-2.4 5.8-6.2 8.2-10.6 8.2s-8.2-2.4-10.6-8.2Z" fill={u('lip')}/>
+            <path d="M102.6 121.4c4.6 2.4 10.2 2.4 14.8 0-1 1.6-3.8 2.8-7.4 2.8s-6.4-1.2-7.4-2.8Z" fill="#fffaf5" opacity=".92"/>
+            <path d="M97.8 118.2c.5.8.6 1.8.2 2.6M122.2 118.2c-.5.8-.6 1.8-.2 2.6" fill="none" stroke="#c28468" strokeWidth=".9" strokeLinecap="round"/>
+          </g>
         </g>
-      </g></g>
+        <path d="M73 100c-6-36 12-58 39-58 26 0 43 20 37.6 52-3.6-15-12-26-24.6-31.6-9.6 9.2-27.6 14.6-44.6 15.6-3 6-5.4 13.6-7.4 22Z" fill={u('hairFront')}/>
+        <path d="M125 62.6c10.4 6.4 18 16.6 22.6 30.4" fill="none" stroke="#7a5446" strokeWidth="1.6" strokeLinecap="round" opacity=".55"/>
+        <path d="M118 50c-10 9-24 15-40 17" fill="none" stroke="#7a5446" strokeWidth="1.3" strokeLinecap="round" opacity=".45"/>
+        <path d="M74.6 84c-3 16-1.6 34 6 48-6-3-10-12-11.4-24-.8-8 1.4-17 5.4-24Z" fill={u('hairFront')}/>
+        <path d="M146 82c3.6 15 2.6 32-4 47 5.8-3.6 9.4-12.6 10.4-24 .6-8-2-16-6.4-23Z" fill={u('hairFront')}/>
+      </g>
     </g>
   </svg>;
 }
@@ -261,7 +254,7 @@ function EmblemArt({ t, caps, ran, client, accent }: { t: Template; caps: string
     <g className="pe-finish">{finish(kind, ran)}</g>
     {client && <g className="pe-client">
       <rect x="50" y="23" width="15" height="15" rx="5" fill={ink}/>
-      <text x="57.5" y="34" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fff" fontFamily="Manrope, Inter, system-ui, sans-serif" aria-hidden="true">{client.trim().charAt(0).toUpperCase()}</text>
+      <text x="57.5" y="34" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fff" aria-hidden="true">{client.trim().charAt(0).toUpperCase()}</text>
     </g>}
   </svg>;
 }

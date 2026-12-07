@@ -1,0 +1,35 @@
+[
+  {
+    "antipattern": "low-contrast",
+    "name": "Low contrast text",
+    "description": "Text does not meet WCAG AA contrast requirements (4.5:1 for body, 3:1 for large text). Increase the contrast between text and background.",
+    "severity": "warning",
+    "category": "quality",
+    "file": "http://127.0.0.1:5173/#/demo/projects",
+    "line": 0,
+    "snippet": "3.2:1 (need 4.5:1) — text #998b81 on #fffaf6",
+    "selector": "button.proto-btn"
+  },
+  {
+    "antipattern": "low-contrast",
+    "name": "Low contrast text",
+    "description": "Text does not meet WCAG AA contrast requirements (4.5:1 for body, 3:1 for large text). Increase the contrast between text and background.",
+    "severity": "warning",
+    "category": "quality",
+    "file": "http://127.0.0.1:5173/#/demo/projects",
+    "line": 0,
+    "snippet": "3.3:1 (need 4.5:1) — text #998b81 on #ffffff (and 3 more)",
+    "selector": "a:nth-of-type(2) > small"
+  },
+  {
+    "antipattern": "cream-palette",
+    "name": "Cream / beige palette",
+    "description": "A warm cream or beige page background has become the default \"tasteful\" AI surface, reached for by reflex. Choose a background that comes from a deliberate palette, not the safe warm off-white.",
+    "severity": "warning",
+    "category": "slop",
+    "file": "http://127.0.0.1:5173/#/demo/projects",
+    "line": 0,
+    "snippet": "cream/beige page background rgb(255, 250, 246)",
+    "selector": "body"
+  }
+]

@@ -1026,6 +1026,14 @@ export function optionsFor(c: Client) {
   return { options: wide && options.length < 5 ? all.slice(0, Math.max(5, options.length)) : options, strong: recommended.length > 0, wide };
 }
 
+/** How much the evidence supports the leading option, for framing copy only: strong (at least one specific signal),
+ *  thin (recommended on weak signals alone, such as a passing mention of documentation) or none. Ranking is unchanged. */
+export function evidenceStrength(c: Client): 'strong' | 'thin' | 'none' {
+  const top = rankedFor(c).recommended[0];
+  if (!top) return 'none';
+  return top.score >= 3 ? 'strong' : 'thin';
+}
+
 /** A measured duration in words, e.g. “2 minutes 14 seconds”. */
 export function formatDuration(ms: number) {
   const s = Math.max(1, Math.round(ms / 1000));

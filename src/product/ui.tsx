@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Check, ChevronDown, WandSparkles, X } from 'lucide-react';
+import { Check, ChevronDown, ClipboardPaste, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 export function Field({ label, hint, children, error }: { label: string; hint?: string; error?: string; children: (id: string) => ReactNode }) {
@@ -99,7 +99,7 @@ export function FillDemo({ onFill, count = 1, label = 'Fill demo data', classNam
   const n = useRef(0);
   const [shown, setShown] = useState(0);
   return <button type="button" className={'fill-demo ' + className} onClick={() => { onFill(n.current % count); n.current++; setShown(n.current); }}>
-    <WandSparkles size={14} aria-hidden="true"/>{label}{count > 1 && shown > 0 && <small>{(shown - 1) % count + 1}/{count}</small>}
+    <ClipboardPaste size={14} aria-hidden="true"/>{label}{count > 1 && shown > 0 && <small>{(shown - 1) % count + 1}/{count}</small>}
   </button>;
 }
 

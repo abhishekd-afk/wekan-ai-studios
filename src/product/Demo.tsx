@@ -1,6 +1,6 @@
 import { EnquiryCard } from './Enquiry';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, Check, CirclePause, CirclePlay, Database, FileText, Link2, Lock, RotateCcw, ShoppingBag, WandSparkles } from 'lucide-react';
+import { ArrowUp, Check, CirclePause, CirclePlay, Database, FileText, Link2, Lock, RotateCcw, ShoppingBag, ClipboardPaste } from 'lucide-react';
 import type { Template } from './catalogue';
 import { act, startDemo, tourFor, type Chip, type DemoClient, type DemoContext, type DemoState, type Msg, type Widget } from './conversation';
 import { ExecutionCanvas, type View } from './Diagram';
@@ -119,7 +119,7 @@ export function Chat({ ctx, state, shown, run, placeholder, compact, immersive, 
     </div>}
     {!typing && !hello && last?.chips && <div className="chips">{last.chips.map(c => <button key={c.action + c.label} onClick={() => run({ action: c.action, label: c.label })}>{c.label}</button>)}</div>}
     <form className="composer" onSubmit={submit}><input value={text} onChange={e => setText(e.target.value)} placeholder={placeholder} aria-label="Type a message"/>
-      {samples.length > 0 && <button type="button" className="fill-mini" title="Fill demo data" aria-label="Fill demo data: type a sample message" onClick={() => { setText(samples[fills.current++ % samples.length]); }}><WandSparkles size={15}/></button>}
+      {samples.length > 0 && <button type="button" className="fill-mini" title="Fill demo data" aria-label="Fill demo data: type a sample message" onClick={() => { setText(samples[fills.current++ % samples.length]); }}><ClipboardPaste size={15}/></button>}
       <button aria-label="Send message" disabled={!text.trim() || typing}><ArrowUp size={16}/></button></form>
   </div>;
 }

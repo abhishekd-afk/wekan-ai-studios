@@ -108,8 +108,8 @@ export function ToolInspector({ t, w }: { t: Template; w: Work }) {
   const needed = requiredIntegrations(t, c.capabilities);
   return <div id="tools" className="tools-panel">
     <h3>MCP tools <small>{caps.length}</small></h3>
-    <table className="tool-table"><thead><tr><th scope="col">Tool</th><th scope="col">Capability</th><th scope="col">Uses</th><th scope="col">Rule</th></tr></thead>
-      <tbody>{caps.map(cap => <tr key={cap.id}><td><code>{cap.tool}</code></td><td>{cap.name}</td><td>{cap.needs ? t.integrations.find(i => i.id === cap.needs)?.name : 'Model only'}</td><td>{cap.consequential ? (c.approval ? 'Confirm first' : <span className="neg">Runs unconfirmed</span>) : 'No confirmation needed'}</td></tr>)}</tbody></table>
+    <table className="bill-table"><thead><tr><th scope="col">Tool</th><th scope="col">Capability</th><th scope="col">Uses</th><th scope="col">Rule</th></tr></thead>
+      <tbody>{caps.map(cap => <tr key={cap.id}><th scope="row"><code>{cap.tool}</code></th><td>{cap.name}</td><td>{cap.needs ? t.integrations.find(i => i.id === cap.needs)?.name : 'Model only'}</td><td>{cap.consequential ? (c.approval ? 'Confirm first' : <span className="neg">Runs unconfirmed</span>) : 'No confirmation needed'}</td></tr>)}</tbody></table>
     <h3>Resources <small>{needed.length}</small></h3>
     {needed.length ? <ul className="resource-list">{needed.map(i => <li key={i.id}><strong>{i.name}</strong><span>{i.scope}</span><Status tone={c.connections[i.id] === 'sandbox' ? 'ok' : 'idle'}>{c.connections[i.id] === 'sandbox' ? 'Sandbox' : 'Not connected'}</Status></li>)}</ul> : <p className="muted">No external resources.</p>}
     <p className="fine">Tool names are the interface the implementation exposes. In this prototype they run against sample data.</p>
@@ -343,7 +343,7 @@ export function Verify({ w, t, client, change, go, focus }: { w: Work; t: Templa
       <div className="checks">
         <h3>Verification</h3>
         <ul className="check-list">{(v?.results ?? verifyChecks.map(name => ({ name, passed: false, actual: '' }))).map(r => <li key={r.name} className={!v ? 'wait' : r.passed ? 'pass' : 'fail'}><span aria-hidden="true">{!v ? <CircleDashed size={14}/> : r.passed ? <Check size={14}/> : <CircleAlert size={14}/>}</span><div><strong>{r.name}</strong>{r.actual && <small>{r.actual}</small>}</div></li>)}</ul>
-        {v && <p className={ok ? 'success' : 'warning'} role="status">{ok ? <><Check size={15}/> All checks passed · {new Date(v.at).toLocaleString()}</> : <><CircleAlert size={15}/> Some checks failed. Fix them in Build, then test and deploy again.</>}</p>}
+        {v && <p className={ok ? 'success' : 'warning'} role="status">{ok ? <><Check size={15}/> All checks passed · {whenOf(v.at)}</> : <><CircleAlert size={15}/> Some checks failed. Fix them in Build, then test and deploy again.</>}</p>}
       </div>
     </div>
     <Dock>
@@ -356,14 +356,7 @@ export function Verify({ w, t, client, change, go, focus }: { w: Work; t: Templa
 
 /* ---------------- Maintain ---------------- */
 
-export function Spark({ w }: { w: Work }) {
-  const months = (w.usage ?? []).slice(-6);
-  const max = Math.max(w.estimate.volume, ...months.map(m => m.units), 1);
-  return <div className="spark" role="img" aria-label={'Usage by month against the estimate: ' + months.map(m => m.period + ' ' + num(m.units)).join(', ')}>
-    <b style={{ bottom: w.estimate.volume / max * 100 + '%' }} aria-hidden="true"/>
-    {months.map((m, i) => <i key={m.period} style={{ height: Math.max(4, m.units / max * 100) + '%', ['--i' as string]: i }} className={m.units > w.estimate.volume * 1.25 ? 'over' : ''}/>)}
-  </div>;
-}
+const whenOf = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export function Maintain({ w, t, client, change, go, link, mode }: { w: Work; t: Template; client: Client; change: Change; go: Go; link: (p: string) => string; mode: string }) {
   const [flash, setFlash] = useFlash();
@@ -397,14 +390,13 @@ export function Maintain({ w, t, client, change, go, link, mode }: { w: Work; t:
         <li>Run a health check {i.reconnected && <button className="btn-primary sm" disabled={checking === i.id} onClick={() => healthCheck(i.id)}>{checking === i.id ? 'Checking…' : 'Run health check'}</button>}</li></ol></div>)}
     {actions}
     <div className="ops-grid four">
-      <div><small>Usage this period</small><strong>{period ? num(period.units) : '—'}</strong><span>{period ? `${t.usage.unit} · ${Math.round(ratio * 100)}% of estimate` : 'No usage recorded'}</span>
-        {period && <Spark w={w}/>}</div>
+      <div><small>Usage this period</small><strong>{period ? num(period.units) : '—'}</strong><span>{period ? `${t.usage.unit} · ${Math.round(ratio * 100)}% of estimate` : 'No usage recorded'}</span></div>
       <div><small>Availability</small><strong>{period ? period.availability.toFixed(2) + '%' : '—'}</strong><span>{period ? 'Target 99.9%' : 'Health check passing'}</span></div>
       <div><small>Errors</small><strong>{period ? num(period.errors) : '—'}</strong><span>{period ? (period.units ? (period.errors / period.units * 100).toFixed(2) + '% of ' + t.usage.unit : '') : 'No traffic yet'}</span></div>
       <div><small>Operating cost</small><strong>{usdc(recorded?.monthlyCost ?? projected.monthlyCost)}</strong><span>{recorded ? 'at recorded usage' : 'projected per month'}</span></div>
     </div>
     <p className="fine">{period ? (w.usageIsSample ? 'Usage figures are fictional sample data.' : 'Usage recorded in this browser.') : 'Simulated deployments receive no real traffic.'} <a className="btn-link sm" href={link('billing')}>Open billing</a></p>
-    <Disclosure title="Activity log"><ul className="log">{[...(w.log ?? [])].reverse().map((l, i) => <li key={i}><time>{new Date(l.at).toLocaleString()}</time>{l.text}</li>)}</ul></Disclosure>
+    <Disclosure title="Activity log"><ul className="log">{[...(w.log ?? [])].reverse().map((l, i) => <li key={i}><time>{whenOf(l.at)}</time>{l.text}</li>)}</ul></Disclosure>
     <Disclosure title="Maintenance routine"><ul className="plain">{t.maintenance.map(m => <li key={m}>{m}</li>)}</ul></Disclosure>
     <Disclosure title="Practice: incidents and traffic"><p className="muted">Rehearse what happens when something goes wrong. Everything here is simulated.</p>
       <div className="actions"><button className="btn-ghost sm" disabled={open.length > 0} onClick={() => { change(x => simulateIncident(x, t)); }}>Simulate an incident</button>

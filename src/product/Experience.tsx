@@ -1,12 +1,13 @@
 import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  ArrowRight, ArrowUp, BadgeCheck, CalendarCheck, Check, CheckCircle2, CirclePause, CirclePlay, ClipboardList, Code2, FileText, Filter,
-  GitBranch, Hourglass, Lock, Mail, MessageSquareText, RotateCcw, Search, ShieldCheck, Sparkles, Tag, UserCheck, UserRound, X,
+  ArrowRight, ArrowUp, CalendarCheck, Check, CheckCircle2, CirclePause, CirclePlay, ClipboardList, Clock, Code2, Columns2, FileText, Filter,
+  GitBranch, Hourglass, Lock, Mail, MessageSquareText, PhoneCall, RotateCcw, Search, ShieldCheck, Tag, UserRound, Users, X,
 } from 'lucide-react';
 import { framingFor, type Template } from './catalogue';
 import { act, enquiryForm, guideFor, type Chip, type DemoClient, type DemoContext, type Msg, type Widget } from './conversation';
 import { ArtifactView, outcomeOf } from './Artifacts';
 import { ProductEmblem } from './Stationery';
+import { Hl, SceneArt, SuccessMark, type SceneCore, type SceneKind, type SceneResult } from './Craft';
 import { Card, Quote, labelFor } from './Demo';
 import { Inspector } from './Inspector';
 import { EnquiryCard, summaryOf } from './Enquiry';
@@ -48,6 +49,8 @@ export function Experience(props: Props) {
 }
 
 const assistantFor = (clientName: string) => clientName + ' assistant';
+/** The same spring as `--spring` in studio.css; WAAPI cannot read custom properties. */
+const springEase = 'linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017 20.5%, 1.043 24.5%, 1.035 28.4%, 1.007 36%, .997 41.2%, 1 63.4%, 1)';
 
 function ExperienceInner({ onClose, t, client, clientName, caps, saved, onSave, onRun, origin }: Props) {
   const x: SandboxContext = useMemo(() => ({ t, client, caps, approval: true }), [t, client.name, client.kind, caps.join(',')]);
@@ -88,10 +91,18 @@ function ExperienceInner({ onClose, t, client, clientName, caps, saved, onSave, 
     if (stage !== 'outcome' || !el || !at || reduceMotion() || !el.animate) return;
     const to = el.getBoundingClientRect();
     if (!to.width) return;
-    el.animate([
-      { transform: `translate(${at.left + at.width / 2 - (to.left + to.width / 2)}px, ${at.top + at.height / 2 - (to.top + to.height / 2)}px) scale(${Math.min(1.2, at.width / to.width)})`, opacity: 0.4 },
-      { transform: 'none', opacity: 1 },
-    ], { duration: 420, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    // The scene scrolls, which would clip the result while it travels in from outside the column.
+    const host = el.closest('.xp-outcome');
+    host?.classList.add('flying');
+    const done = () => host?.classList.remove('flying');
+    const frames = [
+      { transform: `translate(${at.left + at.width / 2 - (to.left + to.width / 2)}px, ${at.top + at.height / 2 - (to.top + to.height / 2)}px) scale(${Math.min(1.2, at.width / to.width)})` },
+      { transform: 'none' },
+    ];
+    let anim: Animation;
+    try { anim = el.animate(frames, { duration: 620, easing: springEase }); }
+    catch { anim = el.animate(frames, { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
+    anim.onfinish = done; anim.oncancel = done;
     from.current = undefined;
   }, [stage]);
 
@@ -150,7 +161,8 @@ function ExperienceInner({ onClose, t, client, clientName, caps, saved, onSave, 
   function toOutcome() {
     setTour(null); setTech(false);
     const app = appRef.current;
-    const source = app?.querySelector('.sw-ticket:last-of-type') ?? [...(app?.querySelectorAll('.cs-log .cs-bot .sw') ?? [])].at(-1) ?? app?.querySelector('.app-sandbox');
+    const seen = (el?: Element | null) => { const r = el?.getBoundingClientRect(); return r && r.width && r.bottom > 0 && r.top < innerHeight ? el : undefined; };
+    const source = seen([...(app?.querySelectorAll('.sw-ticket') ?? [])].at(-1)) ?? seen(app?.querySelector('.pp-appt.booked')) ?? [...(app?.querySelectorAll('.cs-log .cs-bot .sw') ?? [])].at(-1) ?? app?.querySelector('.app-sandbox');
     from.current = source?.getBoundingClientRect();
     setStage('outcome');
   }
@@ -166,34 +178,36 @@ function ExperienceInner({ onClose, t, client, clientName, caps, saved, onSave, 
     : t.id === 'shopify' ? 'You’re a shopper choosing a product.' : scene.detail;
   const inProduct = stage === 'scene' || stage === 'try';
 
-  return <div className={'xp xp-refined v28 act-' + stage + (tech ? ' with-tech' : '') + (spot ? ' spotlight' : '')} style={{ ['--hue' as string]: t.hue }}>
-    <header className="xp-bar">
-      <span className="xp-shell-label">{stage === 'compare' ? 'What changes for the business' : stage === 'outcome' ? 'Your result' : 'Interactive demonstration'}</span>
-      <div className="xp-tools">
-        {stage === 'try' && <>
-          {tour?.playing ? <button type="button" className="tool-text" onClick={() => setTour({ ...tour, playing: false })}><CirclePause size={15} aria-hidden="true"/> Pause</button>
-            : <button type="button" className="tool-text" onClick={playTour}><CirclePlay size={15} aria-hidden="true"/> {tour ? 'Resume' : 'Guided walkthrough'}</button>}
-          {touring && <button type="button" className="tool-text" onClick={() => setTour(null)}>Take over</button>}
-          <button type="button" className={'tool-text' + (tech ? ' on' : '')} aria-pressed={tech} onClick={() => setTech(!tech)}><Code2 size={15} aria-hidden="true"/> Technical view</button>
-          <button type="button" className="tool-icon" onClick={restart} aria-label="Restart" title="Restart"><RotateCcw size={16}/></button>
-        </>}
-        <button type="button" className="tool-icon" onClick={onClose} aria-label="Close" title="Close"><X size={17}/></button>
-      </div>
-    </header>
+  const close = <button type="button" className="tool-icon" onClick={onClose} aria-label="Close" title="Close"><X size={17}/></button>;
+  const inTools = (el: EventTarget | null) => el instanceof Element && Boolean(el.closest('.xp-tools'));
+  const tools = <div className="xp-tools">
+    {tour?.playing ? <button type="button" className="tool-text" onClick={() => setTour({ ...tour, playing: false })}><CirclePause size={15} aria-hidden="true"/> Pause</button>
+      : <button type="button" className="tool-text" onClick={playTour}><CirclePlay size={15} aria-hidden="true"/> {tour ? 'Resume' : 'Guided walkthrough'}</button>}
+    {touring && <button type="button" className="tool-text" onClick={() => setTour(null)}>Take over</button>}
+    <button type="button" className={'tool-text' + (tech ? ' on' : '')} aria-pressed={tech} onClick={() => setTech(!tech)}><Code2 size={15} aria-hidden="true"/> Technical view</button>
+    <span className="xp-tools-sep" aria-hidden="true"/>
+    <button type="button" className="tool-icon" onClick={restart} aria-label="Restart" title="Restart"><RotateCcw size={16}/></button>
+    {close}
+  </div>;
+
+  return <div className={'xp xp-refined v28 v33 act-' + stage + (tech ? ' with-tech' : '') + (spot ? ' spotlight' : '')} style={{ ['--hue' as string]: t.hue }}>
+    {(stage === 'outcome' || stage === 'compare') && <div className="xp-tools xp-float">{close}</div>}
     <div className="xp-body">
       <div className="xp-main">
         <div className="xp-stage">
-          <div className="xp-app-slot" onPointerDownCapture={() => { if (tour) setTour(null); }} onKeyDownCapture={() => { if (tour) setTour(null); }} ref={el => { if (el) el.toggleAttribute('inert', stage !== 'try'); }} aria-hidden={stage !== 'try'}>
-            <AppWindow ref={appRef} t={t} client={client} clientName={clientName} caps={caps}>
+          <div className="xp-app-slot" onPointerDownCapture={e => { if (tour && !inTools(e.target)) setTour(null); }} onKeyDownCapture={e => { if (tour && !inTools(e.target)) setTour(null); }} ref={el => { if (el) el.toggleAttribute('inert', stage !== 'try'); }} aria-hidden={stage !== 'try'}>
+            <AppWindow ref={appRef} t={t} client={client} clientName={clientName} caps={caps} tools={stage === 'try' ? tools : undefined}>
               {data.kind === 'chat'
                 ? <ChatStage ctx={ctx} d={data} run={input => apply((d, fail) => d.kind === 'chat' ? { ...d, chat: act(ctx, d.chat, input, { fail }) } : d)}/>
                 : <div className="app-sandbox"><SandboxBody x={x} d={data} set={setData} apply={apply} opts={opts}/>
                   {failed && <p className="pg-failure" role="alert">{failed.system ?? 'A connected system'} didn’t respond, so the run stopped there and nothing was changed. Run it again to retry.</p>}</div>}
             </AppWindow>
           </div>
+          {tour && stage === 'try' && steps.length > 0 && <p className="xp-caption" role="status"><span>{Math.min(steps.length, tour.step + 1)} / {steps.length}</span>{steps[Math.max(0, Math.min(steps.length, tour.step) - 1)]?.caption ?? steps[0].caption}</p>}
           {stage === 'scene' && <div className="xp-intro-veil">
             <div className="xp-intro" role="dialog" aria-modal="true" aria-labelledby="xp-intro-title">
               <button type="button" className="xp-intro-close" onClick={onClose} aria-label="Close"><X size={16}/></button>
+              <SceneArt {...sceneArtFor(t, caps, client, frame.name)}/>
               <span className="xp-client-name">{clientName} · {frame.name}</span>
               <h2 id="xp-intro-title">{context}</h2>
               <p>{value.intro}</p>
@@ -201,30 +215,30 @@ function ExperienceInner({ onClose, t, client, clientName, caps, saved, onSave, 
             </div>
           </div>}
           {stage === 'outcome' && <div className="xp-outcome imp31">
-            <h2>{outcome ? value.happened : 'Nothing is complete yet.'}</h2>
-            <div className="imp31-artifact" ref={artRef}><ArtifactView x={x} d={data}/></div>
-            {outcome ? <p className="imp31-value"><mark>{value.impact[0]}</mark>{value.impact[1]}</p> : <p className="imp31-value">Go back to the product to finish the scenario.</p>}
+            <h2>{outcome ? (outcome.impact ? outcome.headline : value.happened) : 'Nothing is complete yet.'}</h2>
+            <div className="imp31-artifact" ref={artRef}><ArtifactView x={x} d={data} outcome/></div>
+            {outcome ? <p className="imp31-value"><Hl>{(outcome.impact ?? value.impact)[0]}</Hl>{(outcome.impact ?? value.impact)[1]}</p> : <p className="imp31-value">Go back to the product to finish the scenario.</p>}
             <button type="button" className="btn-primary" onClick={() => setStage('compare')} autoFocus>See the comparison <ArrowRight size={17}/></button>
           </div>}
-          {stage === 'compare' && <div className="xp-outcome v28 compare v30">
-            <div className="xp-result-title"><h2>What changes for {clientName}.</h2></div>
-            <Transformation story={story} value={value} name={frame.name} clientName={clientName}/>
+          {stage === 'compare' && <div className="xp-outcome v28 compare v30 v34">
+            <div className="xp-result-title"><span className="tx34-eyebrow">Before and after</span><h2>What changes for {clientName}.</h2></div>
+            <Comparison story={story} value={value} clientName={clientName} run/>
+            <footer className="xp-foot xp-done v34">
+              <button type="button" className="btn-ghost" onClick={begin}>Back to product</button>
+              <button type="button" className="btn-primary" onClick={onClose}>Close</button>
+            </footer>
           </div>}
         </div>
-        {stage !== 'outcome' && stage !== 'scene' && <footer className="xp-foot">
+        {stage === 'try' && <footer className="xp-foot">
           {stage === 'try' && <>
             <span className="xp-sandbox-note">Simulation · supported scenarios, no live AI or external actions</span>
-            {tour && <span className="xp-tour-status" role="status">{tour.playing ? 'Walkthrough' : 'Paused'} · {Math.min(steps.length, tour.step + 1)} / {steps.length}</span>}
+            {tour && <span className="xp-tour-status">{tour.playing ? 'Walkthrough' : 'Paused'} · {Math.min(steps.length, tour.step + 1)} / {steps.length}</span>}
             <div className={'xp-next' + (outcome ? ' ready' : '') + (cheer ? ' cheer' : '')} aria-live="polite">
-              {!outcome && scenario.next && !tour && <span className="xp-scenario"><b>{scenario.steps.filter(y => y.done).length} of {scenario.steps.length}</b> · Next: {scenario.next.label}</span>}
-              {outcome && <><span className="xp-next-done"><Check size={14} aria-hidden="true"/>{outcome.label}</span>
+              {!outcome && scenario.finish[0] && !tour && <span className="xp-scenario">Goal: {scenario.finish[0].label}</span>}
+              {outcome && <><span className="xp-next-done"><SuccessMark key={outcome.key} size={18}/>{outcome.label}</span>
                 <button type="button" className="btn-primary xp-impact" onClick={toOutcome}>See the business impact <ArrowRight size={16}/></button></>}
             </div>
           </>}
-          {stage === 'compare' && <div className="xp-done">
-            <button type="button" className="btn-ghost" onClick={begin}>Back to product</button>
-            <button type="button" className="btn-primary" onClick={onClose}>Close</button>
-          </div>}
         </footer>}
       </div>
       {tech && inProduct && <Inspector t={t} caps={caps} traces={traces} failNext={failNext} onFailNext={setFailNext} onClose={() => setTech(false)}/>}
@@ -234,13 +248,13 @@ function ExperienceInner({ onClose, t, client, clientName, caps, saved, onSave, 
 
 /* ---------- The application frame ---------- */
 
-type WindowProps = { t: Template; client: DemoClient; clientName: string; caps: string[]; children: ReactNode };
-const AppWindow = forwardRef<HTMLDivElement, WindowProps>(function AppWindow({ t, client, clientName, caps, children }, ref) {
+type WindowProps = { t: Template; client: DemoClient; clientName: string; caps: string[]; children: ReactNode; tools?: ReactNode };
+const AppWindow = forwardRef<HTMLDivElement, WindowProps>(function AppWindow({ t, client, clientName, caps, children, tools }, ref) {
   const frame = framingFor(t, caps);
   const brand = brandFor(client.host);
   const surface = t.surface === 'website' ? (client.host || 'website') : t.surface === 'chatgpt' ? 'ChatGPT app' : t.surface === 'console' ? clientName + ' · console' : clientName + ' · internal';
   return <div className={'app-frame' + (brand ? ' branded' : '')} ref={ref} style={brandStyle(client.host)}>
-    <div className="app-chrome"><i/><i/><i/><span className="app-url">{t.surface === 'website' ? <Lock size={11} aria-hidden="true"/> : null}{surface}</span><span className="app-tag">{brand ? 'Independent solution preview · sample data' : 'Proposed solution · sample data'}</span></div>
+    <div className={'app-chrome' + (tools ? ' with-tools' : '')}><i/><i/><i/><span className="app-url">{t.surface === 'website' ? <Lock size={11} aria-hidden="true"/> : null}{surface}</span><span className="app-tag">{brand ? 'Independent solution preview · sample data' : 'Proposed solution · sample data'}</span>{tools}</div>
     <div className="app-body" aria-label={frame.name + ' (sandbox)'}>{children}</div>
   </div>;
 });
@@ -258,6 +272,19 @@ export function AppPreview({ t, client, clientName, caps, saved, windowRef, end 
   </div>;
 }
 
+/** A literal icon for a starter prompt, by what it asks for. */
+function starterIcon(label: string) {
+  const s = label.toLowerCase();
+  if (/compare|difference|versus/.test(s)) return Columns2;
+  if (/wait|how long|hours|when/.test(s)) return Clock;
+  if (/advisor|talk|call|speak|person/.test(s)) return PhoneCall;
+  if (/family|people|team|staff/.test(s)) return Users;
+  if (/book|appointment|visit|slot/.test(s)) return CalendarCheck;
+  if (/price|cost|quote/.test(s)) return Tag;
+  if (/find|search|stock|recommend|which|look/.test(s)) return Search;
+  return MessageSquareText;
+}
+
 function iconFor(step: string) {
   const s = step.toLowerCase();
   if (/question|enquiry|request|email the/.test(s)) return MessageSquareText;
@@ -273,40 +300,62 @@ function iconFor(step: string) {
   return CheckCircle2;
 }
 
-export function BusinessChange({ story, name }: { story: Story; name: string }) {
-  const row = (steps: string[], cls: string) => <ol className={'tf-steps ' + cls}>{steps.map((s, i) => { const Icon = i === steps.length - 1 && cls === 'after' ? BadgeCheck : iconFor(s); return <li key={s + i} style={{ ['--i' as string]: i }}><span className="tf-node" aria-hidden="true"><Icon size={17}/></span><small>{s}</small></li>; })}</ol>;
-  return <section className="tf" aria-label="What changes for the business">
-    <div className="tf-row"><span className="tf-label">A typical process</span>{row(story.before, 'before')}</div>
-    <div className="tf-row now"><span className="tf-label">With the {name}</span>{row(story.after, 'after')}</div>
-    <p className="tf-human"><UserCheck size={15} aria-hidden="true"/>{story.human}</p>
+/**
+ * One drawn comparison, shown at the end of the experience and in “Why this solution?”: today’s process as separate slips
+ * of work with a wait at every hand-off, against one assistant-handled flow from the same first step to the result, the
+ * person who stays responsible and one closing line. The counts come from the template’s own steps. Illustrative; no
+ * savings are claimed. It plays once and stands still under reduced motion.
+ */
+export function Comparison({ story, value, clientName, closing = true, run = false }: { story: Story; value: Value & Visual; clientName: string; closing?: boolean; run?: boolean }) {
+  const Start = iconFor(story.before[0]);
+  const n = story.before.length;
+  const folded = story.before.slice(1);
+  const [lead, ...rest] = value.gain.split(/(?<=\.)\s+/);
+  return <section className={'tx34' + (run ? ' run' : '')} aria-label="How the process changes" style={{ ['--n' as string]: n }}>
+    <div className="tx34-lane before">
+      <header className="tx34-head">
+        <span className="tx34-kicker">Today</span>
+        <strong>Conventional process</strong>
+        <p className="tx34-stats"><span><b>{n}</b> steps</span><span className="wait"><b>{n - 1}</b> hand-offs</span></p>
+      </header>
+      <ol className="tx34-slips">{story.before.map((s, i) => { const Icon = iconFor(s); return <li key={s} style={{ ['--i' as string]: i }}>
+        {i > 0 && <span className="tx34-wait" aria-hidden="true"><Hourglass size={12}/></span>}
+        <span className="tx34-slip"><span className="tx34-num" aria-hidden="true">{i + 1}</span><Icon size={17} aria-hidden="true"/><b>{s}</b></span></li>; })}</ol>
+    </div>
+    <div className="tx34-lane after">
+      <header className="tx34-head">
+        <span className="tx34-kicker">With the assistant</span>
+        <strong>With the proposed solution</strong>
+        <p className="tx34-stats"><span><b>1</b> flow</span></p>
+      </header>
+      <ol className="tx34-flow">
+        <li className="start"><span className="tx34-node"><Start size={18} aria-hidden="true"/><b>{story.before[0]}</b></span></li>
+        <li className="via"><span className="tx34-band"><i className="tx34-pulse" aria-hidden="true"/><span className="tx34-via"><Sparkle/> Handled by the assistant</span>
+          <span className="tx34-folded" aria-label={'In the same flow: ' + folded.join(', ')}>{folded.map((f, i) => <span key={f} style={{ ['--i' as string]: i }} aria-hidden="true">{f}</span>)}</span></span></li>
+        <li className="result"><span className="tx34-node result"><SuccessMark size={26}/><b>{value.result}</b></span></li>
+      </ol>
+    </div>
+    <p className="tx34-person"><span className="tx34-avatar" aria-hidden="true"><UserRound size={15}/></span><span><strong>Human checkpoint.</strong> {value.person}</span></p>
+    {closing && <p className="tx34-gain"><span>{lead}</span>{rest.length > 0 && <span><Hl>{rest.join(' ')}</Hl></span>}</p>}
+    <p className="tx34-note">Illustrative, not a measurement of {clientName}’s current workflow.</p>
   </section>;
 }
 
-/**
- * The transformation, illustrated in four parts: the conventional friction, what the solution handles, what the business
- * receives, and what stays with people. Then one sentence of business value. Illustrative; no savings are claimed.
- */
-function Transformation({ story, value, name, clientName }: { story: Story; value: Value & Visual; name: string; clientName: string }) {
-  const Start = iconFor(story.before[0]);
-  return <section className="tx31" aria-label="How the process changes">
-    <div className="tx31-row before">
-      <small className="tx31-label">Conventional process</small>
-      <ol className="tx31-flow">{story.before.map((s, i) => { const Icon = iconFor(s); return <li key={s} style={{ ['--i' as string]: i }}>
-        {i > 0 && <span className="tx31-link wait" aria-hidden="true"><Hourglass size={11}/></span>}
-        <span className="tx31-step"><span className="tx31-node"><Icon size={20} aria-hidden="true"/></span><b>{s}</b></span></li>; })}</ol>
-    </div>
-    <div className="tx31-row after">
-      <small className="tx31-label" title={name}>With the proposed solution</small>
-      <ol className="tx31-flow">
-        <li style={{ ['--i' as string]: 0 }}><span className="tx31-step"><span className="tx31-node"><Start size={20} aria-hidden="true"/></span><b>{story.before[0]}</b></span></li>
-        <li className="via" style={{ ['--i' as string]: 1 }}><span className="tx31-link solid" aria-hidden="true"/><span className="tx31-via"><Sparkles size={13} aria-hidden="true"/>Handled by the assistant</span><span className="tx31-link solid" aria-hidden="true"/></li>
-        <li className="result" style={{ ['--i' as string]: 2 }}><span className="tx31-step"><span className="tx31-node result"><BadgeCheck size={22} aria-hidden="true"/></span><b>{value.result}</b></span></li>
-      </ol>
-    </div>
-    <p className="tx31-person"><UserRound size={15} aria-hidden="true"/>{value.person}</p>
-    <p className="tx31-gain">{value.gain.split(/(?<=\.)\s+/).map(x => <span key={x}>{x}</span>)}</p>
-    <p className="tx31-note">Illustrative, not a measurement of {clientName}’s current workflow.</p>
-  </section>;
+const Sparkle = () => <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2c.6 3.2 2.4 5 5.6 5.6-3.2.6-5 2.4-5.6 5.6-.6-3.2-2.4-5-5.6-5.6 3.2-.6 5-2.4 5.6-5.6Z" fill="currentColor"/></svg>;
+
+/** The picture for the opening dialog, chosen from the template and the client: who arrives, what the solution is, what they leave with. */
+function sceneArtFor(t: Template, caps: string[], client: DemoClient, frameName: string): { who: SceneKind; core: SceneCore; result: SceneResult; label: string } {
+  const insured = client.kind === 'insurance';
+  const core: SceneCore = insured ? 'shield' : 'spark';
+  if (t.id === 'leads') return insured
+    ? { who: 'family', core, result: 'advisor', label: 'A family, their health cover and the right advisor, connected by the assistant' }
+    : { who: 'customer', core, result: caps.includes('consult') ? 'advisor' : 'appointment', label: 'A customer’s enquiry becomes a booked time through ' + frameName };
+  if (t.id === 'knowledge') return { who: 'question', core, result: 'answer', label: 'A question becomes a cited answer through ' + frameName };
+  if (t.id === 'shopify') return { who: 'shopper', core, result: 'cart', label: 'A shopper’s question becomes a ready cart through ' + frameName };
+  if (t.id === 'reactivation') return { who: 'list', core, result: 'messages', label: 'A customer list becomes prepared follow-ups through ' + frameName };
+  if (t.id === 'briefing') return { who: 'data', core, result: 'briefing', label: 'Business data becomes a weekly briefing through ' + frameName };
+  if (t.id === 'requests') return { who: 'request', core, result: caps.includes('quote') ? 'quote' : 'decision', label: 'A request becomes a decision through ' + frameName };
+  return { who: 'documents', core, result: 'checklist', label: 'A set of documents becomes a validated checklist through ' + frameName };
 }
 
 /* ---------- The conversational product ---------- */
@@ -321,6 +370,7 @@ function ChatStage({ ctx, d, run, preview }: { ctx: DemoContext; d: ChatData; ru
   const log = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
   const [sheet, setSheet] = useState(false);
+  const [draft, setDraft] = useState<Record<string, string>>();
   const count = useRef(msgs.length);
   // New messages scroll into view; on opening, a conversation that hasn't started stays at its beginning.
   useEffect(() => {
@@ -336,6 +386,7 @@ function ChatStage({ ctx, d, run, preview }: { ctx: DemoContext; d: ChatData; ru
   const last = msgs.at(-1);
   const internal = ctx.t.surface === 'internal' || ctx.t.surface === 'console';
   const confirm = !preview && last?.from === 'bot' && !last.spent && last.widget?.type === 'confirm' ? last.widget : undefined;
+  const drafting = !preview && msgs.some(m => m.from === 'bot' && !m.spent && m.widget?.type === 'enquiry') ? draft : undefined;
   const starters = profiled ? insuranceStarters : msgs[0]?.chips ?? [];
   function submit(e: FormEvent) { e.preventDefault(); if (!text.trim()) return; run({ text: text.trim() }); setText(''); }
   const send = (c: Chip) => { setSheet(false); run({ action: c.action, label: c.label }); };
@@ -349,32 +400,32 @@ function ChatStage({ ctx, d, run, preview }: { ctx: DemoContext; d: ChatData; ru
     <div className="cs-main">
       <div className="cs-col">
         <div className="cs-log" ref={log} role="log" aria-live="polite" aria-label="Conversation">
-          {msgs.map((m, i) => <ChatItem key={m.id} ctx={ctx} m={m} run={run} last={m === last} showChips={!(m === msgs[0] && (!started))} chosen={msgs.slice(i + 1).find(u => u.from === 'user')?.text}/>)}
-          {!started && starters.length > 0 && <div className="cs-starters">{starters.map((c, i) => <button key={c.action} type="button" style={{ ['--i' as string]: i }} onClick={() => send(c)}><Search size={15} aria-hidden="true"/><span>{c.label}</span><ArrowRight size={15} aria-hidden="true"/></button>)}</div>}
+          {msgs.map((m, i) => <ChatItem key={m.id} ctx={ctx} m={m} run={run} last={m === last} showChips={!(m === msgs[0] && (!started))} chosen={msgs.slice(i + 1).find(u => u.from === 'user')?.text} onDraft={profiled ? setDraft : undefined}/>)}
+          {!started && starters.length > 0 && <div className="cs-starters">{starters.map((c, i) => { const Icon = starterIcon(c.label); return <button key={c.action} type="button" style={{ ['--i' as string]: i }} onClick={() => send(c)}><Icon size={15} aria-hidden="true"/><span>{c.label}</span><ArrowRight size={15} aria-hidden="true"/></button>; })}</div>}
         </div>
         <form className="cs-composer" onSubmit={submit}>
           <input value={text} onChange={e => setText(e.target.value)} placeholder={isLeads ? (profiled ? 'Ask about cover, or tell me what’s changed' : 'Or type a message') : ctx.caps.includes('policy') ? 'Ask about cover, waiting periods or exclusions' : ctx.t.id === 'shopify' ? 'Ask for a recommendation' : 'Ask a question'} aria-label="Type a message"/>
           <button aria-label="Send message" disabled={!text.trim()}><ArrowUp size={16}/></button>
         </form>
       </div>
-      {profiled && <div className={'cs-side' + (sheet ? ' open' : '')}><ProfilePanel ctx={ctx} memory={d.chat.memory} run={send} onClose={sheet ? () => setSheet(false) : undefined}/></div>}
+      {profiled && <div className={'cs-side' + (sheet ? ' open' : '')}><ProfilePanel ctx={ctx} memory={d.chat.memory} draft={drafting} run={send} onClose={sheet ? () => setSheet(false) : undefined}/></div>}
     </div>
     {confirm && <ConfirmModal key={last!.id} w={confirm} run={c => run({ action: c.action, label: c.label })}/>}
   </div>;
 }
 
-function ChatItem({ ctx, m, run, last, showChips, chosen }: { ctx: DemoContext; m: Msg; run: Run; last: boolean; showChips: boolean; chosen?: string }) {
+function ChatItem({ ctx, m, run, last, showChips, chosen, onDraft }: { ctx: DemoContext; m: Msg; run: Run; last: boolean; showChips: boolean; chosen?: string; onDraft?: (v: Record<string, string>) => void }) {
   if (m.from === 'user') return <div className="cs-user"><p>{m.text}</p></div>;
   return <div className="cs-bot">
     {m.text && <p>{m.text}</p>}
-    {m.widget && <StageWidget ctx={ctx} w={m.widget} spent={Boolean(m.spent)} chosen={chosen} run={c => run({ action: c.action, label: c.label })}/>}
-    {last && showChips && m.chips && m.chips.length > 0 && <div className="cs-chips">{m.chips.map(c => <button key={c.action + c.label} type="button" onClick={() => run({ action: c.action, label: c.label })}>{c.label}</button>)}</div>}
+    {m.widget && <StageWidget ctx={ctx} w={m.widget} spent={Boolean(m.spent)} chosen={chosen} onDraft={onDraft} run={c => run({ action: c.action, label: c.label })}/>}
+    {last && showChips && m.chips && m.chips.length > 0 && <div className="cs-chips">{m.chips.map(c => <button key={c.action + c.label} type="button" data-action={c.action} onClick={() => run({ action: c.action, label: c.label })}>{c.label}</button>)}</div>}
   </div>;
 }
 
 /** The product's own widgets, drawn as business objects rather than chat bubbles. */
-function StageWidget({ ctx, w, spent, run, chosen }: { ctx: DemoContext; w: Widget; spent: boolean; run: (c: Chip) => void; chosen?: string }) {
-  if (w.type === 'enquiry') return <EnquiryCard ctx={ctx} initial={Object.keys(w.values ?? {}).length ? w.values : undefined} disabled={spent} run={input => run({ action: input.action!, label: input.label! })}/>;
+function StageWidget({ ctx, w, spent, run, chosen, onDraft }: { ctx: DemoContext; w: Widget; spent: boolean; run: (c: Chip) => void; chosen?: string; onDraft?: (v: Record<string, string>) => void }) {
+  if (w.type === 'enquiry') return <EnquiryCard ctx={ctx} initial={Object.keys(w.values ?? {}).length ? w.values : undefined} disabled={spent} onDraft={onDraft} run={input => run({ action: input.action!, label: input.label! })}/>;
   if (w.type === 'slots') return <Calendar w={w} spent={spent} chosen={chosen} run={run}/>;
   if (w.type === 'confirm') return <ConfirmInline w={w} spent={spent} chosen={chosen}/>;
   if (w.type === 'done') return <DoneCard w={w}/>;

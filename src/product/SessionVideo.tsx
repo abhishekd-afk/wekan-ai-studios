@@ -38,7 +38,7 @@ function draw(g: CanvasRenderingContext2D, frames: Frame[], title: string, ms: n
   let t = ms, i = 0;
   while (i < frames.length - 1 && t >= lengthOf(frames[i])) { t -= lengthOf(frames[i]); i++; }
   const f = frames[i];
-  const font = (w: number, s: number) => { g.font = `${w} ${s}px Inter, system-ui, -apple-system, sans-serif`; };
+  const font = (w: number, s: number) => { g.font = `${w} ${s}px ui-sans-serif, system-ui, -apple-system, sans-serif`; };
   g.globalAlpha = 1;
   g.fillStyle = '#f6f3ee'; g.fillRect(0, 0, W, H);
   g.fillStyle = tint(f.hue, .10); g.beginPath(); g.arc(1120, 80, 360, 0, Math.PI * 2); g.fill();

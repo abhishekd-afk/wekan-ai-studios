@@ -7,5 +7,7 @@ import './product/refinement.css';
 import './product/onboarding28.css';
 import './product/workspace28.css';
 import './product/revision.css';
+import './product/studio.css';
+import './product/v34.css';
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App/></StrictMode>);

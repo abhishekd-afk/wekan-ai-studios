@@ -1,4 +1,5 @@
 import { CalendarDays, Check, CircleAlert, FileText, MailCheck, ShieldCheck, ShoppingBag, TrendingDown, TrendingUp, UserRound } from 'lucide-react';
+import { SuccessMark } from './Craft';
 import { isOn, playgroundKind, type Template } from './catalogue';
 import { insuranceProfile } from './insurance';
 import { enquiryForm, type DemoClient, type DemoContext, type Msg, type Trace, type Widget } from './conversation';
@@ -19,7 +20,8 @@ const money = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDi
 const results: Record<string, Widget['type'][]> = { leads: ['done'], knowledge: ['sources', 'compare', 'data', 'done'], shopify: ['products', 'compare', 'cart'] };
 
 /** `label` confirms the completion in the product; `headline` introduces the result on the outcome scene. */
-export type Outcome = { key: string; label: string; headline: string; traces: Trace[] };
+/** `impact` is set for journeys with their own value line (a cancellation); otherwise the template's value copy applies. */
+export type Outcome = { key: string; label: string; headline: string; traces: Trace[]; impact?: [string, string] };
 
 /**
  * The meaningful completion the person reached, derived from the sandbox state, or nothing. Failed runs never count, and the
@@ -28,13 +30,22 @@ export type Outcome = { key: string; label: string; headline: string; traces: Tr
 export function outcomeOf(t: Template, caps: string[], d?: PlaygroundData, client?: Pick<DemoClient, 'kind'>): Outcome | undefined {
   if (!d) return undefined;
   // Only the template's whole success scenario counts; one answer, one search or one run is still exploration.
-  if (!scenarioOf({ t, caps, client }, d).complete) return undefined;
+  const sc = scenarioOf({ t, caps, client }, d);
+  if (!sc.complete) return undefined;
   if (d.kind === 'chat') {
     const mem = d.chat.memory, msgs = d.chat.messages;
+    // Cancelling is a journey of its own: the finish line is the confirmed cancellation.
+    if (sc.reached?.id === 'cancelled') {
+      const last = [...msgs].reverse().find(m => m.from === 'bot' && !m.trace?.failed);
+      const lead = t.id === 'leads';
+      const what = lead ? (client?.kind === 'insurance' ? 'Appointment cancelled' : 'Booking cancelled') : mem.meetingStatus === 'cancelled' ? 'Meeting cancelled' : 'Request withdrawn';
+      return { key: 'cancel-' + (last?.id ?? ''), label: what, traces: d.chat.traces,
+        headline: lead ? 'The customer cancelled without a phone call.' : 'It was withdrawn without anyone chasing it.',
+        impact: lead ? ['The calendar is updated', ' and the time is free for another customer.'] : ['The queue stays accurate', ', with nothing left open by mistake.'] };
+    }
     const ok = msgs.filter(m => m.from === 'bot' && m.widget && !m.trace?.failed);
     const lastOf = (types: Widget['type'][]) => [...ok].reverse().find(m => types.includes(m.widget!.type));
     if (t.id === 'leads') {
-      if (mem.bookingStatus === 'cancelled') return undefined;
       if (mem.bookingStatus === 'booked' && mem.booking) {
         const lines = JSON.parse(String(mem.booking)) as [string, string][];
         const when = lines.find(([k]) => k === 'Consultation')?.[1].split(' · ')[0] ?? '';
@@ -69,23 +80,24 @@ export function outcomeOf(t: Template, caps: string[], d?: PlaygroundData, clien
 
 const lastWidget = <T extends Widget['type']>(msgs: Msg[], type: T) => [...msgs].reverse().find(m => m.widget?.type === type)?.widget as Extract<Widget, { type: T }> | undefined;
 
-export function ArtifactView({ x, d, compact }: { x: SandboxContext; d?: PlaygroundData; compact?: boolean }) {
-  const { ran, node } = artifactOf(x, d);
+/** `outcome`: the celebratory view in the outcome scene, which leaves out empty fields; the full record stays in the product. */
+export function ArtifactView({ x, d, compact, outcome }: { x: SandboxContext; d?: PlaygroundData; compact?: boolean; outcome?: boolean }) {
+  const { ran, node } = artifactOf(x, d, outcome);
   return <figure className={'af-wrap' + (ran ? ' ran' : ' prepared') + (compact ? ' compact' : '')} style={{ ['--hue' as string]: x.t.hue }}>
     <figcaption className="af-label">{ran ? 'Result from your session · sample data' : 'Prepared preview · not run'}</figcaption>
     {node}
   </figure>;
 }
 
-export function artifactOf(x: SandboxContext, d?: PlaygroundData): { ran: boolean; node: JSX.Element } {
+export function artifactOf(x: SandboxContext, d?: PlaygroundData, outcome?: boolean): { ran: boolean; node: JSX.Element } {
   const kind = playgroundKind(x.t);
-  if (x.t.id === 'leads') return leadArtifact(x, d?.kind === 'chat' ? d.chat.messages : [], d?.kind === 'chat' ? d.chat.memory : undefined);
+  if (x.t.id === 'leads') return leadArtifact(x, d?.kind === 'chat' ? d.chat.messages : [], d?.kind === 'chat' ? d.chat.memory : undefined, outcome);
   if (x.t.id === 'knowledge') return answerArtifact(x, d?.kind === 'chat' ? d.chat.messages : []);
   if (x.t.id === 'shopify') return shopArtifact(x, d?.kind === 'chat' ? d.chat.messages : []);
   if (kind === 'approval' && isOn(x.t, x.caps, 'quote')) return quoteArtifact(x, d);
   if (kind === 'approval') return requestArtifact(x, d);
   if (d?.kind === 'workflow' && d.run && heroOf(d)) return { ran: true, node: <div className="af af-list">
-    <header className="af-head"><MailCheck size={16} aria-hidden="true"/><strong>{d.run.eligible.length} follow-ups, by priority</strong><span className={'af-badge' + (d.run.status === 'queued' ? ' ok' : '')}>{d.run.status === 'queued' ? 'Approved' : 'Waiting for approval'}</span></header>
+    <header className="af-head"><MailCheck size={16} aria-hidden="true"/><strong>{d.run.eligible.length} follow-ups, by priority</strong><span className={'af-badge' + (d.run.status === 'queued' ? ' ok sm34-badge' : '')}>{d.run.status === 'queued' ? <><SuccessMark size={16}/> Approved</> : 'Waiting for approval'}</span></header>
     <ul>{d.run.eligible.slice(0, 4).map(c => <li key={c.name}><span className="af-avatar sm" aria-hidden="true">{c.name.split(' ').map(w => w[0]).join('')}</span><span>{c.name}</span><em>{c.months} months · {c.last}</em></li>)}</ul>
     {d.run.excluded.length > 0 && <p className="af-foot"><ShieldCheck size={13} aria-hidden="true"/>{d.run.excluded.length} left out for consent</p>}
   </div> };
@@ -105,7 +117,7 @@ export function artifactOf(x: SandboxContext, d?: PlaygroundData): { ran: boolea
   return { ran: false, node: <div className="af af-empty"><header className="af-head"><FileText size={16} aria-hidden="true"/><strong>{story.artifact}</strong></header><p>{story.action}, and the {story.artifact.toLowerCase()} appears here.</p></div> };
 }
 
-function leadArtifact(x: SandboxContext, msgs: Msg[], memory?: Record<string, string | number | boolean>) {
+function leadArtifact(x: SandboxContext, msgs: Msg[], memory?: Record<string, string | number | boolean>, outcome?: boolean) {
   const booked = memory?.bookingStatus === 'booked';
   const cancelled = memory?.bookingStatus === 'cancelled';
   const enquiry: Record<string, string> | undefined = typeof memory?.enquiry === 'string' ? Object.fromEntries(memory.enquiry.split(';').map(v => v.split('='))) : undefined;
@@ -132,11 +144,11 @@ function leadArtifact(x: SandboxContext, msgs: Msg[], memory?: Record<string, st
     <div className={'af-ticket' + (ran ? '' : ' is-empty')}>
       <div className="af-cal" aria-hidden="true"><small>{ran ? day : '—'}</small><strong>{ran ? time : <CalendarDays size={18}/>}</strong></div>
       <div className="af-ticket-text"><small>{ran ? done!.title : cancelled ? 'Consultation cancelled' : 'No time booked yet'}</small><strong>{ran ? who[0] : insured ? 'Advisor consultation' : 'Appointment'}</strong><span>{ran ? (who[1] ? who[1] + ' · ' : '') + (insured ? '20 min · phone' : '') : cancelled ? 'Requirements retained · no active appointment' : 'Booked once the visitor confirms'}</span></div>
-      {ran && <span className="af-badge ok"><Check size={12} aria-hidden="true"/> Confirmed</span>}
+      {ran && <span className="af-badge ok sm34-badge"><SuccessMark size={16}/> Confirmed</span>}
     </div>
     <div className="af-profile">
       <header><span className="af-avatar" aria-hidden="true"><UserRound size={16}/></span><div><strong>{enquiry ? 'Current enquiry' : ran ? 'New lead' : 'Lead profile'}</strong><small>From the website · sample</small></div>{ran && line('Lead score') && <span className="af-score">{line('Lead score')}</span>}</header>
-      <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      <dl>{rows.filter(([, v]) => !outcome || !/^(Not specified|—)$/.test(v)).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     </div>
   </div> };
 }
@@ -197,7 +209,7 @@ function requestArtifact(_x: SandboxContext, d?: PlaygroundData) {
   const ran = Boolean(run && ['approved', 'executed'].includes(run.status));
   const route = run?.route.length ? run.route : [{ name: 'Manager', role: 'Approver', status: 'next' as const }];
   return { ran, node: <div className="af af-list">
-    <header className="af-head"><ShieldCheck size={16} aria-hidden="true"/><strong>{run?.id ? run.id + ' · ' + run.input.item : 'Request · not submitted'}</strong><span className={'af-badge' + (ran ? ' ok' : '')}>{ran ? (run!.status === 'executed' ? 'Approved and done' : 'Approved') : 'Not decided'}</span></header>
+    <header className="af-head"><ShieldCheck size={16} aria-hidden="true"/><strong>{run?.id ? run.id + ' · ' + run.input.item : 'Request · not submitted'}</strong><span className={'af-badge' + (ran ? ' ok sm34-badge' : '')}>{ran ? <><SuccessMark size={16}/> {run!.status === 'executed' ? 'Approved and done' : 'Approved'}</> : 'Not decided'}</span></header>
     {run && <p className="af-for">${run.input.amount.toLocaleString('en-US')} · cost centre {run.input.costCentre}</p>}
     <ol className="af-audit">{route.map(a => <li key={a.name} className={'s-' + a.status}><i aria-hidden="true">{a.status === 'approved' ? <Check size={11}/> : null}</i><span>{a.name} · {a.role}</span><em>{a.status}</em></li>)}</ol>
   </div> };

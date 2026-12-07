@@ -195,10 +195,9 @@ export function Ask({ client, t, caps, toggleCap, alternatives, value, onAsked, 
       </div>)}
       <div ref={end}/>
     </div>}
-    <div className="chip-row suggestions">{questions.map(q => <button key={q} type="button" className="chip" onClick={() => ask(q)}>{q}</button>)}</div>
+    {questions.some(q => !log.some(x => x.q === q)) && <div className="chip-row suggestions">{questions.filter(q => !log.some(x => x.q === q)).map(q => <button key={q} type="button" className="chip" onClick={() => ask(q)}>{q}</button>)}</div>}
     <form className="ask-box" onSubmit={submit}>
-      <input value={text} onChange={e => setText(e.target.value)} placeholder="Ask a question or suggest a change" aria-label="Ask about this solution" maxLength={300}/>
-      <FillDemo className="inline" label="Fill" count={questions.length} onFill={i => setText(questions[i])}/>
+      <input value={text} onChange={e => setText(e.target.value)} placeholder="Ask or suggest a change" aria-label="Ask about this solution" maxLength={300}/>
       <button className="send" aria-label="Ask" disabled={!text.trim()}><ArrowUp size={16}/></button>
     </form>
     <p className="fine">Scripted helper: it answers from this template’s specification and what we found. It isn’t a live AI model.</p>

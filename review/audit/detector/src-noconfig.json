@@ -1,0 +1,97 @@
+[
+  {
+    "antipattern": "bounce-easing",
+    "name": "Bounce or elastic easing",
+    "description": "Bounce and elastic easing feel dated and tacky. Real objects decelerate smoothly — use exponential easing (ease-out-quart/quint/expo) instead.",
+    "severity": "advisory",
+    "category": "slop",
+    "file": "/Users/admin/Downloads/Agency_Kit/src/product/onboarding28.css",
+    "line": 113,
+    "snippet": "cubic-bezier(.3, 1.3, .5, 1)",
+    "advisory": true,
+    "importedBy": [
+      "main.tsx"
+    ]
+  },
+  {
+    "antipattern": "bounce-easing",
+    "name": "Bounce or elastic easing",
+    "description": "Bounce and elastic easing feel dated and tacky. Real objects decelerate smoothly — use exponential easing (ease-out-quart/quint/expo) instead.",
+    "severity": "advisory",
+    "category": "slop",
+    "file": "/Users/admin/Downloads/Agency_Kit/src/product/onboarding28.css",
+    "line": 117,
+    "snippet": "cubic-bezier(.3, 1.3, .5, 1)",
+    "advisory": true,
+    "importedBy": [
+      "main.tsx"
+    ]
+  },
+  {
+    "antipattern": "bounce-easing",
+    "name": "Bounce or elastic easing",
+    "description": "Bounce and elastic easing feel dated and tacky. Real objects decelerate smoothly — use exponential easing (ease-out-quart/quint/expo) instead.",
+    "severity": "advisory",
+    "category": "slop",
+    "file": "/Users/admin/Downloads/Agency_Kit/src/product/wekan.css",
+    "line": 1893,
+    "snippet": "cubic-bezier(.3, 1.5, .5, 1)",
+    "advisory": true,
+    "importedBy": [
+      "main.tsx"
+    ]
+  },
+  {
+    "antipattern": "bounce-easing",
+    "name": "Bounce or elastic easing",
+    "description": "Bounce and elastic easing feel dated and tacky. Real objects decelerate smoothly — use exponential easing (ease-out-quart/quint/expo) instead.",
+    "severity": "advisory",
+    "category": "slop",
+    "file": "/Users/admin/Downloads/Agency_Kit/src/product/wekan.css",
+    "line": 1933,
+    "snippet": "cubic-bezier(.3, 1.4, .5, 1)",
+    "advisory": true,
+    "importedBy": [
+      "main.tsx"
+    ]
+  },
+  {
+    "antipattern": "side-tab",
+    "name": "Side-tab accent border",
+    "description": "A bar down one side of a rounded box. Use a full border, a background tint, or a leading icon or label instead.",
+    "severity": "warning",
+    "category": "slop",
+    "file": "/Users/admin/Downloads/Agency_Kit/src/product/wekan.css",
+    "line": 145,
+    "snippet": ".q-card:before — absolute 6px pseudo-element stripe (top: 0)",
+    "importedBy": [
+      "main.tsx"
+    ]
+  },
+  {
+    "antipattern": "side-tab",
+    "name": "Side-tab accent border",
+    "description": "A bar down one side of a rounded box. Use a full border, a background tint, or a leading icon or label instead.",
+    "severity": "warning",
+    "category": "slop",
+    "file": "/Users/admin/Downloads/Agency_Kit/src/product/wekan.css",
+    "line": 676,
+    "snippet": ".page-text .hit — inset box-shadow 3px stripe (left)",
+    "importedBy": [
+      "main.tsx"
+    ]
+  },
+  {
+    "antipattern": "side-tab",
+    "name": "Side-tab accent border",
+    "description": "A bar down one side of a rounded box. Use a full border, a background tint, or a leading icon or label instead.",
+    "severity": "warning",
+    "category": "slop",
+    "file": "/Users/admin/Downloads/Agency_Kit/src/product/wekan.css",
+    "line": 2248,
+    "snippet": ".pg-kpi.flag — inset box-shadow 3px stripe (left)",
+    "importedBy": [
+      "main.tsx"
+    ]
+  }
+]

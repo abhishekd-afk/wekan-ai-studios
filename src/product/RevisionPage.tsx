@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Check, CircleAlert, FileText, Link2, Paperclip, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, Check, CircleAlert, FileText, Link2, Paperclip, Plus, RotateCcw, X } from 'lucide-react';
 import { framingFor, templateById } from './catalogue';
 import { decisionOf, latestProposal, reviewLabel, type ReviewStep } from './model';
 import { usd } from './pricing';
 import { applyRevision, areaLabel, planRevision, startRevision, type Area, type Question, type RevisionAnswer, type RevisionDraft, type RevisionFile } from './revision';
 import { Dock, NumberInput } from './ui';
+import { useReadToEnd } from './Craft';
 import { Headline, Replace, type P } from './Project';
 
 const stageNames = ['Request', 'Clarify', 'Review'] as const;
@@ -25,6 +26,9 @@ export function Revision(x: P) {
   const d = p.revision;
   const [error, setError] = useState('');
   const plan = useMemo(() => d && d.stage !== 'capture' ? planRevision(state, p, d) : undefined, [state, d]);
+  // Confirming applies everything at once, so it waits until the whole before → after review has been shown.
+  const shown = useReadToEnd(d?.stage === 'review' ? 'review:' + d.request + JSON.stringify(d.answers ?? {}) : 'off');
+  const [nudged, setNudged] = useState(0);
   if (!open) return <Replace to={href('sell', 'approval')}/>;
   if (!d) return null;
   const set = (patch: Partial<RevisionDraft>) => editP(pr => { if (pr.revision) Object.assign(pr.revision, patch); });
@@ -51,16 +55,18 @@ export function Revision(x: P) {
     {d.stage === 'capture' && <Capture d={d} set={set} client={client.name} version={d.fromVersion}/>}
     {d.stage === 'clarify' && plan && <Clarify d={d} plan={plan} set={set} answer={answer} solution={solution}/>}
     {d.stage === 'review' && plan && <Review d={d} plan={plan} answer={answer} client={client.name}/>}
+    {d.stage === 'review' && shown.end}
 
     {error && <div className="notice rv30-error" role="alert"><CircleAlert size={15}/> <span>{error} Nothing in the project was changed.</span>
       <button type="button" className="btn-link sm" onClick={confirm}><RotateCcw size={13}/> Try again</button><button type="button" className="btn-link sm" onClick={cancel}>Cancel the revision</button></div>}
 
-    <Dock note={d.stage === 'review' && plan && !plan.changed ? <span className="muted">Nothing changes yet. Go back and adjust the answers.</span> : undefined}>
+    <Dock note={d.stage === 'review' && plan && !plan.changed ? <span className="muted">Nothing changes yet. Go back and adjust the answers.</span>
+      : d.stage === 'review' && !shown.reached ? <span key={nudged} id="rv-gate" className={'rte34-hint' + (nudged ? ' nudge' : '')}><ArrowDown size={14} aria-hidden="true"/> Scroll to the end of the changes to confirm them</span> : undefined}>
       {d.stage === 'capture' ? <button type="button" className="btn-ghost lg" onClick={cancel}>Cancel</button>
         : <button type="button" className="btn-ghost lg" onClick={() => stage(stageIds[at - 1])}><ArrowLeft size={16}/> Back</button>}
       {d.stage === 'capture' && <button className="btn-primary lg" disabled={!d.request.trim()} onClick={() => stage('clarify')}>Continue <ArrowRight size={18}/></button>}
       {d.stage === 'clarify' && <button className="btn-primary lg" onClick={() => stage('review')}>Review changes <ArrowRight size={18}/></button>}
-      {d.stage === 'review' && <button className="btn-primary lg" disabled={!plan?.changed} onClick={confirm}>Confirm changes <ArrowRight size={18}/></button>}
+      {d.stage === 'review' && <button className={'btn-primary lg' + (shown.reached ? ' rte34-ready' : ' rte34-wait')} disabled={!plan?.changed} aria-disabled={!shown.reached || undefined} aria-describedby={shown.reached ? undefined : 'rv-gate'} onClick={() => shown.reached ? confirm() : setNudged(n => n + 1)}>Confirm changes <ArrowRight size={18}/></button>}
     </Dock>
   </section>;
 }

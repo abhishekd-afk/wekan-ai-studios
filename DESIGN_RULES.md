@@ -1,3 +1,5 @@
+> **Historical (superseded 6 Dec 2026).** This file describes the earlier NitroStack Agency Kit look (NitroStack blue, Geist). The product is WeKan AI Studios; its design system is [DESIGN.md](DESIGN.md) and its product context [PRODUCT.md](PRODUCT.md). Keep this file only as history.
+
 # Design rules — NitroStack Agency Kit
 
 Review every changed screen against these rules. Render it, look at it, then fix it. Source code is not evidence of visual quality.

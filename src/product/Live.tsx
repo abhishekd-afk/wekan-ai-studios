@@ -4,14 +4,14 @@ import { defaultValue, enabledCapabilities, requiredIntegrations, ruleText, rule
 import { projectLedger } from './billing';
 import {
   envLabel, envOf, envs, fingerprint, health, latestRelease, liveRelease, log, nextStep, simulateIncident, stageAt, stageFor, verified,
-  type Stage,
+  type Release, type Stage,
 } from './model';
 import { num, pct, usd, usdc } from './pricing';
 import { surfaceNoun } from './Opportunity';
 import { decisionLabel } from './proposal';
-import { Maintain, Spark, ToolInspector, type Go } from './Solution';
+import { Maintain, ToolInspector, type Go } from './Solution';
 import { Disclosure, Dock, Status, useFlash } from './ui';
-import { Headline, fmtDate, nameOf, now, type PW } from './Project';
+import { Headline, fmtDate, fmtWhen, nameOf, now, type PW } from './Project';
 
 const titles: Record<string, string> = {
   overview: 'How it’s running', analytics: 'What it’s doing for the client', versions: 'Deployments and versions', monitoring: 'Incidents and activity',
@@ -68,27 +68,30 @@ function Analytics({ w, t }: PW) {
   const total = months.reduce((s, m) => s + m.units, 0);
   const errors = months.reduce((s, m) => s + m.errors, 0);
   return <>
+    <p className="ops-value">Estimated value for the client: {value}</p>
     <div className="ops-grid four">
-      <div><small>{t.usage.unit} to date</small><strong>{num(total)}</strong><span>over {months.length} month{months.length === 1 ? '' : 's'}</span></div>
+      <div><small>{t.usage.unit.charAt(0).toUpperCase() + t.usage.unit.slice(1)} to date</small><strong>{num(total)}</strong><span>over {months.length} month{months.length === 1 ? '' : 's'}</span></div>
       <div><small>Monthly estimate</small><strong>{num(w.estimate.volume)}</strong><span>from the scope</span></div>
       <div><small>Error rate</small><strong>{total ? (errors / total * 100).toFixed(2) + '%' : '—'}</strong><span>{num(errors)} errors</span></div>
       <div><small>Availability</small><strong>{months.at(-1)!.availability.toFixed(2)}%</strong><span>latest month</span></div>
     </div>
-    <Spark w={w}/>
-    <table className="est-table"><thead><tr><th scope="col">Month</th><th scope="col">{t.usage.unit}</th><th scope="col">vs estimate</th><th scope="col">Errors</th></tr></thead>
-      <tbody>{[...months].reverse().map(m => <tr key={m.period}><td>{m.period}</td><td>{num(m.units)}</td><td>{pct(m.units / Math.max(1, w.estimate.volume) * 100)}</td><td>{num(m.errors)}</td></tr>)}</tbody></table>
-    <p className="fine">{w.usageIsSample ? 'Fictional sample data.' : 'Recorded in this browser.'} The value it creates for the client is the scope’s estimate: {value}</p>
+    <table className="bill-table"><thead><tr><th scope="col">Month</th><th scope="col" className="r">{t.usage.unit}</th><th scope="col" className="r">vs estimate</th><th scope="col" className="r">Errors</th></tr></thead>
+      <tbody>{[...months].reverse().map(m => <tr key={m.period}><th scope="row">{m.period}</th><td className="r">{num(m.units)}</td><td className="r">{pct(m.units / Math.max(1, w.estimate.volume) * 100)}</td><td className="r">{num(m.errors)}</td></tr>)}</tbody></table>
+    <p className="fine">{w.usageIsSample ? 'Fictional sample data.' : 'Recorded in this browser.'}</p>
   </>;
 }
+
+const releaseLabel = (r: Release) => r.status === 'superseded' ? 'Replaced' : r.status === 'live' ? (verified(r) ? 'Live · verified' : 'Live') : r.status === 'failed' ? 'Failed' : 'Deploying';
+const releaseTone = (r: Release): 'ok' | 'warn' | 'bad' | 'idle' => r.status === 'live' ? (verified(r) ? 'ok' : 'warn') : r.status === 'failed' ? 'bad' : r.status === 'superseded' ? 'idle' : 'warn';
 
 function Versions({ w, t }: PW) {
   const fp = fingerprint(w);
   return <>
     <div className="env-cards">{envs.map(e => { const r = liveRelease(w, e); return <div key={e}><small>{envLabel[e]}</small><strong>{r ? 'v' + r.version : 'Nothing deployed'}</strong>
       {r && <span>{verified(r) ? <Status tone="ok">Verified</Status> : <Status tone="warn">Not verified</Status>} {r.fingerprint === fp ? 'matches your draft' : 'differs from your draft'}</span>}</div>; })}</div>
-    <table className="est-table"><thead><tr><th scope="col">Version</th><th scope="col">Environment</th><th scope="col">Status</th><th scope="col">Capabilities</th><th scope="col">Date</th></tr></thead>
-      <tbody>{[...w.releases].reverse().map(r => <tr key={r.version}><td>v{r.version}</td><td>{envLabel[envOf(r)]}</td><td>{r.status === 'superseded' ? 'Replaced' : r.status}{verified(r) ? ' · verified' : ''}</td>
-        <td>{enabledCapabilities(t, r.config.capabilities).length}</td><td>{fmtDate(r.finishedAt ?? r.startedAt)}</td></tr>)}</tbody></table>
+    <table className="bill-table"><thead><tr><th scope="col">Version</th><th scope="col">Environment</th><th scope="col">Status</th><th scope="col" className="r">Capabilities</th><th scope="col" className="r">Date</th></tr></thead>
+      <tbody>{[...w.releases].reverse().map(r => <tr key={r.version}><th scope="row">v{r.version}</th><td>{envLabel[envOf(r)]}</td><td><Status tone={releaseTone(r)}>{releaseLabel(r)}</Status></td>
+        <td className="r">{enabledCapabilities(t, r.config.capabilities).length}</td><td className="r">{fmtDate(r.finishedAt ?? r.startedAt)}</td></tr>)}</tbody></table>
     <p className="fine">Every version keeps the exact configuration it shipped with. Updating prepares a new version while the live one keeps serving; to roll back, update to the earlier configuration and deploy it.</p>
   </>;
 }
@@ -103,7 +106,7 @@ function Monitoring({ w, t, changeWork }: PW) {
       : <p className="muted">No incidents.</p>}
     {incidents.some(i => !i.resolved) && <p className="notice"><CircleAlert size={15}/> Resolve it on Overview: reconnect, then run a health check.</p>}
     <h2 className="p27-sub">Activity</h2>
-    <ul className="log">{[...(w.log ?? [])].reverse().slice(0, 40).map((l, i) => <li key={i}><time>{new Date(l.at).toLocaleString()}</time>{l.text}</li>)}</ul>
+    <ul className="log">{[...(w.log ?? [])].reverse().slice(0, 40).map((l, i) => <li key={i}><time>{fmtWhen(l.at)}</time>{l.text}</li>)}</ul>
     <Disclosure title="Practice an incident"><p className="muted">Simulated. Nothing real is affected.</p>
       <button type="button" className="btn-ghost sm" disabled={incidents.some(i => !i.resolved)} onClick={() => changeWork(w.id)(y => simulateIncident(y, t))}>Simulate an incident</button></Disclosure>
   </>;
@@ -184,5 +187,5 @@ function History({ p, works }: PW) {
     ...works.flatMap(w => (w.log ?? []).map(l => ({ at: l.at, text: (works.length > 1 ? nameOf(w) + ': ' : '') + l.text, kind: 'Implementation' }))),
     ...(p.handover ? [{ at: p.handover.at, text: 'Handed over to ' + p.handover.to, kind: 'Access' }] : []),
   ].sort((a, b) => b.at.localeCompare(a.at));
-  return <ul className="log history">{items.map((i, n) => <li key={n}><time>{new Date(i.at).toLocaleString()}</time><span className="tag">{i.kind}</span>{i.text}</li>)}</ul>;
+  return <ul className="log history">{items.map((i, n) => <li key={n}><time>{fmtWhen(i.at)}</time><span className="tag">{i.kind}</span>{i.text}</li>)}</ul>;
 }

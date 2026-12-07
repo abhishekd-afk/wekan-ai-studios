@@ -196,8 +196,8 @@ function ProposalStep(x: P) {
       </Disclosure>
     </section>
 
-    <h2 className="p27-sub">Resources you can share with your client</h2>
-    <ul className="assets res28">
+    <div className="pack-title"><h2 className="p27-sub">Resources you can share with your client</h2><StampMark s={packStamp(shown, { old, stale: !old && Boolean(latest.sharedAt) && !current })}/></div>
+    <div className={'pack' + (old ? ' old' : '')}><ul className="assets res28">
       <li><span className="res28-ico" aria-hidden="true"><PlayCircle size={18}/></span><div className="grow"><strong>{resourceLabel.video}</strong>{tag('video')}
         <small>{recorded.length ? `Recorded simulation · sample data · ${Math.round(seconds)}-second clip` : 'No recording for this configuration yet'}</small></div>
         <div className="res28-acts">{recorded.length ? <>
@@ -214,13 +214,13 @@ function ProposalStep(x: P) {
         <div className="res28-acts">
           <button type="button" className="btn-ghost sm" onClick={() => { if (!openBlob(pdfFromMarkdown(shown.brief))) setFlash('The new tab was blocked. Use Download PDF instead.'); }}><ExternalLink size={14}/> Read PDF</button>
           <button type="button" className="btn-ghost sm" onClick={() => downloadBlob(file + '.pdf', pdfFromMarkdown(shown.brief))}><Download size={14}/> Download PDF</button>
-          <span className="res28-more"><button type="button" className="btn-link sm" onClick={() => copy(shown.brief, 'Markdown')}><Copy size={13}/> Copy Markdown</button></span></div></li>
+          <button type="button" className="btn-ghost sm" onClick={() => copy(shown.brief, 'Markdown')}><Copy size={14}/> Copy Markdown</button></div></li>
       <li className="asset-estimate"><span className="res28-ico" aria-hidden="true"><Table2 size={18}/></span><div className="grow"><strong>{resourceLabel.estimate}</strong>{tag('estimate')}
         <small>{usd(shown.setup)} setup · {usd(shown.monthly)}/month · {shown.items.length} solution{shown.items.length === 1 ? '' : 's'} · CSV</small></div>
         <div className="res28-acts">
           <button type="button" className="btn-ghost sm" onClick={() => go('sell', 'economics')}><PenLine size={14}/> Review or edit</button>
           <button type="button" className="btn-ghost sm" onClick={() => downloadBlob(file + '-estimate.csv', estimateCsv())}><Download size={14}/> Download</button></div></li>
-    </ul>
+    </ul></div>
     <p className="copied res28-flash" role="status" aria-live="polite">{flash}</p>
     {(p.proposals?.length ?? 0) > 1 && <Disclosure title={`Versions (${p.proposals!.length})`}>
       <ul className="versions">{[...p.proposals!].reverse().map(v => <li key={v.version}><a href={href('sell', 'proposal') + (v.version === latest.version ? '' : (href('sell', 'proposal').includes('?') ? '&' : '?') + 'v=' + v.version)} aria-current={v.version === shown.version ? 'page' : undefined}>v{v.version}</a>
@@ -240,6 +240,18 @@ function ProposalStep(x: P) {
 }
 
 const toneOf = (d?: Decision) => d === 'approved' || d === 'partial' ? 'ok' as const : d === 'declined' ? 'bad' as const : d === 'changes' || d === 'postponed' ? 'warn' as const : 'idle' as const;
+const assetIcon: Record<AssetId, typeof PlayCircle> = { video: PlayCircle, demo: MonitorPlay, brief: FileText, estimate: Table2 };
+
+type Stamp = { text: string; tone: ReturnType<typeof toneOf> };
+/** One stamp per pack, from the agency's own record: draft, shared, out of date or the recorded decision with its date. */
+function packStamp(v: Proposal, { old = false, stale = false } = {}): Stamp {
+  if (old) return { text: 'Older version · kept as it was', tone: 'idle' };
+  if (stale) return { text: 'Out of date · scope or prices changed', tone: 'warn' };
+  if (!v.sharedAt) return { text: 'Draft · not shared yet', tone: 'idle' };
+  if (!v.decision || v.decision.status === 'awaiting') return { text: 'Shared ' + fmtDate(v.sharedAt), tone: 'idle' };
+  return { text: decisionLabel[v.decision.status] + ' · ' + fmtDate(v.decision.at), tone: toneOf(v.decision.status) };
+}
+const StampMark = ({ s }: { s: Stamp }) => <span className={'st-stamp stamped ' + s.tone}>{s.text}</span>;
 
 /* ---------- B3 · Client approval ---------- */
 
@@ -329,6 +341,10 @@ function Approval(x: P) {
   const ready = ok && (d === 'approved' || d === 'partial' || Boolean(p.agreement));
   const at = latest.sharedAt ? latest : shared;
   const hold = d === 'declined' && !p.archived;
+  const stamp: Stamp = stale ? packStamp(at, { stale })
+    : ready && p.agreement ? { text: (d === 'partial' ? decisionLabel.partial : decisionLabel.approved) + ' · ' + fmtDate(p.agreement.at), tone: 'ok' }
+    : d === 'declined' && at.decision ? { text: (hold ? 'On hold' : 'Closed') + ' · ' + fmtDate(at.decision.at), tone: hold ? 'warn' : 'bad' }
+    : packStamp(at);
   const title = ready ? <>{client.name} approved v{p.agreement?.proposal ?? latest.version}</>
     : d === 'changes' ? <>{client.name} requested changes</>
     : d === 'declined' ? (p.archived ? <>The opportunity with {client.name} is closed</> : <>The opportunity with {client.name} is on hold</>)
@@ -338,9 +354,12 @@ function Approval(x: P) {
     <Headline title={title}
       lede={ready ? <>Recorded {fmtDate(p.agreement!.at)} · {usd(p.agreement!.setup)} setup and {usd(p.agreement!.monthly)}/mo. Implementation builds exactly this version.</> : <>Proposal v{at.version}, shared {fmtDate(at.sharedAt!)}{at.decision?.followUp ? ' · follow up ' + fmtDate(at.decision.followUp) : ''}.</>}/>
     {stale && <p className="notice"><CircleAlert size={15}/> The scope or prices changed after {client.name} approved. Production stays locked until they approve the new version. <a className="btn-link sm" href={href('sell', 'proposal')}>Open the proposal</a></p>}
-    {!latest.sharedAt && <p className="notice"><CircleAlert size={15}/> v{latest.version} hasn’t been shared yet. Continue shares it. <a className="btn-link sm" href={href('sell', 'proposal')}>Review it first</a></p>}
-    {!ready && <p className="appr-status"><Status tone={toneOf(d)}>{hold ? 'On hold' : d === 'declined' ? 'Closed' : decisionLabel[d]}</Status>
-      {at.decision?.note && <span className="muted">“{at.decision.note}”</span>}</p>}
+    {!latest.sharedAt && <p className="notice"><CircleAlert size={15}/> v{latest.version} hasn’t been shared yet. Recording the decision marks it as shared. <a className="btn-link sm" href={href('sell', 'proposal')}>Review it first</a></p>}
+    <div className="pack pack-sum"><div className="pack-sheet">
+      <div className="pack-sum-head"><div><strong>Proposal v{at.version}</strong><small>Four assets · {usd(at.setup)} setup · {usd(at.monthly)}/month</small></div><StampMark s={stamp}/></div>
+      <ul className="pack-assets">{assetIds.map(a => { const Icon = assetIcon[a]; return <li key={a}><Icon size={15} aria-hidden="true"/>{resourceLabel[a]}</li>; })}</ul>
+      {!ready && at.decision?.note && <p className="pack-note">“{at.decision.note}”</p>}
+    </div></div>
     {!ready && d === 'changes' && latest.sharedAt && <p className="muted">Describe what {client.name} asked for. You’ll review the impact on the solution, scope and prices before a new version is made.</p>}
     {(p.proposals ?? []).some(y => y.decision) && <Disclosure title="History">
       <ul className="versions">{[...(p.proposals ?? [])].reverse().filter(y => y.decision).map(y => <li key={y.version}><span>v{y.version}</span><Status tone={toneOf(y.decision!.status)}>{decisionLabel[y.decision!.status]}</Status>
@@ -350,7 +369,7 @@ function Approval(x: P) {
     <Dock>
       {ready ? <button className="btn-primary lg" onClick={() => go('deliver', 'setup')}>Start implementation <ArrowRight size={18}/></button>
         : d === 'changes' && latest.sharedAt ? <button className="btn-primary lg" onClick={() => { if (!p.revision) edit(s => { const pr = s.projects?.find(y => y.id === p.id); if (pr) startRevision(pr); }); go('sell', 'revision'); }}>{p.revision ? 'Continue the revision' : 'Describe the changes'} <ArrowRight size={18}/></button>
-        : <button className="btn-primary lg" onClick={decision.proceed}>Continue <ArrowRight size={18}/></button>}
+        : <button className="btn-primary lg" onClick={decision.proceed}>Record the decision <ArrowRight size={18}/></button>}
     </Dock>
     {decision.dialog}
   </section>;

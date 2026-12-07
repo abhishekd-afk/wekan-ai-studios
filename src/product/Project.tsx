@@ -32,6 +32,7 @@ export type PW = P & { w: Work; t: Template };
 const icon: Record<Phase, LucideIcon> = { discover: Search, sell: BadgeDollarSign, deliver: Hammer, live: Activity };
 export const now = () => new Date().toISOString();
 export const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+export const fmtWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const nameOf = (w: Work) => { const t = templateById(w.templateId)!; return framingFor(t, w.config.capabilities).name; };
 /** Steps that need a chosen solution. */
 const needsSolution = (ph: Phase, step: string) => ph !== 'discover' || step === 'scope';
@@ -156,7 +157,7 @@ function ProjectView({ state, link, edit, mode, query, p, client, works, phase, 
               const done = status(x, s.id) && s.id !== st;
               const skip = x === 'discover' && s.id === 'questions' && !questions.length;
               const blocked = !works.length && needsSolution(x, s.id);
-              return <li key={s.id} className={done ? 'done' : ''}>
+              return <li key={s.id} className={(done ? 'done' : '') + (x === 'live' && ['analytics', 'monitoring', 'usage'].includes(s.id) ? ' group-end' : '')}>
                 {skip ? <span className="pn-skip" title="Nothing needed clarifying">{s.label}<small>Not needed</small></span>
                   : blocked ? <span className="pn-skip">{s.label}</span>
                   : <a href={href(x, s.id)} aria-current={s.id === st || (st === 'revision' && s.id === 'approval') ? 'page' : undefined}>{s.label}{done && <Check size={12} aria-label="Done"/>}</a>}

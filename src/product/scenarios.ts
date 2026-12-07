@@ -4,14 +4,17 @@ import { parseEnquiryValues } from './insurance';
 import type { PlaygroundData } from './Playground';
 
 /**
- * Each template's success scenario: the business context it opens in, what it needs to know, the meaningful steps a
- * person takes, the alternatives it supports and the artifact it ends with. Completion is the conjunction of the
- * milestones, each read from the validated sandbox state — never from a message count, a single prompt or keywords.
- * Undoing a step (a cancelled appointment or ticket, an emptied cart, a new run) undoes its milestone, so completion is
- * reassessed on every change. Steps a person covers in one go (“a family of four in Chennai, 10 lakh”) count together.
+ * Each template's success scenario: the business context it opens in, what it needs to know, the steps a person usually
+ * takes, the alternatives it supports and the artifact it ends with. A scenario holds one or more journeys, each with its
+ * own finish line read from the validated sandbox state: a confirmed booking, a cancelled appointment, a raised ticket, an
+ * approved batch. The scenario is complete as soon as any finish line is reached, however few or many messages it took —
+ * never from a message count, a single prompt or keywords. The steps are guidance only; they never gate completion.
+ * Undoing a result (a booking that was never confirmed, an emptied cart, a new run) is reassessed on every change.
  */
 
 export type Milestone = { id: string; label: string; done: boolean };
+/** A journey's finish line: creating, completing or closing something in the sandbox. */
+export type FinishLine = { id: string; label: string; reached: boolean };
 export type Scenario = {
   /** The situation the experience opens in. */
   context: string;
@@ -21,8 +24,13 @@ export type Scenario = {
   alternatives: string[];
   /** The business artifact the scenario ends with. */
   artifact: string;
+  /** The steps a person usually takes: guidance, never a gate. */
   steps: Milestone[];
+  /** The journeys' finish lines; the first is the main one. */
+  finish: FinishLine[];
   complete: boolean;
+  /** The finish line reached, if any. */
+  reached?: FinishLine;
   /** The first step not yet done, for a quiet hint. */
   next?: Milestone;
 };
@@ -30,7 +38,11 @@ export type Scenario = {
 type Ctx = { t: Template; caps: string[]; client?: Pick<DemoClient, 'kind'> };
 type Bot = Msg & { widget?: Widget };
 
-const finish = (s: Omit<Scenario, 'complete' | 'next'>): Scenario => ({ ...s, complete: s.steps.length > 0 && s.steps.every(m => m.done), next: s.steps.find(m => !m.done) });
+const finish = (s: Omit<Scenario, 'complete' | 'next' | 'reached'>): Scenario => {
+  const reached = s.finish.find(f => f.reached);
+  return { ...s, complete: Boolean(reached), reached, next: s.steps.find(m => !m.done) };
+};
+const f = (id: string, label: string, reached: unknown): FinishLine => ({ id, label, reached: Boolean(reached) });
 const m = (id: string, label: string, done: unknown): Milestone => ({ id, label, done: Boolean(done) });
 const list = (v: unknown) => String(v ?? '').split(',').map(x => x.trim()).filter(Boolean);
 
@@ -80,7 +92,7 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
   const { t, caps } = x;
   const on = (c: string) => isOn(t, caps, c);
   const kind = playgroundKind(t);
-  if (!d || (d.kind === 'chat') !== (kind === 'chat')) return finish({ context: '', requires: [], alternatives: [], artifact: '', steps: [] });
+  if (!d || (d.kind === 'chat') !== (kind === 'chat')) return finish({ context: '', requires: [], alternatives: [], artifact: '', steps: [], finish: [] });
 
   if (d.kind === 'chat') {
     const mem = d.chat.memory;
@@ -95,18 +107,19 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
     const cancelledLast = Boolean(lastDone && /cancel/i.test(lastDone.title));
 
     if (t.id === 'leads' && insured) {
-      const f = parseEnquiryValues(String(mem.enquiry ?? ''));
+      const e = parseEnquiryValues(String(mem.enquiry ?? ''));
       const seen = list(mem.seen);
       const bookable = on('consult') || on('book');
       const booked = mem.bookingStatus === 'booked';
+      const cancelled = mem.bookingStatus === 'cancelled';
       return finish({
         context: 'A visitor exploring health cover for their family wants to talk to the right advisor.',
         requires: ['Who needs cover', 'Cover amount', 'City', 'A consultation time'],
         alternatives: ['Several requirements in one message', 'Changing who needs cover or the amount', 'Comparing cover categories', 'Questions the guidance can’t answer (premiums, eligibility) are declined', 'Rescheduling or cancelling the appointment'],
         artifact: bookable ? 'A booked consultation with the customer’s requirements' : 'A qualified enquiry for an advisor',
         steps: [
-          m('need', 'Understand who needs cover', f.cover),
-          m('prefs', 'Capture the cover amount and city', f.sum && f.city),
+          m('need', 'Understand who needs cover', e.cover),
+          m('prefs', 'Capture the cover amount and city', e.sum && e.city),
           m('options', 'Present suitable cover options', seen.includes('compare') || widgets('options').length),
           m('answer', 'Answer a follow-up question, with sources', widgets('policy').length || seen.some(s => ['waiting', 'conditions', 'maternity', 'exclusions', 'cashless'].includes(s))),
           ...(bookable ? [
@@ -114,6 +127,9 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
             m('booked', 'Confirm the appointment', booked),
           ] : [m('qualified', 'Qualify the enquiry', mem.enquiryReady)]),
         ],
+        finish: bookable
+          ? [f('booked', 'Confirm a consultation', booked), f('cancelled', 'Cancel an appointment', cancelled)]
+          : [f('qualified', 'Qualify the enquiry for an advisor', mem.enquiryReady)],
       });
     }
     if (t.id === 'leads') {
@@ -133,6 +149,9 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
             m('booked', 'Confirm the booking', booked),
           ] : [m('handoff', 'Hand the enquiry to a person', lastDone && !cancelledLast)]),
         ],
+        finish: bookable
+          ? [f('booked', 'Confirm a booking', booked), f('cancelled', 'Cancel a booking', mem.bookingStatus === 'cancelled')]
+          : [f('handoff', 'Hand the enquiry to a person', lastDone && !cancelledLast)],
       });
     }
     if (t.id === 'knowledge' && insured) {
@@ -150,6 +169,10 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
           m('second', 'Answer a follow-up on another topic', seen.length >= 2 || answers.length >= 2),
           ...(followup ? [m('followup', 'Prepare the follow-up for the customer', lastDone && !cancelledLast)] : [m('compare', 'Compare plans side by side', seen.includes('compare') || widgets('compare').length > 0)]),
         ],
+        // With follow-ups on, the journey ends in a follow-up created (or one cancelled); otherwise in a cited answer.
+        finish: followup
+          ? [f('followup', 'Create a follow-up for the customer', lastDone && !cancelledLast), f('cancelled', 'Cancel a follow-up', lastDone && cancelledLast)]
+          : [f('answer', 'Answer a policy question with the clause cited', answers.length)],
       });
     }
     if (t.id === 'knowledge') {
@@ -157,6 +180,7 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
       const tickets = (() => { try { return JSON.parse(String(mem.tickets ?? '[]')) as { status: string }[]; } catch { return []; } })();
       const acts = on('tickets') || on('meetings');
       const acted = tickets.some(k => k.status !== 'cancelled') || mem.meetingStatus === 'booked';
+      const closed = tickets.some(k => k.status === 'cancelled') || mem.meetingStatus === 'cancelled';
       return finish({
         context: 'An employee needs an answer from the company’s own documents, and sometimes something done about it.',
         requires: ['The question', 'Enough detail to act on it'],
@@ -167,6 +191,9 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
           m('followup', 'Answer a follow-up question', answers.length >= 2),
           ...(acts ? [m('act', 'Raise a ticket or book a meeting', acted)] : []),
         ],
+        finish: acts
+          ? [f('act', on('tickets') ? 'Raise a ticket' : 'Book a meeting', acted), f('cancelled', 'Cancel a ticket or meeting', closed)]
+          : [f('answer', 'Answer a question with sources', answers.length)],
       });
     }
     // Shopping assistant.
@@ -183,6 +210,7 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
         m('question', 'Answer a question about the products', question),
         ...(on('cart') ? [m('cart', 'Build the cart', cart && cart.items.length > 0)] : []),
       ],
+      finish: on('cart') ? [f('cart', 'Add a product to the cart', cart && cart.items.length > 0)] : [f('recommend', 'Recommend matching products', widgets('products').length)],
     });
   }
 
@@ -202,6 +230,7 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
         m('tailor', 'Adjust the audience or the offer', tailored('run:') && r && r.eligible.length > 0),
         m('approve', on('send') ? 'Approve the batch' : 'Prepare the drafts', r && (r.status === 'queued' || (!on('send') && r.status === 'drafted'))),
       ],
+      finish: [f('approve', on('send') ? 'Approve the follow-ups' : 'Prepare the follow-ups', r && r.eligible.length > 0 && (r.status === 'queued' || (!on('send') && r.status === 'drafted')))],
     });
   }
   if (d.kind === 'document') {
@@ -216,6 +245,7 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
         m('fix', 'Add or correct a document and check again', tailored('run:')),
         m('close', on('escalate') ? 'Complete the checklist or open a case for staff' : 'Complete the checklist', r && (r.status === 'complete' || r.status === 'case')),
       ],
+      finish: [f('complete', 'Complete the checklist', r?.status === 'complete'), f('case', 'Open a case for staff', r?.status === 'case')],
     });
   }
   if (d.kind === 'intelligence') {
@@ -232,6 +262,7 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
         m('unusual', 'Review the unusual days', asked.has('unusual')),
         ...(on('schedule') ? [m('schedule', 'Schedule it every week', r?.status === 'scheduled')] : []),
       ],
+      finish: on('schedule') ? [f('schedule', 'Schedule the weekly briefing', r?.status === 'scheduled')] : [f('brief', 'Produce the briefing', asked.size >= 1 && r && !['failed', 'empty'].includes(r.status))],
     });
   }
   // Approvals: an internal request, or a quotation.
@@ -249,6 +280,7 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
         ...(reviewed ? [m('approve', 'Approve the discount as the manager', r && ['ready', 'drafted'].includes(r.status))] : []),
         m('draft', 'Create the quotation draft', r?.status === 'drafted'),
       ],
+      finish: [f('draft', 'Create the quotation draft', r?.status === 'drafted')],
     });
   }
   const r = d.requestRun;
@@ -263,5 +295,6 @@ export function scenarioOf(x: Ctx, d?: PlaygroundData): Scenario {
       m('approve', approvers > 1 ? `Approve it at each of the ${approvers} steps` : 'Approve it as the approver', r && ['approved', 'executed'].includes(r.status)),
       ...(on('execute') ? [m('execute', 'Carry out the approved action', r?.status === 'executed')] : []),
     ],
+    finish: on('execute') ? [f('execute', 'Carry out the approved request', r?.status === 'executed')] : [f('approve', 'Approve the request', r && ['approved', 'executed'].includes(r.status))],
   });
 }

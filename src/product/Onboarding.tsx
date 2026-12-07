@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, CircleAlert, FileText, Globe, HeartPulse, Link2, Lock, Paperclip, Pause, PenLine, PhoneCall, Play, Plus, Receipt, Smartphone, Sparkles, Store, Trash2, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, CircleAlert, FileText, Globe, HeartPulse, Link2, Lock, Paperclip, Pause, PenLine, PhoneCall, Play, Plus, Receipt, Smartphone, Store, Trash2, UserRound, X } from 'lucide-react';
 import { framingFor, templateById, type Template } from './catalogue';
 import { EnquiryToOutcome, ProductEmblem, Researcher } from './Stationery';
+import { useTypedFindings } from './Craft';
 import { brandFor } from './clientBrand';
 import { Brand } from './Brand';
 import { findingsFor, hostOf, inferName, kindOf, readSite, type FindingIcon, type SiteFinding, type SiteRead } from './discovery';
 import { AppPreview, Experience } from './Experience';
 import { Explore } from './Explore';
-import { baseFacts, blankClient, capabilitiesFor, demoClientFor, keptTemplates, optionsFor, type Agency, type Client, type ClientFile, type Draft, type DraftStage, type Registration } from './model';
+import { baseFacts, blankClient, capabilitiesFor, demoClientFor, keptTemplates, optionsFor, evidenceStrength, type Agency, type Client, type ClientFile, type Draft, type DraftStage, type Registration } from './model';
 import { hasRun, savedTraces, type PlaygroundData } from './Playground';
 import { agencyFromEmail, demoClient, sampleAccounts, sampleClient, sampleExtra } from './samples';
 import { Dialog, FillDemo, TopbarFill, TopbarSlot, reduceMotion } from './ui';
@@ -78,7 +80,7 @@ export function Onboarding({ draft, stage, setDraft, go, save, variant = 'onboar
     go(prev === 'reading' ? 'client' : prev);
   }
   return <main className={'onboarding stage-' + stage + (variant === 'workspace' ? ' in-workspace' : '')} ref={heading} id="main" tabIndex={-1}>
-    {stage !== 'client' && stage !== 'reading' && <TopbarSlot>
+    {stage !== 'client' && <TopbarSlot>
       <div className="ob-bar">
         <button className="back" onClick={back}><ArrowLeft size={15}/> Back</button>
         <nav className="progress" aria-label="Progress"><ol>{steps.map((s, i) =>
@@ -96,10 +98,11 @@ export function Onboarding({ draft, stage, setDraft, go, save, variant = 'onboar
 
 /* ---------- Introduction ---------- */
 
-/** Logos from NitroStack’s own customer section on nitrostack.ai. They are NitroStack’s customers, credited to the technology. */
+/** Logos from NitroStack’s own customer section on nitrostack.ai. They are NitroStack’s customers, credited to the technology.
+ *  Heights equalise the visible marks optically (similar area, allowing for each file’s padding), not the image boxes. */
 const nitroLogos = [
-  ['honeyquote.svg', 'HoneyQuote'], ['my-coaching-place.svg', 'My Coaching Place'], ['baack.png', 'Baack'], ['konfhub.png', 'Konfhub'],
-  ['devtron.png', 'Devtron'], ['nimrobo-ai.png', 'Nimrobo AI'], ['smart-post.png', 'Smart Post'], ['awl-consultores.png', 'AWL Consultores'],
+  ['honeyquote.svg', 'HoneyQuote', 15], ['my-coaching-place.svg', 'My Coaching Place', 15], ['baack.png', 'Baack', 19], ['konfhub.png', 'Konfhub', 40],
+  ['devtron.png', 'Devtron', 21], ['nimrobo-ai.png', 'Nimrobo AI', 34], ['smart-post.png', 'Smart Post', 32], ['awl-consultores.png', 'AWL Consultores', 22],
 ] as const;
 
 function IntroStep({ draft, update, go, variant }: { draft: Draft; update: Update; go: Go; variant: 'onboarding' | 'workspace' }) {
@@ -131,8 +134,9 @@ function IntroStep({ draft, update, go, variant }: { draft: Draft; update: Updat
     go('reading');
   }
   return <section className="st-intro">
-    <div className="entry-bg" aria-hidden="true"><i className="orb a"/><i className="orb b"/><i className="orb c"/><i className="orb d"/></div>
+    <div className="entry-bg" aria-hidden="true"/>
     <TopbarFill onFill={fill}/>
+    {variant === 'onboarding' && <TopbarSample onSample={trySample}/>}
     <div className="st-hero">
       {variant === 'onboarding' && <Brand height={44} className="st-brand"/>}
       <h1>{variant === 'workspace' ? 'Who’s your next client?' : 'Sell AI solutions to your clients.'}</h1>
@@ -146,7 +150,7 @@ function IntroStep({ draft, update, go, variant }: { draft: Draft; update: Updat
         <button className="btn-primary st-cta">Find opportunities <ArrowRight size={19}/></button>
       </form>
       {variant === 'onboarding' && <p className="st-assure">No AI expertise or sign-up required to explore.</p>}
-      <button type="button" className="st-sample" onClick={trySample}>No client in mind? <span>Try a sample client.</span></button>
+      {variant === 'workspace' && <button type="button" className="st-sample" onClick={trySample}>No client in mind? <span>Try a sample client.</span></button>}
     </div>
     {variant === 'onboarding' && <footer className="st-proof" aria-label="Trusted by">
       <p className="st-trusted">Trusted by <span className="st-trusted-src">· NitroStack customers</span></p>
@@ -155,14 +159,22 @@ function IntroStep({ draft, update, go, variant }: { draft: Draft; update: Updat
   </section>;
 }
 
-/** NitroStack’s customer logos, slowly moving, monochrome, with a pause control. Static under reduced motion. */
+/** NitroStack’s customer logos, slowly moving, monochrome. The reel pauses under the pointer or keyboard focus, and its pause
+ *  control (WCAG 2.2.2) stays out of sight until it receives keyboard focus. Static under reduced motion. */
 function LogoCarousel() {
   const [paused, setPaused] = useState(false);
-  const list = (hidden?: boolean) => <ul className="lc-track" aria-hidden={hidden || undefined}>{nitroLogos.map(([file, name]) => <li key={file}><img src={'brand/nitrostack-customers/' + file} alt={hidden ? '' : name} loading="lazy"/></li>)}</ul>;
+  const list = (hidden?: boolean) => <ul className="lc-track" aria-hidden={hidden || undefined}>{nitroLogos.map(([file, name, h]) => <li key={file}><img src={'brand/nitrostack-customers/' + file} alt={hidden ? '' : name} style={{ ['--h' as string]: h }} loading="lazy"/></li>)}</ul>;
   return <div className={'lc' + (paused ? ' paused' : '')}>
     <div className="lc-view">{list()}{list(true)}</div>
-    <button type="button" className="lc-toggle" aria-pressed={paused} aria-label={paused ? 'Play logo carousel' : 'Pause logo carousel'} title={paused ? 'Play' : 'Pause'} onClick={() => setPaused(!paused)}>{paused ? <Play size={11}/> : <Pause size={11}/>}</button>
+    <button type="button" className="lc-toggle reveal-on-focus" aria-pressed={paused} aria-label={paused ? 'Play logo carousel' : 'Pause logo carousel'} onClick={() => setPaused(!paused)}>{paused ? <Play size={12}/> : <Pause size={12}/>}</button>
   </div>;
+}
+
+/** The sample client, a small prototype utility in the top bar beside Fill demo data. */
+function TopbarSample({ onSample }: { onSample: () => void }) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  useEffect(() => setEl(document.getElementById('topbar-fill')), []);
+  return el ? createPortal(<button type="button" className="fill-demo topbar-fill-btn" onClick={onSample}><UserRound size={14} aria-hidden="true"/>Try a sample client</button>, el) : null;
 }
 
 /* ---------- Website analysis ---------- */
@@ -232,30 +244,35 @@ function ReadingStep({ draft, updateClient, next, back }: { draft: Draft; update
 
 const icons: Record<FindingIcon, typeof Store> = { business: Store, service: HeartPulse, quote: Receipt, catalogue: BookOpen, booking: PhoneCall, team: Smartphone, note: PenLine };
 
+/** The three findings, typed once in reading order; each icon arrives as its point begins. */
+function TypedFindings({ findings, memory }: { findings: SiteFinding[]; memory: string }) {
+  const ty = useTypedFindings(memory, findings);
+  return <ul className="st-findings typed">{findings.map((f, i) => { const Icon = icons[f.icon] ?? PenLine; return <li key={f.text} className={ty.started(i) ? 'on' : 'wait'}>
+    <span className="st-f-ico" aria-hidden="true"><Icon size={18}/></span>
+    <div><strong>{ty.title(i)}</strong>{f.title && <span>{ty.text(i)}</span>}</div></li>; })}</ul>;
+}
+
 function UnderstandingStep({ draft, updateClient, next, rewrite }: { draft: Draft; updateClient: (p: Partial<Client>) => void; next: (e?: { detail?: number }) => void; rewrite: (website: string) => void }) {
   const c = draft.client;
   const { read } = siteSummary(c.site);
   const all = useMemo(() => findingsOf(c), [c.site, c.findings, c.name]);
   const shown = all.slice(0, 3);
   const [editing, setEditing] = useState(false);
-  const [seen, setSeen] = useState(0);
   const { strong } = useMemo(() => optionsFor(c), [c]);
+  const strength = useMemo(() => evidenceStrength(c), [c]);
   const added = Boolean(c.note.trim() || c.files?.length || c.links?.length);
   const note = c.site?.prepared ? c.site.prepared : c.site?.status === 'fictional' ? 'Fictional example site' : read ? 'Read live from ' + hostOf(c.website) : '';
   return <section className="st-know">
-    <div className="st-know-id"><span className="st-fav" aria-hidden="true">{(c.name || hostOf(c.website)).charAt(0).toUpperCase()}</span><span>{hostOf(c.website)}</span></div>
+    <div className="st-know-id"><span className="st-fav" aria-hidden="true">{(c.name || hostOf(c.website)).charAt(0).toUpperCase()}</span><span>{hostOf(c.website)}</span>{note && <span className="st-stamp">{note}{added ? ' · including what you added' : ''}</span>}</div>
     <h1>{read ? <>Here’s what we learned about {c.name}.</> : <>We couldn’t read {hostOf(c.website)}. What should we know about {c.name}?</>}</h1>
-    <div className="st-findings-composition">{shown.length > 0 ? <ul className="st-findings">{shown.map((f, i) => { const Icon = icons[f.icon] ?? PenLine; return <li key={f.text} style={{ ['--i' as string]: i }} onAnimationStart={e => { if (e.target === e.currentTarget) setSeen(s => Math.max(s, i + 1)); }}>
-      <span className="st-f-ico" aria-hidden="true"><Icon size={18}/></span>
-      <div><strong>{f.title ?? f.text}</strong>{f.title && <span>{f.text}</span>}</div></li>; })}</ul>
+    <div className="st-findings-composition">{shown.length > 0 ? <TypedFindings findings={shown} memory={'onb:' + hostOf(c.website)}/>
       : <p className="st-empty">{read ? `The homepage didn’t say much about how ${c.name} works.` : 'Add a few lines about the business, a document or a link.'} What you add shapes the opportunities.</p>}
-    {shown.length > 0 && <Researcher total={shown.length} seen={seen}/>}</div>
+    {shown.length > 0 && <Researcher/>}</div>
     <div className="st-know-foot" style={{ ['--i' as string]: shown.length }}>
       <button type="button" className="st-edit" onClick={() => setEditing(true)}><PenLine size={14} aria-hidden="true"/> Edit or add information</button>
-      {note && <span className="st-source">{note}{added ? ' · including what you added' : ''}</span>}
     </div>
     <div className="st-nudge" style={{ ['--i' as string]: shown.length + 1 }}>
-      <p>{strong ? 'There’s an interesting opportunity here.' : 'Nothing points clearly to one solution yet.'}</p>
+      <p>{strength === 'strong' ? 'There’s an interesting opportunity here.' : strength === 'thin' ? 'The website says little, so treat this as a first idea. Add what you know to sharpen it.' : 'Nothing points clearly to one solution yet.'}</p>
       <button className="btn-primary st-cta" onClick={next}>{strong ? 'See what you can sell' : 'See the closest fits'} <ArrowRight size={19}/></button>
     </div>
     <FindingsEditor open={editing} onClose={() => setEditing(false)} client={c} findings={all} save={updateClient} rewrite={rewrite}/>
@@ -383,6 +400,7 @@ const lowerFirst = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
 function OpportunitiesStep({ draft, update, pending, next, moreContext }: { draft: Draft; update: Update; pending: () => number; next: (e?: { detail?: number }) => void; moreContext: () => void }) {
   const c = draft.client;
   const { options, strong } = useMemo(() => optionsFor(c), [c]);
+  const thin = useMemo(() => evidenceStrength(c) === 'thin', [c]);
   const ids = options.map(m => m.template.id);
   const shownIds = templateById(draft.templateId) && !ids.includes(draft.templateId) ? [...ids, draft.templateId] : ids;
   const [explore, setExplore] = useState(false);
@@ -406,7 +424,8 @@ function OpportunitiesStep({ draft, update, pending, next, moreContext }: { draf
   const btn = (k: typeof focus) => (focus === k ? 'btn-primary' : 'btn-ghost') + ' st-act';
   return <section className="st-opp" style={{ ['--hue' as string]: t.hue }}>
     <h1>{strong ? <>Here’s what you could offer {c.name}.</> : <>The closest fits for {c.name}.</>}</h1>
-    {!strong && <p className="st-opp-note">Nothing on the website points clearly to one solution, so confirm the need with {c.name} first. <button type="button" className="btn-link sm" onClick={moreContext}>Edit or add information</button></p>}
+    {!strong ? <p className="st-opp-note">Nothing on the website points clearly to one solution, so confirm the need with {c.name} first. <button type="button" className="btn-link sm" onClick={moreContext}>Edit or add information</button></p>
+      : thin && <p className="st-opp-note">The website says little about this, so confirm the need with {c.name} first. <button type="button" className="btn-link sm" onClick={moreContext}>Edit or add information</button></p>}
     <div className="st-pick" role="radiogroup" aria-label="Opportunities">
       {shownIds.map(id => { const tt = templateById(id)!; const on = id === t.id; return <button key={id} type="button" role="radio" aria-checked={on} className={'st-opt' + (on ? ' on' : '')} tabIndex={on ? 0 : -1} onKeyDown={e => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
@@ -422,13 +441,13 @@ function OpportunitiesStep({ draft, update, pending, next, moreContext }: { draf
         <h2>{frame.name}</h2>
         <p className="st-what">For {c.name}, {lowerFirst(firstSentence(frame.outcome))}</p>
         <div className="st-actions">
-          <button type="button" className={btn('experience')} onClick={() => setFull(true)}>Experience the product <ArrowUpRight size={18} aria-hidden="true"/></button>
+          <button type="button" className={btn('experience')} onClick={() => setFull(true)}><Play size={15} aria-hidden="true"/> Experience the product</button>
           <button type="button" className={btn('why')} onClick={() => setExplore(true)}>Why this solution?</button>
         </div>
       </div>
       <div className="st-preview">
         <AppPreview t={t} client={demo} clientName={c.name} caps={caps} windowRef={win}/>
-        <button type="button" className="st-preview-hit" onClick={() => setFull(true)} aria-label={'Experience the ' + frame.name}><span className="st-preview-hint" aria-hidden="true"><ArrowUpRight size={15}/> Explore the product</span></button>
+        <button type="button" className="st-preview-hit" onClick={() => setFull(true)} aria-label={'Experience the ' + frame.name}><span className="st-preview-hint" aria-hidden="true"><Play size={14}/> Explore the product</span></button>
       </div>
     </div>
     <div className="st-continue"><button type="button" className={btn('continue')} onClick={next}>Continue <ArrowRight size={18} aria-hidden="true"/></button></div>
@@ -474,13 +493,13 @@ function RevealStep({ draft, update, pending, save, variant }: { draft: Draft; u
       <button className="btn-primary st-cta" disabled={busy} aria-busy={busy} onClick={primary}>Continue with this opportunity <ArrowRight size={19}/></button>
       <p className="st-assure">{variant === 'workspace' ? 'Save it to refine, prepare and sell it to your client.' : 'Sign in to refine, prepare and sell it to your client.'}</p>
     </div>
-    {variant === 'onboarding' && <Dialog open={open} onClose={() => setOpen(false)} title={!reg ? 'Sign in to continue' : reg.step === 'details' ? 'One last thing' : 'Choose an account'}>
-      {!reg ? <div className="g-start">
+    {variant === 'onboarding' && <Dialog open={open} onClose={() => setOpen(false)} closable className="signin" title={!reg ? 'Sign in to continue' : reg.step === 'details' ? 'One last thing' : 'Choose an account'}>
+      <div className="g-step" key={!reg ? 'start' : reg.step}>{!reg ? <div className="g-start">
         <p className="muted">Keep {c.name}, what you learned, the {name} and everything you tried, then refine, prepare and sell it.</p>
         <button className="btn-google xl block" onClick={() => setReg({ step: 'account' })}><GoogleMark/> Continue with Google</button>
         <button className="btn-link sm" disabled={busy} onClick={() => finish('local')}>Save in this browser without an account</button>
         <p className="fine">Prototype sign-in: nothing is sent to Google. Everything stays in this browser.</p>
-      </div> : reg.step !== 'details' ? <Account reg={reg} setReg={setReg}/> : <Details reg={reg} setReg={setReg} busy={busy} finish={() => finish('google')}/>}
+      </div> : reg.step !== 'details' ? <Account reg={reg} setReg={setReg}/> : <Details reg={reg} setReg={setReg} busy={busy} finish={() => finish('google')}/>}</div>
     </Dialog>}
   </section>;
 }
@@ -524,7 +543,6 @@ function Details({ reg, setReg, busy, finish }: { reg: Registration; setReg: (p:
     <label className="mini-field"><span>Owner’s name</span><input value={reg.owner} maxLength={80} onChange={e => setReg({ owner: e.target.value })}/></label>
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="actions"><button className="btn-primary lg" disabled={busy}>Continue to the project <ArrowRight size={16}/></button>
-      <FillDemo count={sampleAccounts.length} onFill={i => setReg({ agency: sampleAccounts[i].agency, owner: reg.owner || sampleAccounts[i].name })}/>
       <button type="button" className="btn-link" onClick={() => setReg({ step: 'account' })}>Change account</button></div>
   </form>;
 }

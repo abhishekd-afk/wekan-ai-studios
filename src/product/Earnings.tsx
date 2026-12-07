@@ -190,8 +190,8 @@ export function Earnings({ t, caps, estimate, change, clientName, recommended, f
       </div>
 
       <h3 className="scen-title">Low, expected and high usage</h3>
-      <table className="scenarios"><thead><tr><th scope="col">Usage</th><th scope="col">{t.usage.unit}</th><th scope="col">Your monthly cost</th><th scope="col">Monthly profit</th><th scope="col">Margin</th></tr></thead>
-        <tbody>{scenarioTable(t, caps, estimate).map(s => <tr key={s.id}><th scope="row">{s.label}</th><td>{num(s.result.volume)}</td><td>{usdc(s.result.monthlyCost)}</td><td className={s.result.monthlyProfit < 0 ? 'neg' : ''}>{usdc(s.result.monthlyProfit)}</td><td>{pct(s.result.monthlyMargin)}</td></tr>)}</tbody></table>
+      <table className="bill-table"><thead><tr><th scope="col">Usage</th><th scope="col" className="r">{t.usage.unit[0].toUpperCase() + t.usage.unit.slice(1)}</th><th scope="col" className="r">Your monthly cost</th><th scope="col" className="r">Monthly profit</th><th scope="col" className="r">Margin</th></tr></thead>
+        <tbody>{scenarioTable(t, caps, estimate).map(s => <tr key={s.id}><th scope="row">{s.label}</th><td className="r">{num(s.result.volume)}</td><td className="r">{usdc(s.result.monthlyCost)}</td><td className={'r' + (s.result.monthlyProfit < 0 ? ' neg' : '')}>{usdc(s.result.monthlyProfit)}</td><td className="r">{pct(s.result.monthlyMargin)}</td></tr>)}</tbody></table>
       <p className="hint">Scenarios keep your monthly price fixed and change usage only.</p>
     </Disclosure>
   </div>;

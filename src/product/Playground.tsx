@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, Check, CirclePause, CirclePlay, FlaskConical, Play, RotateCcw, UserCheck, X } from 'lucide-react';
+import { ArrowRight, Check, CirclePause, CirclePlay, Box, Play, RotateCcw, UserCheck, X } from 'lucide-react';
 import { framingFor, isOn, playgroundKind, ruleValues, rulesFor, type Template } from './catalogue';
 import { act, resume, startDemo, tourFor, type DemoClient, type DemoContext, type DemoState, type Trace, type TraceStep } from './conversation';
 import { Chat, Quote, labelFor } from './Demo';
@@ -223,7 +223,7 @@ export function Playground({ t, client, caps, assistantName, approval, rules, sa
 
   if (cinematic) return <section className={'pg pg-cine pg-' + data.kind + (tech ? ' with-xi' : '') + (reveal.phase === 'focus' ? ' pg-focus' : '')} aria-label={'Sandbox: ' + name} style={{ ['--hue' as string]: t.hue }}>
     <header className="pg-bar pg-tool">
-      <div className="pg-title"><strong>{title ?? name}</strong><span className="pg-sandbox"><FlaskConical size={13} aria-hidden="true"/>{label ?? 'Sandbox · sample data'}</span></div>
+      <div className="pg-title"><strong>{title ?? name}</strong><span className="pg-sandbox"><Box size={13} aria-hidden="true"/>{label ?? 'Sandbox · sample data'}</span></div>
       {tour ? <span className="tour-progress" aria-live="polite">{tour.step >= steps.length && !tour.playing ? 'Walkthrough complete' : `Step ${Math.max(1, tour.step)} of ${steps.length}`}{caption && <span className="pg-caption"> · {caption}</span>}</span>
         : updated ? <span className="updated" role="status">Updated to the new configuration</span> : <span/>}
       <div className="pg-tools">
@@ -244,7 +244,7 @@ export function Playground({ t, client, caps, assistantName, approval, rules, sa
 
   return <section className={'pg pg-' + data.kind + (tech ? ' with-xi' : '')} aria-label={'Sandbox: ' + name} style={{ ['--hue' as string]: t.hue }}>
     <header className="pg-bar">
-      <span className="pg-sandbox"><FlaskConical size={14} aria-hidden="true"/>{label ?? 'Sandbox · sample data'}</span>
+      <span className="pg-sandbox"><Box size={14} aria-hidden="true"/>{label ?? 'Sandbox · sample data'}</span>
       {tour ? <span className="tour-progress" aria-live="polite">{tour.step >= steps.length && !tour.playing ? 'Walkthrough complete' : `Step ${Math.max(1, tour.step)} of ${steps.length}`}{caption && <span className="pg-caption"> · {caption}</span>}</span>
         : updated ? <span className="updated" role="status">Updated to the new configuration</span> : null}
       <span className="spacer"/>

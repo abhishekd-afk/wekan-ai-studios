@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, CircleAlert, CircleHelp, Eye, HeartPulse, Layers, Loader2, PenLine, PhoneCall, Plus, Receipt, Smartphone, Store, Undo2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, CircleAlert, CircleHelp, Eye, HeartPulse, Layers, Loader2, PenLine, PhoneCall, Play, Plus, Receipt, Smartphone, Store, Undo2, X } from 'lucide-react';
 import {
   buildHours, compatible, customConnectorHours, defaultValue, enabledCapabilities, framingFor, knownSystems, requiredIntegrations, ruleText, ruleValues, rulesFor, templateById, templates,
   type Rule, type Template,
@@ -19,8 +19,9 @@ import { hasRun } from './Playground';
 import { economics, usdc, type Estimate } from './pricing';
 import { sampleRequirements } from './samples';
 import { acceptanceCriteria, assessRequirement, humanResponsibilities, weakFit } from './scope';
-import { Dialog, Disclosure, Dock, FillDemo, Toggle, useFlash } from './ui';
+import { Dialog, Disclosure, Dock, FillDemo, reduceMotion, Toggle, useFlash } from './ui';
 import { Headline, fmtDate, nameOf, now, type P, type PW } from './Project';
+import { SuccessMark, useReadToEnd, useTypedFindings } from './Craft';
 
 export function Discover(x: P & { questions: Asked[] }) {
   if (x.step === 'questions') return <Questions {...x}/>;
@@ -62,19 +63,19 @@ function ClientDetails({ p, client, works, query, editP, editClient, go, questio
   }
   const confirm = () => { if (!saveIdentity()) return; editP(x => { x.clientConfirmed = now(); }); go('discover', questions.length ? 'questions' : 'understanding'); };
   return <section className="p27-page narrow">
-    <Headline title={welcome ? 'Let’s make this client-ready.' : <>Confirm {client.name}’s details</>}
-      lede={welcome ? 'We’ve explored what’s possible. Now let’s refine the details so you can confidently prepare and present your solution.' : 'Everything you add here is shared by every project for this client.'}/>
-    {welcome && carried.length > 0 && <p className="p27-carried"><Check size={15} aria-hidden="true"/> Carried over: {carried.join(', ')}.</p>}
+    <Headline title={<>Let’s get {client.name} ready.</>}
+      lede={<>{welcome && carried.length > 0 ? 'Your preview came with you, so most of this is done. ' : ''}Check the details, fix anything that’s off and add what would make the solution feel like {client.name}’s own. {questions.length ? 'Then a few quick questions.' : 'Then we’ll show what we understand.'}</>}/>
+    {carried.length > 0 && <p className="p27-carried"><Check size={15} aria-hidden="true"/> {welcome ? 'Already here from your preview' : 'Already here'}: {carried.join(', ')}.</p>}
     <div className="p27-fields">
       <label className="ed2-field"><span>Website</span><input value={website} inputMode="url" maxLength={300} onChange={e => { setWebsite(e.target.value); setError(''); }} onBlur={saveIdentity} placeholder="clientname.com"/></label>
       <label className="ed2-field"><span>Client name</span><input value={name} maxLength={120} onChange={e => { setName(e.target.value); setError(''); }} onBlur={saveIdentity}/></label>
       {error && <p className="field-error" role="alert">{error}</p>}
     </div>
-    <h2 className="p27-sub">Anything else we should know about your client? <small>Optional</small></h2>
-    <p className="muted p27-help">The more we know about your client, the more relevant our suggestions can be.</p>
+    <h2 className="p27-sub">Anything else worth knowing? <small>Optional</small></h2>
+    <p className="muted p27-help">How they work today, what they’ve tried, what matters to them. The more you share, the more the suggestions sound like {client.name}. Shared with every project for {client.name}.</p>
     {gains.length > 0 && <ul className="gains">{gains.map(g => <li key={g}><Plus size={15} aria-hidden="true"/>{g}</li>)}</ul>}
     <ContextInput client={client} update={editClient}/>
-    <Dock note={p.clientConfirmed && <span className="muted">Confirmed {fmtDate(p.clientConfirmed)}</span>}><button className="btn-primary lg" onClick={confirm}>Confirm & continue <ArrowRight size={18}/></button></Dock>
+    <Dock note={p.clientConfirmed && <span className="muted">Confirmed {fmtDate(p.clientConfirmed)}</span>}><button className="btn-primary lg" onClick={confirm}>Looks right, continue <ArrowRight size={18}/></button></Dock>
   </section>;
 }
 
@@ -192,20 +193,22 @@ function Understanding({ p, client, works, editP, editClient, go, questions }: P
   ];
   const fix = (i: number, f: SiteFinding | undefined) => { const next = [...all]; if (f) next[i] = f; else next.splice(i, 1); editClient({ findings: next }); setEditing(-1); };
   const confirm = () => { editP(x => { x.problemConfirmed = now(); }); go('discover', 'solutions'); };
+  const typed = useTypedFindings('project:' + p.id, reading ? [] : shown);
+  const oneSource = shown.length > 0 && shown.every(f => f.source === shown[0].source && !f.url);
+  const stamp = [read ? siteSource(client.site) : '', oneSource ? (read && shown[0].source === siteSource(client.site) ? 'findings verified from the source' : shown[0].source + ' · verified from the source') : ''].filter(Boolean).join(' · ');
   return <section className="p27-page narrow st-know p27-know">
-    <div className="st-know-id"><span className="st-fav" aria-hidden="true">{client.name.charAt(0).toUpperCase()}</span><span>{hostOf(client.website) || 'No website'}</span></div>
+    <div className="st-know-id"><span className="st-fav" aria-hidden="true">{client.name.charAt(0).toUpperCase()}</span><span>{hostOf(client.website) || 'No website'}</span>{stamp && <span className="st-stamp">{stamp}</span>}</div>
     <Headline title={<>Here’s what we understand about {client.name}.</>}/>
     {reading ? <ul className="st-findings p27-skel" aria-busy="true" aria-label={'Reading ' + hostOf(client.website)}>{[0, 1, 2].map(i => <li key={i}><span className="st-f-ico"><Loader2 size={16} className="spin"/></span><div><i/><i/></div></li>)}</ul>
-      : shown.length > 0 ? <ul className="st-findings">{shown.map((f, i) => { const Icon = findingIcon[f.icon] ?? PenLine; return <li key={f.text + i} style={{ ['--i' as string]: i }}>
+      : shown.length > 0 ? <ul className="st-findings typed">{shown.map((f, i) => { const Icon = findingIcon[f.icon] ?? PenLine; return <li key={f.text + i} className={typed.started(i) ? 'on' : 'wait'}>
         <span className="st-f-ico" aria-hidden="true"><Icon size={18}/></span>
         {editing === i ? <FindingFix f={f} onSave={v => fix(i, v)} onCancel={() => setEditing(-1)}/>
-          : <div><strong>{f.title ?? f.text}</strong>{f.title && <span>{f.text}</span>}<small className="p27-src">{f.url ? <a href={f.url} target="_blank" rel="noreferrer">{f.source}</a> : f.source} · verified from the source</small></div>}
+          : <div><strong>{typed.title(i)}</strong>{f.title && <span>{typed.text(i)}</span>}{!oneSource && <small className="p27-src">{f.url ? <a href={f.url} target="_blank" rel="noreferrer">{f.source}</a> : f.source} · verified from the source</small>}</div>}
         {editing !== i && <button type="button" className="icon-btn" aria-label={'Correct: ' + (f.title ?? f.text)} onClick={() => setEditing(i)}><PenLine size={14}/></button>}
       </li>; })}</ul>
       : <p className="st-empty">{read ? `The homepage didn’t say much about how ${client.name} works.` : 'Nothing was read from a website.'} Add what you know below.</p>}
     <div className="st-know-foot">
       <button type="button" className="st-edit" onClick={() => setAdding(!adding)} aria-expanded={adding}><PenLine size={14} aria-hidden="true"/> Edit or add information</button>
-      {read && <span className="st-source">{siteSource(client.site)}</span>}
     </div>
     {adding && <div className="p27-add"><ContextInput client={client} update={editClient} initial="note"/></div>}
     <div className="p27-groups">
@@ -317,13 +320,13 @@ function Solutions({ state, p, client, works, edit, editP, go, link, changeScope
         {weak && <div className="p27-weak"><p>{weak.assumption}</p>
           <Disclosure title="What it would need"><p><strong>Needs:</strong> {weak.customization.join('; ')}.</p><p><strong>Limits:</strong> {weak.limits.join(' ')}</p></Disclosure></div>}
         <div className="st-actions">
-          <button type="button" className={btn('experience')} onClick={() => setFull(true)}>Experience the solution <ArrowUpRight size={18} aria-hidden="true"/></button>
-          <button type="button" className={btn('why')} onClick={() => { setWhy(true); setSeen(s => ({ ...s, [t.id]: { ...s[t.id], why: true } })); }}>Why this solution? <ArrowRight size={17} aria-hidden="true"/></button>
+          <button type="button" className={btn('experience')} onClick={() => setFull(true)}><Play size={15} aria-hidden="true"/> Experience the solution</button>
+          <button type="button" className={btn('why')} onClick={() => { setWhy(true); setSeen(s => ({ ...s, [t.id]: { ...s[t.id], why: true } })); }}>Why this solution?</button>
         </div>
       </div>
       <div className="st-preview" key={'pv-' + t.id}>
         <AppPreview t={t} client={demoClientFor(client)} clientName={client.name} caps={c} windowRef={win}/>
-        <button type="button" className="st-preview-hit" onClick={() => setFull(true)} aria-label={'Experience the ' + frame.name}><span className="st-preview-hint" aria-hidden="true"><ArrowUpRight size={15}/> Experience the solution</span></button>
+        <button type="button" className="st-preview-hit" onClick={() => setFull(true)} aria-label={'Experience the ' + frame.name}><span className="st-preview-hint" aria-hidden="true"><Play size={14}/> Experience the solution</span></button>
       </div>
     </div>
     {inProject.length > 1 && <p className="p27-combo" role="note"><Layers size={16} aria-hidden="true"/> This project was set up with {inProject.length} solutions before each project held one. They stay as they are; any other solution for {client.name} starts its own project.</p>}
@@ -393,10 +396,14 @@ function Scope(x: PW) {
   /** During a revision review the solution is confirmed before the scope. */
   const first = reviewBlocks(state, p, 'scope');
   const confirm = () => { if (first) { go('discover', first); return; } editP((y, s) => { y.designed = { at: now(), scope: scopeFingerprint(s, y) }; }); go('sell', 'economics'); };
+  // Confirming waits until the whole scope has been shown (scrolled to its end); a changed scope must be shown again.
+  const shown = useReadToEnd(scopeFingerprint(state, p));
+  const gated = !first && !shown.reached;
+  const [nudged, setNudged] = useState(0);
   const alternatives = rankedFor(client).recommended.filter(m => m.template.id !== t.id);
   const layers = layersFor(t, client, c.capabilities);
   return <section className="p27-page scope27">
-    <Headline title={<>Agree what {framingFor(t, c.capabilities).name} will do</>} lede={<>Expected outcome for {client.name}: {value} <small className="muted">(estimate to confirm)</small></>}/>
+    <Headline title={<>Agree what {framingFor(t, c.capabilities).name} will do</>} lede={<>Expected outcome for {client.name}: {value} <small className="muted nowrap">(estimate to confirm)</small></>}/>
     {flash && <div className="change-flash" role="status" aria-live="polite"><Check size={15} aria-hidden="true"/><span>{flash}</span><small>Requirements, tests and estimate updated</small>
       {last && <button type="button" className="btn-link sm" onClick={undo}><Undo2 size={13}/> Undo</button>}</div>}
     <h2 className="p27-sub">What it does</h2>
@@ -405,7 +412,7 @@ function Scope(x: PW) {
     {rules.length > 0 && <><h2 className="p27-sub">Business rules</h2>
       <div className="rule-list">{rules.map(r => <RuleField key={r.id + v[r.id]} rule={r} value={v[r.id]} onCommit={n => apply(() => `${r.label} ${ruleText(r, n)} (was ${ruleText(r, v[r.id])})`, wk => { wk.config.rules = { ...wk.config.rules, [r.id]: n }; })}/>)}</div></>}
     <h2 className="p27-sub">What it needs from {client.name}</h2>
-    {needed.length ? <Systems w={w} t={t} client={client} apply={apply}/> : <p className="muted">No external systems. Nothing to connect.</p>}
+    {needed.length ? <><ConnectsHub w={w} t={t} name={framingFor(t, c.capabilities).name}/><Systems w={w} t={t} client={client} apply={apply}/></> : <p className="muted">No external systems. Nothing to connect.</p>}
     <p className="fine">No credentials or access now. You’ll request access in Implementation, once {client.name} approves.</p>
     <Disclosure title={`Done means (${criteria.length})`}>
       <ul className="p27-criteria">{criteria.map(y => <li key={y.id}><Check size={14} aria-hidden="true"/><span>{y.text}<small>{y.source}</small></span></li>)}</ul>
@@ -432,10 +439,36 @@ function Scope(x: PW) {
       </ol>
     </Disclosure>
     {p.designed && !current && <p className="notice"><CircleAlert size={15}/> Changed since you confirmed it on {fmtDate(p.designed.at)}. Confirming again updates the proposal and the tests that depend on it.</p>}
-    <Dock note={works.length > 1 ? <span className="muted">Confirms all {works.length} solutions{unknown.length ? ` · ${unknown.length} system${unknown.length === 1 ? '' : 's'} still to confirm` : ''}</span> : unknown.length ? <span className="muted">{unknown.join(', ')} still to confirm</span> : current && <span className="muted">Confirmed {fmtDate(p.designed!.at)}</span>}>
-      <button className="btn-primary lg" onClick={confirm}>{first ? 'Review the solution first' : 'Confirm scope'} <ArrowRight size={18}/></button>
+    {shown.end}
+    <Dock note={gated ? <span key={nudged} id="scope-gate" className={'rte34-hint' + (nudged ? ' nudge' : '')}><ArrowDown size={14} aria-hidden="true"/> Scroll to the end of the scope to confirm it</span> : works.length > 1 ? <span className="muted">Confirms all {works.length} solutions{unknown.length ? ` · ${unknown.length} system${unknown.length === 1 ? '' : 's'} still to confirm` : ''}</span> : unknown.length ? <span className="muted">{unknown.join(', ')} still to confirm</span> : current && <span className="muted">Confirmed {fmtDate(p.designed!.at)}</span>}>
+      <button className={'btn-primary lg' + (gated ? ' rte34-wait' : ' rte34-ready')} aria-disabled={gated || undefined} aria-describedby={gated ? 'scope-gate' : undefined} onClick={() => gated ? setNudged(n => n + 1) : confirm()}>{first ? 'Review the solution first' : 'Confirm scope'} <ArrowRight size={18}/></button>
     </Dock>
   </section>;
+}
+
+/** What it connects to: the assistant at the centre, each system's state as the line style. Static; the list below it is the control. */
+function ConnectsHub({ w, t, name }: { w: Work; t: Template; name: string }) {
+  const list = requiredIntegrations(t, w.config.capabilities);
+  const gap = 64, rows = Math.ceil(list.length / 2), W = 740, H = rows * gap + 8, cx = W / 2, cy = H / 2;
+  const clip = (s: string, n: number) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+  const nodes = list.map((i, n) => {
+    const left = n % 2 === 0, count = left ? Math.ceil(list.length / 2) : Math.floor(list.length / 2);
+    const sys = w.config.systems?.[i.id];
+    const state = sys === 'none' ? 'none' : sys ? 'set' : 'open';
+    return { i, left, y: cy + (Math.floor(n / 2) - (count - 1) / 2) * gap, state, label: sys === 'none' ? 'They don’t have one' : sys ? clip(sys.replace(/^custom:/, ''), 24) : 'To confirm' };
+  });
+  const still = reduceMotion();
+  const route = (n: typeof nodes[number]) => { const a = n.left ? cx - 118 : cx + 118, b = n.left ? 188 : W - 188, m = (a + b) / 2; return `M${a} ${cy} C${m} ${cy} ${m} ${n.y} ${b} ${n.y}`; };
+  return <figure className="hub">
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${name} connects to ${nodes.map(n => n.i.name + ' (' + n.label.toLowerCase() + ')').join(', ')}`}>
+      <defs><linearGradient id="hub-ember" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f47a4f"/><stop offset=".6" stopColor="#cf3f14"/><stop offset="1" stopColor="#b8330c"/></linearGradient></defs>
+      {nodes.map((n, k) => <path key={'l-' + n.i.id} className={'hub-line ' + n.state} d={route(n)} pathLength={n.state === 'set' ? 1 : undefined} style={{ ['--i' as string]: k }}/>)}
+      {!still && nodes.map((n, k) => n.state === 'set' && <circle key={'p-' + n.i.id} className="hub-pulse" r="4" style={{ ['--i' as string]: k }}><animateMotion dur="900ms" begin={`${300 + k * 90}ms`} fill="freeze" path={route(n)}/></circle>)}
+      <g className="hub-core"><rect x={cx - 118} y={cy - 28} width="236" height="56" rx="16"/><text x={cx} y={cy - 4} textAnchor="middle">The assistant</text><text className="sub" x={cx} y={cy + 14} textAnchor="middle">{clip(name, 36)}</text></g>
+      {nodes.map((n, k) => { const x = n.left ? 4 : W - 188; return <g key={n.i.id} className={'hub-node ' + n.state} style={{ ['--i' as string]: k }}><rect x={x} y={n.y - 24} width="184" height="48" rx="12"/><text x={x + 14} y={n.y - 4}>{clip(n.i.name, 22)}</text><text className="sub" x={x + 14} y={n.y + 14}>{n.label}</text></g>; })}
+    </svg>
+    <figcaption><span className="hub-key set" aria-hidden="true"/>Confirmed<span className="hub-key open" aria-hidden="true"/>To confirm</figcaption>
+  </figure>;
 }
 
 function Systems({ w, t, client, apply }: { w: Work; t: Template; client: Client; apply: (d: (b: Config, a: Work) => string, fn: (wk: Work) => void) => void }) {

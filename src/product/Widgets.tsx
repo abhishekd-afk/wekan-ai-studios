@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { SuccessMark } from './Craft';
 import { ArrowUpRight, Baby, BedDouble, CalendarCheck, CalendarX2, Check, CheckCircle2, Clock, HeartPulse, ListChecks, PencilLine, PhoneCall, ShieldCheck, UserRound, Users, X } from 'lucide-react';
 import type { Chip, DemoContext, DemoState, Widget } from './conversation';
 import { insuranceProfile, parseEnquiryValues } from './insurance';
@@ -49,10 +50,12 @@ export function Calendar({ w, spent, chosen, run }: { w: Extract<Widget, { type:
   </div>;
 }
 
-/** A confirmation waiting in the conversation: the decision itself happens in the focused dialog. */
+/** The record of a decision, once it is made. The decision itself is shown only in the focused dialog. */
 export function ConfirmInline({ w, spent, chosen }: { w: Extract<Widget, { type: 'confirm' }>; spent: boolean; chosen?: string }) {
-  const state = !spent ? 'Waiting for your confirmation' : chosen === w.confirm.label ? 'Confirmed' : chosen === w.cancel.label ? 'Not confirmed · nothing changed' : 'Superseded';
-  return <div className={'sw sw-pending' + (spent ? ' spent' : '')}><strong>{w.title}</strong><span>{w.lines.map(([, v]) => v).join(' · ')}</span><small>{state}</small></div>;
+  if (!spent) return null;
+  const confirmed = chosen === w.confirm.label;
+  const state = confirmed ? 'Confirmed' : chosen === w.cancel.label ? 'Not confirmed · nothing changed' : 'Superseded';
+  return <div className={'sw sw-pending spent' + (confirmed ? ' confirmed' : '')}><strong>{confirmed ? <SuccessMark size={16}/> : null}{state}</strong><span>{w.lines.map(([, v]) => v).join(' · ')}</span></div>;
 }
 
 /** The decision dialog for a consequential sandbox action. Escape or Not now leaves everything unchanged. */
@@ -92,7 +95,7 @@ export function DoneCard({ w }: { w: Extract<Widget, { type: 'done' }> }) {
     return <div className="sw sw-ticket">
       <div className="sw-ticket-date" aria-hidden="true"><small>{date?.dow ?? day}</small><strong>{date?.date ?? ''}</strong><small>{date?.month ?? ''}</small></div>
       <div className="sw-ticket-main">
-        <header><CheckCircle2 size={16} aria-hidden="true"/><strong>{w.title}</strong></header>
+        <header><SuccessMark size={20}/><strong>{w.title}</strong></header>
         <p className="sw-ticket-when">{[time + (when.includes('IST') ? ' IST' : ''), ...when.split(' · ').slice(1).filter(p => p !== 'IST')].join(' · ')}</p>
         <p className="sw-ticket-who"><span className="sw-person sm" aria-hidden="true">{initials(line('Advisor') ?? line('With') ?? '?')}</span>{line('Advisor') ?? line('With')}</p>
         {rest.length > 0 && <details className="sw-ticket-more"><summary>What the {line('Advisor') ? 'advisor' : 'team'} will see</summary><dl>{rest.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></details>}
@@ -100,7 +103,7 @@ export function DoneCard({ w }: { w: Extract<Widget, { type: 'done' }> }) {
       </div>
     </div>;
   }
-  return <div className={'sw sw-done' + (cancelled ? ' cancelled' : '')}><header>{cancelled ? <CalendarX2 size={16} aria-hidden="true"/> : <CheckCircle2 size={16} aria-hidden="true"/>}<strong>{w.title}</strong></header><dl>{w.lines.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><small>{w.note}</small></div>;
+  return <div className={'sw sw-done' + (cancelled ? ' cancelled' : '')}><header>{cancelled ? <CalendarX2 size={16} aria-hidden="true"/> : <SuccessMark size={18}/>}<strong>{w.title}</strong></header><dl>{w.lines.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><small>{w.note}</small></div>;
 }
 
 function SourceLine({ sources, onOpen }: { sources: Source[]; onOpen?: () => void }) {
@@ -150,10 +153,14 @@ function SourceSheet({ sources, onClose }: { sources: Source[]; onClose: () => v
   </div>;
 }
 
-/** The customer's enquiry as the advisor will receive it, updating as the conversation changes it. */
-export function ProfilePanel({ ctx, memory, run, onClose }: { ctx: DemoContext; memory: DemoState['memory']; run: Run; onClose?: () => void }) {
+/** The customer's enquiry as the advisor will receive it. While the form is being answered it shows the choices as a draft;
+ *  only what was sent is the enquiry, and only that counts towards completion. */
+export function ProfilePanel({ ctx, memory, draft, run, onClose }: { ctx: DemoContext; memory: DemoState['memory']; draft?: Record<string, string>; run: Run; onClose?: () => void }) {
   const f = parseEnquiryValues(String(memory.enquiry || ''));
-  const rows = f.cover ? insuranceProfile(f) : [];
+  const sent = f.cover ? insuranceProfile(f) : [];
+  const chosen = draft ? insuranceProfile(draft).filter(([, v]) => !v.startsWith('Not specified')) : [];
+  const drafting = chosen.length > 0 && JSON.stringify(chosen) !== JSON.stringify(sent.filter(([, v]) => !v.startsWith('Not specified')));
+  const rows = drafting ? chosen : sent;
   const prev = useRef<Record<string, string>>({});
   const changed = new Set(rows.filter(([k, v]) => prev.current[k] !== undefined && prev.current[k] !== v).map(([k]) => k));
   useEffect(() => { prev.current = Object.fromEntries(rows); });
@@ -163,10 +170,10 @@ export function ProfilePanel({ ctx, memory, run, onClose }: { ctx: DemoContext; 
   const date = at ? dateOf(at.split(' ')[0]) : undefined;
   const pending = Object.keys(memory).some(k => k.startsWith('pending:'));
   return <aside className="pp" aria-label="Your enquiry">
-    <header><span className="pp-avatar" aria-hidden="true"><UserRound size={16}/></span><div><strong>Your enquiry</strong><small>{booked ? 'Consultation booked' : f.cover ? String(memory.score || 'In progress') : 'Fills in as you go'}</small></div>{onClose && <button type="button" className="pp-x" aria-label="Close your enquiry" onClick={onClose}><X size={15}/></button>}</header>
-    {rows.length ? <dl className="pp-rows">{rows.map(([k, v]) => <div key={k} className={changed.has(k) ? 'changed' : ''}><dt>{k}</dt><dd key={v}>{v}</dd></div>)}</dl>
-      : <p className="pp-empty">Who needs cover, the amount and your city appear here once you share them. Nothing about your health is asked.</p>}
-    {rows.length > 0 && <button type="button" className="pp-link" disabled={pending} onClick={() => run({ label: 'Edit my requirements', action: 'ins:edit' })}><PencilLine size={13} aria-hidden="true"/> Edit requirements</button>}
+    <header><span className="pp-avatar" aria-hidden="true"><UserRound size={16}/></span><div><strong>Your enquiry</strong><small>{drafting ? 'Draft · not sent yet' : booked ? 'Consultation booked' : f.cover ? String(memory.score || 'In progress') : 'Fills in as you go'}</small></div>{onClose && <button type="button" className="pp-x" aria-label="Close your enquiry" onClick={onClose}><X size={15}/></button>}</header>
+    {rows.length ? <dl className={'pp-rows' + (drafting ? ' draft' : '')}>{rows.map(([k, v]) => <div key={k} className={changed.has(k) ? 'changed' : ''}><dt>{k}</dt><dd key={v}>{v}</dd></div>)}</dl>
+      : <p className="pp-empty">Who needs cover, the amount and your city appear here as you choose them. Nothing about your health is asked.</p>}
+    {sent.length > 0 && !drafting && <button type="button" className="pp-link" disabled={pending} onClick={() => run({ label: 'Edit my requirements', action: 'ins:edit' })}><PencilLine size={13} aria-hidden="true"/> Edit requirements</button>}
     <section className={'pp-appt' + (booked ? ' booked' : memory.bookingStatus === 'cancelled' ? ' cancelled' : '')}>
       <small>Appointment</small>
       {booked ? <>

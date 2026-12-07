@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Armchair, ArrowRight, CalendarCheck, Check, HeartHandshake, Minus, Plus, User, Users } from 'lucide-react';
 import { enquiryAction, enquiryForm, type DemoContext, type EnquiryField } from './conversation';
 import { CoverArt } from './Widgets';
@@ -16,17 +16,19 @@ export function summaryOf(fields: EnquiryField[], values: Record<string, string>
 }
 
 /** The lead desk's structured enquiry: the questions come from the script, chosen for the kind of business. */
-export function EnquiryCard({ ctx, run, initial, disabled }: { ctx: DemoContext; run: Run; initial?: Record<string, string>; disabled?: boolean }) {
+/** `onDraft` receives the choices as they are made, so the enquiry panel can show a draft. Only sending changes the sandbox state. */
+export function EnquiryCard({ ctx, run, initial, disabled, onDraft }: { ctx: DemoContext; run: Run; initial?: Record<string, string>; disabled?: boolean; onDraft?: (values: Record<string, string>) => void }) {
   const fields = useMemo(() => enquiryForm(ctx), [ctx]);
   // A new enquiry starts empty: nothing is chosen for the customer. Only a counter starts at its minimum. Updates start from what was said.
   const [values, setValues] = useState<Record<string, string>>(() => initial ? { ...Object.fromEntries(fields.map(f => [f.id, f.value])), ...initial }
     : Object.fromEntries(fields.map(f => [f.id, f.type === 'stepper' ? String(f.min ?? 1) : ''])));
   const set = (id: string, v: string) => setValues(cur => ({ ...cur, [id]: v }));
+  useEffect(() => { if (!disabled) onDraft?.(values); }, [values, disabled]);
   const shown = fields.filter(f => !f.when || f.when.in.includes(values[f.when.field]));
   const open = shown.filter(f => f.type !== 'multi' && !values[f.id]);
   function send(e: FormEvent) { e.preventDefault(); if (open.length) return; run({ action: enquiryAction(values), label: summaryOf(fields, values) }); }
-  return <form className="sw sw-enquiry" onSubmit={send} aria-label="Enquiry"><fieldset className="sw-enquiry-fields" disabled={disabled}>
-    <header><strong>{ctx.client.kind === 'insurance' ? 'Find the right cover' : 'Tell us what you need'}</strong><small>{initial ? 'Update your requirements' : 'A few details to get started'}</small></header>
+  return <form className={'sw sw-enquiry' + (disabled ? ' sent' : '')} onSubmit={send} aria-label="Enquiry"><fieldset className="sw-enquiry-fields" disabled={disabled}>
+    <header><strong>{ctx.client.kind === 'insurance' ? 'Find the right cover' : 'Tell us what you need'}</strong>{disabled ? <span className="sw-sent-stamp"><Check size={12} aria-hidden="true"/> Sent</span> : <small>{initial ? 'Update your requirements' : 'A few details to get started'}</small>}</header>
     {shown.map(f => <fieldset key={f.id} className={'sw-field t-' + f.type}><legend>{f.label}</legend>
       {f.type === 'tiles' && <div className="sw-tiles" role="radiogroup" aria-label={f.label}>{f.options.map(o => { const Icon = coverIcons[o.value] ?? CalendarCheck; const on = values[f.id] === o.value; return <button key={o.value} type="button" role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => set(f.id, o.value)}>{ctx.client.kind === 'insurance' && coverIcons[o.value] ? <CoverArt kind={o.value}/> : <Icon size={17} aria-hidden="true"/>}<span>{o.label}</span>{o.detail && <small>{o.detail}</small>}</button>; })}</div>}
       {f.type === 'chips' && <div className="sw-chips" role="radiogroup" aria-label={f.label}>{f.options.map(o => <button key={o.value} type="button" role="radio" aria-checked={values[f.id] === o.value} className={values[f.id] === o.value ? 'on' : ''} onClick={() => set(f.id, o.value)}>{o.label}</button>)}</div>}

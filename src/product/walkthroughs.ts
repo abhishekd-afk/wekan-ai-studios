@@ -3,39 +3,39 @@ export const recorded = "2026-12-06";
 /** Seconds: where the walkthrough begins in the recording, and how long it runs. */
 export const walkthroughs: Record<string, { start: number; length: number }> = {
   "knowledge": {
-    "start": 0.8,
-    "length": 8
+    "start": 0.7,
+    "length": 9
   },
   "leads": {
-    "start": 0.8,
+    "start": 0.7,
     "length": 8
   },
   "reactivation": {
-    "start": 0.8,
-    "length": 4
+    "start": 0.7,
+    "length": 6
   },
   "onboarding": {
-    "start": 0.7,
-    "length": 4
+    "start": 0.8,
+    "length": 6
   },
   "briefing": {
     "start": 0.7,
     "length": 6
   },
   "requests": {
-    "start": 0.8,
+    "start": 0.7,
     "length": 6
   },
   "shopify": {
     "start": 0.7,
-    "length": 6
+    "length": 8
   },
   "knowledge-data": {
     "start": 0.7,
     "length": 9
   },
   "requests-quote": {
-    "start": 0.8,
-    "length": 6
+    "start": 0.7,
+    "length": 8
   }
 };

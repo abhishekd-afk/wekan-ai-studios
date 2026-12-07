@@ -1,0 +1,701 @@
+[
+ {
+  "url": "",
+  "lowCount": 1,
+  "low": [
+   {
+    "t": "· NitroStack customers",
+    "fs": 11.5,
+    "ratio": 2.8,
+    "color": "rgb(163, 149, 138)"
+   }
+  ],
+  "ember": 1,
+  "emberEls": [
+   "btn-primary st-cta Find opportunities"
+  ],
+  "sizes": {
+   "12": 1,
+   "14": 2,
+   "15": 1,
+   "18": 1,
+   "60": 1,
+   "16.5": 1,
+   "13.5": 1,
+   "12.5": 1,
+   "11.5": 1
+  }
+ },
+ {
+  "url": "#/start/extra",
+  "lowCount": 3,
+  "low": [
+   {
+    "t": "Client",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Opportunities",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Preview",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 1,
+  "emberEls": [
+   "btn-primary st-cta See what you can sell"
+  ],
+  "sizes": {
+   "14": 2,
+   "16": 3,
+   "18": 3,
+   "19": 1,
+   "40": 1,
+   "12.5": 5,
+   "14.5": 1,
+   "16.5": 1
+  }
+ },
+ {
+  "url": "#/start/opportunities",
+  "lowCount": 3,
+  "low": [
+   {
+    "t": "Client",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Understanding",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Preview",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 1,
+  "emberEls": [
+   "btn-primary st-act Experience the product"
+  ],
+  "sizes": {
+   "14": 3,
+   "16": 1,
+   "34": 1,
+   "46": 1,
+   "12.5": 4,
+   "15.5": 3
+  }
+ },
+ {
+  "url": "why dialog",
+  "lowCount": 5,
+  "low": [
+   {
+    "t": "Client",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Understanding",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Preview",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "A possibility to discuss, not something Star Healt",
+    "fs": 12,
+    "ratio": 3.83,
+    "color": "rgb(140, 125, 113)"
+   },
+   {
+    "t": "Inferences, not confirmed requirements. They becom",
+    "fs": 12,
+    "ratio": 3.83,
+    "color": "rgb(140, 125, 113)"
+   }
+  ],
+  "ember": 1,
+  "emberEls": [
+   "btn-primary st-act Experience the product"
+  ],
+  "sizes": {
+   "12": 6,
+   "13": 3,
+   "14": 3,
+   "15": 6,
+   "16": 3,
+   "17": 1,
+   "22": 2,
+   "34": 1,
+   "46": 2,
+   "12.5": 6,
+   "15.5": 3
+  }
+ },
+ {
+  "url": "#/demo/",
+  "lowCount": 2,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Fictional sample data. Nothing here is a real clie",
+    "fs": 12,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 1,
+  "emberEls": [
+   "btn-primary Continue"
+  ],
+  "sizes": {
+   "12": 2,
+   "13": 7,
+   "14": 3,
+   "15": 4,
+   "17": 3,
+   "24": 1,
+   "34": 1,
+   "12.5": 1,
+   "14.5": 7
+  }
+ },
+ {
+  "url": "#/demo/clients",
+  "lowCount": 2,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Fictional sample data. Nothing here is a real clie",
+    "fs": 12,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 1,
+  "emberEls": [
+   "btn-primary Add client"
+  ],
+  "sizes": {
+   "12": 4,
+   "13": 15,
+   "14": 3,
+   "15": 7,
+   "34": 1,
+   "12.5": 1,
+   "14.5": 7
+  }
+ },
+ {
+  "url": "#/demo/projects",
+  "lowCount": 6,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Fictional sample data. Nothing here is a real clie",
+    "fs": 12,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "1",
+    "fs": 13,
+    "ratio": 3.3,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "2",
+    "fs": 13,
+    "ratio": 3.3,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "1",
+    "fs": 13,
+    "ratio": 3.3,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "2",
+    "fs": 13,
+    "ratio": 3.3,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 0,
+  "emberEls": [],
+  "sizes": {
+   "12": 2,
+   "13": 17,
+   "14": 3,
+   "15": 7,
+   "34": 1,
+   "12.5": 1,
+   "14.5": 7,
+   "13.5": 5
+  }
+ },
+ {
+  "url": "#/demo/templates",
+  "lowCount": 2,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Fictional sample data. Nothing here is a real clie",
+    "fs": 12,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 2,
+  "emberEls": [
+   "btn-primary Start building",
+   "btn-primary Start building"
+  ],
+  "sizes": {
+   "12": 6,
+   "14": 2,
+   "15": 5,
+   "21": 2,
+   "34": 1,
+   "12.5": 3,
+   "14.5": 7,
+   "15.5": 2
+  }
+ },
+ {
+  "url": "#/demo/billing",
+  "lowCount": 2,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Fictional sample data. Nothing here is a real clie",
+    "fs": 12,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 0,
+  "emberEls": [],
+  "sizes": {
+   "12": 4,
+   "13": 1,
+   "14": 16,
+   "15": 5,
+   "16": 1,
+   "17": 1,
+   "22": 6,
+   "34": 1,
+   "44": 1,
+   "12.5": 20,
+   "14.5": 7
+  }
+ },
+ {
+  "url": "#/demo/help",
+  "lowCount": 2,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Fictional sample data. Nothing here is a real clie",
+    "fs": 12,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 0,
+  "emberEls": [],
+  "sizes": {
+   "12": 2,
+   "14": 8,
+   "15": 1,
+   "16": 1,
+   "17": 1,
+   "34": 1,
+   "12.5": 1,
+   "14.5": 11,
+   "15.5": 4
+  }
+ },
+ {
+  "url": "#/demo/projects/p-fieldnote-leads/sell/economics",
+  "lowCount": 6,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Estimated, before tax. Hosting and AI use NitroSta",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "",
+    "fs": 11,
+    "ratio": 4.4,
+    "color": "rgb(122, 106, 95)"
+   },
+   {
+    "t": "",
+    "fs": 13,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Illustrative",
+    "fs": 11,
+    "ratio": 4.4,
+    "color": "rgb(122, 106, 95)"
+   }
+  ],
+  "ember": 1,
+  "emberEls": [
+   "btn-primary lg Generate proposal"
+  ],
+  "sizes": {
+   "11": 2,
+   "13": 11,
+   "14": 17,
+   "15": 4,
+   "16": 1,
+   "17": 1,
+   "18": 1,
+   "32": 3,
+   "48": 1,
+   "12.5": 3,
+   "13.5": 4,
+   "15.5": 2
+  }
+ },
+ {
+  "url": "#/demo/projects/juniper-reactivation/sell/proposal",
+  "lowCount": 2,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 1,
+  "emberEls": [
+   "btn-primary lg Continue"
+  ],
+  "sizes": {
+   "13": 23,
+   "14": 9,
+   "15": 4,
+   "16": 2,
+   "17": 2,
+   "18": 1,
+   "20": 1,
+   "32": 1,
+   "36": 2,
+   "12.5": 2,
+   "13.5": 5,
+   "14.5": 1
+  }
+ },
+ {
+  "url": "#/demo/projects/northwind-ops/discover/scope",
+  "lowCount": 4,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Always included",
+    "fs": 12,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Always included",
+    "fs": 12,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Confirms all 2 solutions · 5 systems still to conf",
+    "fs": 13.5,
+    "ratio": 3.54,
+    "color": "rgb(110, 98, 90)"
+   }
+  ],
+  "ember": 1,
+  "emberEls": [
+   "btn-primary lg Confirm scope"
+  ],
+  "sizes": {
+   "12": 2,
+   "13": 17,
+   "14": 12,
+   "16": 1,
+   "17": 1,
+   "18": 1,
+   "32": 1,
+   "12.5": 1,
+   "13.5": 9,
+   "15.5": 1
+  }
+ },
+ {
+  "url": "#/demo/projects/p-lark-onboarding/deliver/test",
+  "lowCount": 5,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Functional",
+    "fs": 13,
+    "ratio": 3.3,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "",
+    "fs": 11.5,
+    "ratio": 3.3,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "",
+    "fs": 12.5,
+    "ratio": 3.3,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "",
+    "fs": 12.5,
+    "ratio": 3.3,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 1,
+  "emberEls": [
+   "btn-primary lg Review solution"
+  ],
+  "sizes": {
+   "12": 2,
+   "13": 13,
+   "14": 16,
+   "16": 2,
+   "18": 1,
+   "19": 1,
+   "32": 1,
+   "12.5": 5,
+   "13.5": 10,
+   "15.5": 1,
+   "14.5": 4,
+   "11.5": 1
+  }
+ },
+ {
+  "url": "#/demo/projects/p-harbor-requests/live/overview",
+  "lowCount": 5,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Usage figures are fictional sample data. Open bill",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "Open billing",
+    "fs": 13,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "",
+    "fs": 11.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "",
+    "fs": 11.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 0,
+  "emberEls": [],
+  "sizes": {
+   "12": 1,
+   "13": 10,
+   "14": 11,
+   "18": 1,
+   "30": 4,
+   "32": 1,
+   "12.5": 6,
+   "13.5": 11,
+   "15.5": 1,
+   "11.5": 2
+  }
+ },
+ {
+  "url": "#/demo/projects/p-harbor-requests/live/history",
+  "lowCount": 11,
+  "low": [
+   {
+    "t": "Prototype",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "10/12/2026, 3:30:00 PM",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "10/12/2026, 3:30:00 PM",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "10/2/2026, 4:30:00 PM",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "9/28/2026, 3:30:00 PM",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "9/28/2026, 3:30:00 PM",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "9/22/2026, 2:30:00 PM",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "9/22/2026, 2:30:00 PM",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "9/22/2026, 2:30:00 PM",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "9/22/2026, 2:30:00 PM",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   },
+   {
+    "t": "9/22/2026, 2:30:00 PM",
+    "fs": 12.5,
+    "ratio": 3.18,
+    "color": "rgb(153, 139, 129)"
+   }
+  ],
+  "ember": 0,
+  "emberEls": [],
+  "sizes": {
+   "13": 4,
+   "14": 14,
+   "18": 1,
+   "32": 1,
+   "12.5": 11,
+   "13.5": 9,
+   "15.5": 1,
+   "11.5": 10
+  }
+ }
+]

@@ -121,6 +121,37 @@ test('fictional examples lead to the expected opportunity with quoted evidence',
   for (const m of k.discover(read('mapleandmain.example'))) for (const r of m.reasons) assert.ok(r.quote.length > 0);
 });
 
+test('evidence quotes are whole sentences or marked clauses, never cut mid-word or a run of navigation labels', () => {
+  const sites = Object.keys(k.fictionalSites).map(host => ({ host, site: k.fictionalRead(host), name: k.fictionalSites[host].name }));
+  const navHeavy = { status: 'read', url: 'https://clinic.test/', title: 'Clinic · Home', headings: ['New patients', 'Book an appointment', 'Treatments'], links: ['About', 'Request a callback', 'Contact'],
+    excerpt: 'We are a family practice that has looked after the town for thirty years, and every new patient starts with a long first visit, a full history and a plan; to make an enquiry about a first visit, use the form below or call the front desk during opening hours.' };
+  const long = { status: 'read', url: 'https://shop.test/', title: 'Shop', excerpt: 'Our team prepares price estimates for large orders placed by schools, clinics, hotels and offices across the region within one working day of every request, including delivery and installation for each site.' };
+  sites.push({ host: 'clinic.test', site: navHeavy, name: 'Clinic' }, { host: 'shop.test', site: long, name: 'Shop' });
+  let checked = 0;
+  for (const { host, site, name } of sites) {
+    const text = k.siteText(site);
+    for (const e of k.evidenceFor(facts({ name, website: host, site })).filter(e => e.source === 'site' && !site.tech?.some(t => t.evidence === e.quote))) {
+      checked++;
+      assert.ok(!e.quote.includes(' · '), `${host}: “${e.quote}” joins page segments`);
+      const body = e.quote.replace(/^…|…$/g, '');
+      const i = text.indexOf(body);
+      assert.ok(i >= 0, `${host}: “${body}” is quoted from the page`);
+      const next = text.charAt(i + body.length);
+      assert.ok(!/[\p{L}\p{N}]/u.test(next), `${host}: “${e.quote}” ends mid-word`);
+      assert.ok(e.quote.length <= 142, `${host}: “${e.quote}” is short enough to read`);
+    }
+  }
+  assert.ok(checked >= 5, 'enough quotes were checked');
+});
+
+test('framing follows evidence strength: a passing mention is thin, a specific signal is strong, nothing is none', () => {
+  const client = (website, site) => ({ ...k.blankClient(), name: 'Client', website, site });
+  const thin = client('example.com', { status: 'read', url: 'https://example.com/', title: 'Example Domain', excerpt: 'This domain is for use in documentation examples without needing permission. Avoid use in operations.' });
+  assert.equal(k.evidenceStrength(thin), 'thin');
+  for (const host of Object.keys(k.fictionalSites)) assert.equal(k.evidenceStrength(client(host, k.fictionalRead(host))), 'strong', host);
+  assert.equal(k.evidenceStrength(client('quiet.example', undefined)), 'none');
+});
+
 test('no evidence means no recommendation', () => {
   assert.deepEqual(k.discover(facts({ name: 'Quiet Co', website: 'quiet.example' })), []);
 });
@@ -1594,7 +1625,7 @@ test('the guided walkthroughs cover the whole scenario, and the follow-ups leave
   }
 });
 
-/* v31 — predefined success scenarios: the impact CTA follows a completed scenario, never a message count or a keyword. */
+/* v31 — success scenarios: the impact CTA follows a journey's finish line (created, completed or closed), never a message count or a keyword. */
 const starClient = () => k.demoClientFor({ ...k.blankClient(), name: 'Star Health', website: 'starhealth.in', site: k.preparedRead('starhealth.in') });
 const genericClient = { name: 'Medline', host: 'medline.com', kind: 'general' };
 const capVariants = t => { const core = t.capabilities.filter(c => c.core).map(c => c.id); const all = t.capabilities.map(c => c.id); return [core, all, k.defaultCapabilities(t), ...t.capabilities.filter(c => !c.core).map(c => all.filter(x => x !== c.id))]; };
@@ -1603,33 +1634,54 @@ const contexts = function* () {
 };
 const step31 = (ctx, d, step) => ({ ...d, chat: k.act(ctx, d.chat, { action: step.action, label: step.label }) });
 
-test('every template defines its scenario: context, required information, alternatives, completion and the artifact', () => {
+test('every template defines its scenario: context, required information, alternatives, finish lines and the artifact', () => {
   for (const x of contexts()) {
     const d = k.fresh(x, 'A');
     const sc = k.scenarioOf(x, d);
     assert.ok(sc.context && sc.requires.length && sc.alternatives.length && sc.artifact, x.t.id + ' scenario is described');
-    assert.ok(sc.steps.length >= 2, x.t.id + ' has more than one meaningful step');
+    assert.ok(sc.finish.length >= 1, x.t.id + ' has a finish line');
     assert.equal(sc.complete, false, x.t.id + ' starts incomplete');
   }
 });
 
-test('one step never completes a scenario; the guided walkthrough completes it for every template, client and capability variant', () => {
+test('the guided walkthrough reaches a finish line for every template, client and capability variant, and completion is that finish line', () => {
   for (const x of contexts()) {
     const ctx = { ...x, assistantName: 'A' };
     let d = k.fresh(x, 'A');
     const steps = d.kind === 'chat' ? k.guideFor(ctx) : k.sandboxTour(x);
     const run = (dd, s) => dd.kind === 'chat' ? step31(ctx, dd, s) : k.track(dd, s.apply(dd));
-    d = run(d, steps[0]);
     const id = `${x.t.id}/${x.client.name}/${x.caps.join(',')}/approval=${x.approval}`;
-    assert.equal(k.scenarioOf(x, d).complete, false, id + ': the first step alone doesn’t complete');
-    for (const s of steps.slice(1)) d = run(d, s);
+    for (const s of steps) {
+      d = run(d, s);
+      const sc = k.scenarioOf(x, d);
+      assert.equal(sc.complete, sc.finish.some(f => f.reached), id + ': complete exactly when a finish line is reached');
+    }
     const sc = k.scenarioOf(x, d);
-    assert.ok(sc.complete, `${id}: the walkthrough completes the scenario (next: ${sc.next?.label})`);
-    assert.ok(steps.length >= 2 && steps.length <= 8, id + ': a realistic length, not artificially prolonged');
+    assert.ok(sc.complete, `${id}: the walkthrough reaches a finish line (${sc.finish.map(f => f.label).join(' / ')})`);
   }
 });
 
-test('repeating one prompt or typing outcome keywords does not complete a scenario', () => {
+test('a booking straight after the enquiry is a finish line; questions on their own are not', () => {
+  const t = k.templateById('leads');
+  const x = { t, client: starClient(), caps: k.defaultCapabilities(t), approval: true };
+  const ctx = { ...x, assistantName: 'A' };
+  let d = k.fresh(x, 'A');
+  const guide = k.guideFor(ctx);
+  d = step31(ctx, d, guide[0]);
+  assert.equal(k.scenarioOf(x, d).complete, false, 'the enquiry alone is not a finish line');
+  for (const s of guide.filter(y => y.action.startsWith('ins:') && y.action !== 'ins:book')) d = step31(ctx, d, s);
+  assert.equal(k.scenarioOf(x, d).complete, false, 'answers alone are not a finish line');
+  let b = step31(ctx, k.fresh(x, 'A'), guide[0]);
+  b = step31(ctx, b, { action: 'ins:book', label: 'Talk to an advisor' });
+  b = step31(ctx, b, { action: 'slot:0', label: 'Pick' });
+  assert.equal(k.scenarioOf(x, b).complete, false, 'a chosen time waiting for confirmation is not a finish line');
+  b = step31(ctx, b, { action: 'confirm:booking', label: 'Confirm' });
+  const sc = k.scenarioOf(x, b);
+  assert.ok(sc.complete, 'enquiry → time → confirm reaches the finish line: ' + sc.finish.map(f => f.label + '=' + f.reached).join(', '));
+  assert.equal(sc.reached.id, 'booked');
+});
+
+test('repeating one prompt or typing outcome keywords does not reach a finish line', () => {
   const t = k.templateById('knowledge');
   const x = { t, client: genericClient, caps: t.capabilities.map(c => c.id), approval: true };
   const ctx = { ...x, assistantName: 'A' };
@@ -1642,23 +1694,21 @@ test('repeating one prompt or typing outcome keywords does not complete a scenar
   assert.equal(k.scenarioOf(x, e).complete, false, 'keywords alone');
 });
 
-test('a combined first message counts every requirement it gives, and cancelling reassesses completion', () => {
+test('cancelling a confirmed booking is a journey of its own with its own finish line; withdrawing an unconfirmed time is not', () => {
   const t = k.templateById('leads');
-  const x = { t, client: starClient(), caps: k.defaultCapabilities(t), approval: true };
-  const ctx = { ...x, assistantName: 'A' };
-  let d = k.fresh(x, 'A');
-  d = step31(ctx, d, k.guideFor(ctx)[0]);
-  assert.ok(k.scenarioOf(x, d).steps.filter(m => m.done).length >= 2, 'the enquiry form gives the need and the preferences at once');
-  const g = { ...x, client: genericClient };
+  const g = { t, client: genericClient, caps: k.defaultCapabilities(t), approval: true };
   const gctx = { ...g, assistantName: 'A' };
   let e = k.fresh(g, 'A');
   for (const s of k.guideFor(gctx)) e = step31(gctx, e, s);
-  assert.ok(k.scenarioOf(g, e).complete, 'booked');
+  assert.equal(k.scenarioOf(g, e).reached.id, 'booked');
   e = step31(gctx, e, { action: 'cancel-booking', label: 'Cancel my booking' });
   const w = e.chat.messages.at(-1).widget;
   assert.equal(w?.type, 'confirm', 'cancelling asks first');
+  assert.equal(k.scenarioOf(g, e).reached.id, 'booked', 'still booked until the cancellation is confirmed');
   e = step31(gctx, e, w.confirm);
-  const sc = k.scenarioOf(g, e);
-  assert.equal(sc.complete, false, 'a cancelled booking is no longer a completed scenario');
-  assert.equal(sc.next.id, 'slot', 'the next step is to book again');
+  assert.equal(k.scenarioOf(g, e).reached.id, 'cancelled', 'the confirmed cancellation is the finish line');
+  let h = k.fresh(g, 'A');
+  for (const s of k.guideFor(gctx).filter(y => !y.action.startsWith('confirm:'))) h = step31(gctx, h, s);
+  h = step31(gctx, h, { action: 'cancel-booking', label: 'Cancel' });
+  assert.equal(k.scenarioOf(g, h).complete, false, 'dropping a time that was never confirmed finishes nothing');
 });

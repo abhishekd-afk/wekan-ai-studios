@@ -2,3 +2,5 @@ node_modules/
 dist/
 .test-build/
 .DS_Store
+.cursor/
+.impeccable/

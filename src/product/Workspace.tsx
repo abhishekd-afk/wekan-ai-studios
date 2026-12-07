@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Archive, Check, CircleAlert, Clock, Download, ExternalLink, FileUp, FolderKanban, Globe, Home as HomeIcon, LayoutGrid, LifeBuoy, Loader2, PanelLeftClose, PanelLeftOpen, PauseCircle, Plus, Receipt, Search, Settings as SettingsIcon, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Archive, Check, ChevronDown, CircleAlert, Clock, Download, ExternalLink, FileUp, FolderKanban, Globe, Home as HomeIcon, LayoutGrid, LifeBuoy, Loader2, PanelLeftClose, PanelLeftOpen, PauseCircle, Plus, Receipt, Search, Settings as SettingsIcon, Trash2, Users } from 'lucide-react';
 import { defaultCapabilities, templateById, templates, type Template } from './catalogue';
 import type { DemoClient } from './conversation';
 import { ContextInput } from './Context';
@@ -116,7 +116,7 @@ function projectRows(state: Workspace, archived = false) {
 
 export function PhaseDots({ phase, live }: { phase: Phase; live?: boolean }) {
   const at = phases.indexOf(phase);
-  return <span className="p7" role="img" aria-label={live ? 'Live' : phaseLabel[phase] + ', stage ' + (at + 1) + ' of ' + phases.length}>
+  return <span className={'p7' + (live ? ' live' : '')} role="img" aria-label={live ? 'Live' : phaseLabel[phase] + ', stage ' + (at + 1) + ' of ' + phases.length}>
     {phases.map((x, i) => <i key={x} className={i < at || live ? 'done' : i === at ? 'now' : ''}/>)}</span>;
 }
 
@@ -440,7 +440,7 @@ function ClientDetail({ state, link, edit, id }: Ctx & { id: string }) {
       <div className="actions">{work.some(w => liveRelease(w)) && <a className="btn-ghost sm" href={link('billing/' + client.id)}>Billing for {client.name}</a>}<a className="btn-ghost sm" href={link('projects/new?client=' + client.id)}><Plus size={14}/> New project</a></div></div>
     {projects.length > 0 && <><h2 className="section-title">Projects</h2><ul className="rows">{projectRows(state).filter(x => x.p.clientId === client.id).map(projectRow(link))}</ul></>}
     <details className="client-facts-panel">
-      <summary>What we know about {client.name}</summary>
+      <summary><ChevronDown size={16} aria-hidden="true"/>What we know about {client.name}</summary>
       <div className="client-facts">
         <div><h3>From their website</h3><SiteSummary site={client.site} reading={reading} reread={reread} hasWebsite={Boolean(host)}/></div>
         <div><h3>What they need</h3>
@@ -471,7 +471,7 @@ function Templates({ link }: Ctx) {
       <div className="tpl-body">
         <h2>{t.name}</h2>
         <p>{t.tagline}</p>
-        <div className="tpl-actions"><a className="btn-primary" href={link('projects/new?template=' + t.id)}>Start building <ArrowRight size={16}/></a><a className="btn-ghost" href={link('templates/' + t.id)}>Explore template</a></div>
+        <div className="tpl-actions v34"><a className="btn-primary" href={link('projects/new?template=' + t.id)}>Start building <ArrowRight size={16}/></a><a className="btn-ghost" href={link('templates/' + t.id)}>Explore template</a></div>
       </div>
     </li>)}</ul>
   </section>;
@@ -513,6 +513,8 @@ function TemplateDetail({ state, link, id, clientId, query }: Ctx & { id: string
 /* ---------------- Billing ---------------- */
 
 type Basis = 'projected' | 'manual' | 'simulated' | 'actual';
+const less = (n: number, f: (n: number) => string) => (n > 0 ? '−' : '') + f(n);
+const tone = (n: number) => n < 0 ? 'neg' : n > 0 ? 'pos' : '';
 const basisText: Record<Basis, string> = { projected: 'Projected', manual: 'Manual', simulated: 'Simulated', actual: 'Actual' };
 const Basis = ({ b }: { b: Basis }) => <span className={'basis basis-' + b}>{basisText[b]}</span>;
 
@@ -595,17 +597,17 @@ function ClientBilling({ state, link, edit, id }: Ctx & { id: string }) {
     <div className="ledger">
       <div className="ledger-col"><h2>Every month</h2><dl>
         <div><dt>Revenue <Basis b="projected"/></dt><dd>{usd(l.monthlyRevenue)}</dd></div>
-        <div><dt>Hosting and AI <Basis b="projected"/></dt><dd>−{usdc(l.hostingAi)}</dd></div>
-        <div><dt>Maintenance and fees <Basis b="projected"/></dt><dd>−{usdc(l.maintenance)}</dd></div>
-        {l.manualMonthly > 0 && <div><dt>Recorded expenses <Basis b="manual"/></dt><dd>−{usdc(l.manualMonthly)}</dd></div>}
-        <div className="total"><dt>Profit</dt><dd className={l.monthlyProfit < 0 ? 'neg' : 'pos'}>{usdc(l.monthlyProfit)} <small>{pct(l.monthlyMargin)}</small></dd></div>
+        <div><dt>Hosting and AI <Basis b="projected"/></dt><dd>{less(l.hostingAi, usdc)}</dd></div>
+        <div><dt>Maintenance and fees <Basis b="projected"/></dt><dd>{less(l.maintenance, usdc)}</dd></div>
+        {l.manualMonthly > 0 && <div><dt>Recorded expenses <Basis b="manual"/></dt><dd>{less(l.manualMonthly, usdc)}</dd></div>}
+        <div className="total"><dt>Profit</dt><dd className={tone(l.monthlyProfit)}>{usdc(l.monthlyProfit)} <small>{pct(l.monthlyMargin)}</small></dd></div>
       </dl></div>
       <div className="ledger-col"><h2>One-time</h2><dl>
         <div><dt>Setup revenue <Basis b="projected"/></dt><dd>{usd(l.setupRevenue)}</dd></div>
-        <div><dt>Your delivery time <Basis b="projected"/></dt><dd>−{usd(l.delivery)}</dd></div>
-        <div><dt>Implementation and assistance <Basis b="projected"/></dt><dd>−{usd(l.assistanceCost)}</dd></div>
-        {l.manualOnce > 0 && <div><dt>Recorded expenses <Basis b="manual"/></dt><dd>−{usd(l.manualOnce)}</dd></div>}
-        <div className="total"><dt>Profit</dt><dd className={l.setupProfit < 0 ? 'neg' : 'pos'}>{usd(l.setupProfit)} <small>{pct(l.setupMargin)}</small></dd></div>
+        <div><dt>Your delivery time <Basis b="projected"/></dt><dd>{less(l.delivery, usd)}</dd></div>
+        <div><dt>Implementation and assistance <Basis b="projected"/></dt><dd>{less(l.assistanceCost, usd)}</dd></div>
+        {l.manualOnce > 0 && <div><dt>Recorded expenses <Basis b="manual"/></dt><dd>{less(l.manualOnce, usd)}</dd></div>}
+        <div className="total"><dt>Profit</dt><dd className={tone(l.setupProfit)}>{usd(l.setupProfit)} <small>{pct(l.setupMargin)}</small></dd></div>
       </dl></div>
     </div>
     {l.rows.length > 0 && <><h2 className="section-title">By solution</h2><table className="bill-table"><thead><tr><th scope="col">Solution</th><th scope="col" className="r">Price</th><th scope="col" className="r">Hosting + AI</th><th scope="col" className="r">Monthly profit</th></tr></thead>

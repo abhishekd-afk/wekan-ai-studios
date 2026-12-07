@@ -45,6 +45,14 @@ const overflowX = p => p.evaluate(() => document.documentElement.scrollWidth - w
 const overflowY = p => p.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
 const fits = (p, message) => p.waitForFunction(() => document.documentElement.scrollHeight - innerHeight <= 1, null, { timeout: 2000 }).catch(async () => assert.fail(message + ': ' + await overflowY(p) + ' px'));
 const dock = p => p.locator('.step-dock .btn-primary').first();
+/** Long required reviews (scope, revision review) confirm only once their end has been shown. */
+async function readToEnd(p) {
+  const end = p.locator('.rte34');
+  if (!(await end.count())) return;
+  await end.evaluate(e => e.scrollIntoView({ block: 'end' }));
+  await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await p.locator('.step-dock .btn-primary[aria-disabled="true"]').waitFor({ state: 'detached', timeout: 3000 });
+}
 
 const xp = p => p.locator('dialog.xp-dialog[open]');
 const actions = p => p.locator('.st-actions, .st-continue');
@@ -121,7 +129,8 @@ await journey('entry: WeKan AI Studios with the official logo, website only, the
   assert.equal(await field(p, 'Enter your client’s website').getAttribute('placeholder'), 'Enter your client’s website');
   await button(p, 'Find opportunities').waitFor();
   await text(p, 'No AI expertise or sign-up required to explore.');
-  await button(p, /No client in mind\? Try a sample client\./).waitFor();
+  assert.equal(await p.locator('main').getByText(/No client in mind/).count(), 0, 'the sample-client line is gone from the hero');
+  await p.locator('#topbar-fill').getByRole('button', { name: 'Try a sample client' }).waitFor();
   await p.locator('svg.eo[role="img"]').waitFor();
   const body = await p.locator('body').innerText();
   assert.doesNotMatch(body, /Weekend|80,000|deployments|Trusted by engineers|testimonial|AI Kit/i, 'old brand, statistics and badges are gone');
@@ -133,14 +142,16 @@ await journey('entry: WeKan AI Studios with the official logo, website only, the
   assert.ok(await p.evaluate(() => [...document.querySelectorAll('.lc-track:not([aria-hidden]) img')].every(i => i.complete && i.naturalWidth > 0 && Math.abs(i.width / i.height - i.naturalWidth / i.naturalHeight) < 0.05)), 'logos load at their own proportions');
   assert.ok(await p.evaluate(() => getComputedStyle(document.querySelector('.lc-track img')).filter.includes('grayscale')), 'logos are monochrome');
   assert.equal(await p.locator('.lc-toggle').isVisible(), false, 'with reduced motion the logos stand still and need no pause control');
+  const hidden = () => p.locator('.lc-toggle').evaluate(e => e.getBoundingClientRect().width <= 1);
   assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.lc-track')).animationName), 'none');
   await p.emulateMedia({ reducedMotion: 'no-preference' });
   assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.lc-track')).animationPlayState), 'running', 'the logos move slowly');
-  await click(p, 'Pause logo carousel');
+  assert.ok(await hidden(), 'no visible playback control');
+  await p.locator('.lc-toggle').focus(); await p.keyboard.press('Enter');
   await button(p, 'Play logo carousel').waitFor();
   assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.lc-track')).animationPlayState), 'paused', 'and can be paused');
   await p.emulateMedia({ reducedMotion: 'reduce' });
-  assert.ok(await p.evaluate(() => { const r = document.querySelector('svg.eo').getBoundingClientRect(); return r.width >= 240 && r.width <= 300 && r.height >= 65 && r.height <= 90; }), 'the enquiry illustration stays compact');
+  assert.ok(await p.evaluate(() => { const r = document.querySelector('svg.eo').getBoundingClientRect(); return r.width >= 230 && r.width <= 320 && r.height >= 70 && r.height <= 96; }), 'the enquiry illustration carries the intro without crowding the form');
   await p.waitForFunction(() => { const strip = document.querySelector('.st-proof').getBoundingClientRect(); return strip.bottom <= innerHeight + 1 && document.documentElement.scrollHeight - innerHeight <= 1; }, null, { timeout: 2000 })
     .catch(async () => assert.fail('the logo strip is fully visible without scrolling: ' + await p.evaluate(() => `strip bottom ${document.querySelector('.st-proof').getBoundingClientRect().bottom}, page ${document.documentElement.scrollHeight}, viewport ${innerHeight}`)));
   assert.ok(await p.evaluate(() => { const r = document.querySelector('.st-form').getBoundingClientRect(); return r.width >= 440 && r.width <= 500; }), 'the input is 440–500px wide');
@@ -191,8 +202,9 @@ await journey('full onboarding (Star Health): prepared analysis, findings, edito
   await nudge(p).filter({ hasText: 'See what you can sell' }).waitFor();
   assert.equal(await p.locator('dialog.ed2[open]').count(), 0, 'the editor is closed by default');
   await fits(p, 'the understanding step fits the viewport');
-  await p.locator('.rs.pose-done').waitFor({ timeout: 8000 });
-  assert.equal(await p.locator('.rs-mark.on').count(), await p.locator('.st-findings li').count(), 'one written mark per rendered finding');
+  await p.locator('.rs.rz').waitFor();
+  assert.equal(await p.locator('.st-findings li.on').count(), 3, 'reduced motion shows every finding at once');
+  assert.equal(await p.locator('.st-findings .ty34-caret').count(), 0, 'no caret once typed');
   await shot(p, 'desktop-01-understanding');
 
   await click(p, 'Edit or add information');
@@ -222,7 +234,11 @@ await journey('full onboarding (Star Health): prepared analysis, findings, edito
   assert.deepEqual(await picker.allInnerTexts(), ['Lead Qualification & Consultation Desk', 'Policy Knowledge Assistant'], 'the strongest match comes first');
   assert.equal(await p.locator('.st-opt[aria-checked=true]').innerText(), 'Lead Qualification & Consultation Desk', 'selected by default');
   assert.equal(await p.locator('.st-opt svg').count(), 0, 'no checkmarks');
-  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.st-opt.on')).backgroundColor), 'rgb(255, 245, 238)', 'restrained warm selection, no black background');
+  const sel = await p.evaluate(() => { const s = getComputedStyle(document.querySelector('.st-opt.on')); const o = getComputedStyle(document.querySelector('.st-opt:not(.on)')); return { bg: s.backgroundImage, shadow: s.boxShadow, color: s.color, lift: s.transform, plain: o.backgroundImage }; });
+  assert.equal((sel.bg.match(/linear-gradient/g) || []).length >= 2, true, 'selection is a glass face over a layered ember edge');
+  assert.doesNotMatch(sel.bg, /rgb\((\d|[1-5]\d), (\d|[1-5]\d), (\d|[1-5]\d)\)/, 'never a black fill');
+  assert.match(sel.shadow, /inset/, 'with inner illumination');
+  assert.notEqual(sel.bg, sel.plain, 'distinct from the unselected option');
   await text(p, 'For Star Health, ');
   await p.locator('.st-preview .app-preview[inert] .cs-starters').waitFor();
   assert.equal(await p.locator('.st-preview .app-preview .sw-enquiry').count(), 0, 'the preview starts clean: no prefilled widget');
@@ -260,13 +276,9 @@ await journey('full onboarding (Star Health): prepared analysis, findings, edito
   await x.locator('.sw-cal', { hasText: 'Arjun Mehta' }).waitFor();
   await x.locator('.sw-cal').waitFor();
   await x.locator('.pp', { hasText: 'My parents' }).waitFor();
-  // The scenario: requirements (one combined message) → options → a policy question → time → confirmation.
-  assert.match(await x.locator('.xp-scenario').innerText(), /2 of 6 · Next: Present suitable cover options/, 'one combined message counts both requirements');
-  const ask = async m => { await x.getByLabel('Type a message', { exact: true }).fill(m); await x.getByRole('button', { name: 'Send message', exact: true }).click(); await x.locator('.cs-user', { hasText: m }).waitFor(); await p.waitForTimeout(250); };
-  await ask('Compare cover types');
-  await ask('How do waiting periods work?');
-  assert.equal(await x.getByRole('button', { name: /See the business impact/ }).count(), 0, 'answers alone are not the outcome');
-  await ask('Book a consultation');
+  // The finish line is a confirmed consultation, however few messages it takes: here enquiry → time → confirm.
+  assert.equal(await x.locator('.xp-scenario').innerText(), 'Goal: Confirm a consultation');
+  assert.equal(await x.getByRole('button', { name: /See the business impact/ }).count(), 0, 'the enquiry alone is not the finish line');
   await x.locator('.sw-cal').last().locator('.sw-day button').first().click();
   await x.getByRole('alertdialog', { name: 'Book this consultation?' }).waitFor();
   assert.equal(await x.getByRole('button', { name: /See the business impact/ }).count(), 0, 'choosing a time is not a completion');
@@ -288,16 +300,20 @@ await journey('full onboarding (Star Health): prepared analysis, findings, edito
   assert.deepEqual(await x.locator('.xp-outcome button').allInnerTexts(), ['See the comparison'], 'the outcome scene has exactly one action');
   await x.getByRole('button', {name:/See the comparison/}).click();
   await x.locator('.xp.act-compare').waitFor({ timeout: 6000 });
-  assert.equal(await x.locator('.tx31').count(), 1, 'comparison is only shown after requesting it');
+  assert.equal(await x.locator('.tx34').count(), 1, 'comparison is only shown after requesting it');
   await x.getByText('Illustrative, not a measurement of Star Health’s current workflow.').waitFor();
-  assert.deepEqual(await x.locator('.tx31-row.before li b').allInnerTexts(), ['Enquiry', 'Collect information', 'Qualify', 'Route to an advisor']);
-  assert.deepEqual(await x.locator('.tx31-row.after li b').allInnerTexts(), ['Enquiry', 'Qualified consultation'], 'customer enquiry → qualified consultation');
-  assert.match(await x.locator('.tx31-person').innerText(), /advisors give the advice/i, 'the human responsibility is kept');
-  assert.equal(await x.locator('.tx31-gain').count(), 1, 'one closing statement');
-  const words = (await x.locator('.tx31').innerText()).split(/\s+/).length;
+  assert.deepEqual(await x.locator('.tx34-slips li b').allInnerTexts(), ['Enquiry', 'Collect information', 'Qualify', 'Route to an advisor']);
+  assert.equal(await x.locator('.tx34-stats').first().innerText().then(t => t.replace(/\s+/g, ' ').trim()), '4 steps 3 hand-offs', 'steps and hand-offs follow the conventional process');
+  assert.deepEqual(await x.locator('.tx34-node b').allInnerTexts(), ['Enquiry', 'Qualified consultation'], 'customer enquiry → qualified consultation');
+  assert.deepEqual(await x.locator('.tx34-folded > span').allInnerTexts(), ['Collect information', 'Qualify', 'Route to an advisor'], 'the middle steps are folded into the assistant');
+  assert.match(await x.locator('.tx34-person').innerText(), /advisors give the advice/i, 'the human responsibility is kept');
+  assert.equal(await x.locator('.tx34-gain').count(), 1, 'one closing statement');
+  assert.equal(await x.locator('.tx34-gain .hl34').count(), 1, 'one selective highlight');
+  const words = (await x.locator('.tx34').innerText()).split(/\s+/).length;
   assert.ok(words < 80, 'a mostly visual comparison: ' + words + ' words');
   assert.doesNotMatch(await x.locator('.xp-outcome').innerText(), /\d+\s?%|saved|faster/i, 'no speculative savings');
   assert.deepEqual(await x.locator('.xp-foot button').allInnerTexts(), ['Back to product', 'Close'], 'exactly two ways on');
+  assert.equal(await x.locator('.xp-foot .btn-primary').innerText(), 'Close', 'Close is the primary way on');
   await shot(p, 'desktop-03-experience');
   await x.locator('.xp-foot').getByRole('button', { name: 'Close', exact: true }).click();
   await p.locator('dialog.xp-dialog[open]').waitFor({ state: 'detached' }).catch(() => {});
@@ -311,7 +327,7 @@ await journey('full onboarding (Star Health): prepared analysis, findings, edito
   assert.deepEqual((await why.locator('.xo-head button').allInnerTexts()).map(x => x.trim()).filter(Boolean), ['Ask about this solution'], 'the header keeps only Ask (and Close)');
   await why.getByRole('button', { name: 'Back to opportunities' }).waitFor();
   assert.ok(await why.locator('.why-obs li').count() <= 2, 'the website findings are not repeated in full');
-  await why.locator('.tf').waitFor();
+  await why.locator('.tx34').waitFor();
   assert.equal(await why.locator('.xo-assistant').count(), 0, 'the assistant is collapsed by default');
   await why.getByRole('button', { name: 'Ask about this solution' }).click();
   const share = await p.evaluate(() => document.querySelector('.xo-assistant').getBoundingClientRect().width / document.querySelector('.xo-body').getBoundingClientRect().width);
@@ -349,8 +365,8 @@ await journey('full onboarding (Star Health): prepared analysis, findings, edito
   await click(p, 'Continue to the project');
   await p.locator('.project').waitFor();
   assert.match(p.url(), /#\/saved\/projects\/[^/]+\/discover\/client\?welcome/);
-  await heading(p, 'Let’s make this client-ready.');
-  await text(p, 'We’ve explored what’s possible.');
+  await heading(p, 'Let’s get Star Health ready.');
+  await text(p, 'Your preview came with you, so most of this is done.');
   assert.match(await p.locator('.p27-carried').innerText(), /what we read from starhealth\.in/, 'Path A says what carried over');
   assert.equal(await field(p, 'Website').inputValue(), 'starhealth.in', 'nothing already known is asked again');
   assert.equal(await field(p, 'Client name').inputValue(), 'Star Health');
@@ -485,7 +501,7 @@ await journey('technical view: an injected failure is shown on a named system, u
   await x.locator('.xi').getByText('Failed').first().waitFor();
   assert.equal(await x.getByLabel('Make the next external call fail').isChecked(), false, 'the failure is used once');
   assert.equal(await x.locator('.xp.act-try').count(), 1, 'a failed run does not move the story on');
-  assert.equal(await x.locator('.tf').count(), 0, 'a failed run reveals no transformation');
+  assert.equal(await x.locator('.tx31').count(), 0, 'a failed run reveals no transformation');
 });
 
 await journey('keyboard: the entry form submits with Enter', async p => {
@@ -566,16 +582,28 @@ await journey('Path B: the sample client stays behind; a real client goes Discov
   await p.waitForURL(/discover\/scope/);
   // Scope: a change updates everything and can be undone
   await heading(p, /^Agree what .* will do$/);
+  // Confirm scope waits until the whole scope has been shown, with a hint rather than a verification claim
+  assert.ok(await p.evaluate(() => document.documentElement.scrollHeight - innerHeight > 200), 'this scope is longer than the screen');
+  assert.equal(await dock(p).getAttribute('aria-disabled'), 'true', 'Confirm scope waits for the end of the scope');
+  await p.locator('#scope-gate').getByText('Scroll to the end of the scope to confirm it').waitFor();
+  await dock(p).click({ force: true });
+  await p.locator('#scope-gate.nudge').waitFor();
+  assert.match(p.url(), /discover\/scope/, 'a click before the end only nudges');
+  await readToEnd(p);
+  assert.equal(await p.locator('#scope-gate').count(), 0, 'the hint goes once the end is shown');
+  await p.evaluate(() => scrollTo(0, 0));
   const sw = p.locator('.scope27 .toggle-row button[role=switch]').first();
   const was = await sw.getAttribute('aria-checked');
   await sw.click();
   await p.locator('.change-flash').getByText('Requirements, tests and estimate updated').waitFor();
+  assert.equal(await dock(p).getAttribute('aria-disabled'), 'true', 'a scope change asks for another look to the end');
   await p.locator('.change-flash').getByRole('button', { name: 'Undo' }).click();
   assert.equal(await sw.getAttribute('aria-checked'), was, 'undo restores the scope');
   await p.getByText(/^Custom requirements/).click();
   const sampleReq = p.locator('.req-form').getByRole('button', { name: 'Fill demo data' });
   if (await sampleReq.count()) { await sampleReq.click(); await p.locator('.req-form').getByRole('button', { name: 'Add', exact: true }).click(); await p.locator('.req-list li').first().waitFor(); }
   await shot(p, 'desktop-08-scope');
+  await readToEnd(p);
   await dock(p).click();
   // Economics: nothing paid is preselected
   await p.waitForURL(/sell\/economics/);
@@ -623,6 +651,7 @@ await journey('Path B: the sample client stays behind; a real client goes Discov
   await dock(p).click();
   await click(p, 'Review changes');
   await text(p, '$6,500');
+  await readToEnd(p);
   await click(p, 'Confirm changes');
   // A commercial-only change skips solution and scope: Economics, then the proposal.
   await p.waitForURL(/sell\/economics/);
@@ -1171,7 +1200,7 @@ await journey('mobile: the workspace and demo projects fit the screen', async p 
 }, mobile);
 
 
-await journey('refinement: multi-turn insurance, editable widgets, cancelled outcome and persistence', async p => {
+await journey('refinement: multi-turn insurance, editable widgets, a cancellation is its own finish line, and persistence', async p => {
   await toOpportunities(p); await openExperience(p); await runExperience(p);
   const x=xp(p);
   const ask=async message=>{ await x.getByLabel('Type a message',{exact:true}).fill(message); await x.getByRole('button',{name:'Send message',exact:true}).click(); };
@@ -1190,7 +1219,12 @@ await journey('refinement: multi-turn insurance, editable widgets, cancelled out
   await x.locator('.sw-confirm .app-btn:not(.ghost)').last().click();
   await x.locator('.sw-done',{hasText:'Consultation cancelled'}).waitFor();
   assert.equal(await x.locator('.xp.act-try').count(),1);
-  assert.equal(await x.getByRole('button',{name:/See the business impact/}).count(),0,'a cancelled appointment withdraws the completion');
+  await x.locator('.xp-next-done',{hasText:'Appointment cancelled'}).waitFor();
+  await x.getByRole('button',{name:/See the business impact/}).click();
+  await x.getByRole('heading',{name:'The customer cancelled without a phone call.'}).waitFor();
+  await x.locator('.af-wrap',{hasText:'Consultation cancelled'}).waitFor();
+  await x.getByRole('button',{name:/See the comparison/}).click();
+  await x.getByRole('button',{name:'Back to product'}).click();
   await closeExperience(p); await p.reload(); await openExperience(p);
   const state=(await stored(p,'onboarding')).draft.playground.leads.data.chat;
   assert.equal(state.memory.bookingStatus,'cancelled'); assert.match(state.memory.enquiry,/cover=self/); assert.match(state.memory.enquiry,/city=Mumbai/);
@@ -1203,9 +1237,10 @@ await journey('refinement: illustration motion settles on form interaction and p
   await p.waitForTimeout(200);
   const animated=await p.locator('svg.eo').evaluate(el=>el.getAnimations({subtree:true}).some(a=>a.playState==='running'));
   assert.ok(animated,'the enquiry illustration loops while nothing is typed');
-  await p.locator('.ill .ill-toggle').first().click();
-  assert.ok(await p.locator('.ill.halted').count() >= 1, 'the illustration can be paused');
-  await p.locator('.ill .ill-toggle').first().click();
+  assert.ok(await p.locator('.ill .ill-toggle').first().evaluate(e => e.getBoundingClientRect().width <= 1), 'no visible pause button');
+  await p.locator('.ill .ill-toggle').first().focus(); await p.keyboard.press('Enter');
+  assert.ok(await p.locator('.ill.halted').count() >= 1, 'the illustration can still be paused from the keyboard');
+  await p.keyboard.press('Enter');
   await p.evaluate(() => localStorage.removeItem('wk-illustrations-paused'));
   await field(p,'Enter your client’s website').focus();
   assert.equal(await p.locator('svg.eo').evaluate(el=>el.getAnimations({subtree:true}).length),0,'input interaction immediately settles the illustration');
@@ -1290,6 +1325,7 @@ await journey('v30 requested changes: describe, clarify, review, confirm; v2 wai
   await diff.getByText('Removes Automated outreach').waitFor();
   assert.equal((await dock(p).innerText()).trim(), 'Confirm changes');
   await shot(p, 'desktop-31-revision-review');
+  await readToEnd(p);
   await dock(p).click();
   // After Confirm changes: the affected sections in order — solution, scope, economics, proposal — never straight to pricing.
   await p.waitForURL(/discover\/solutions/);
@@ -1313,6 +1349,7 @@ await journey('v30 requested changes: describe, clarify, review, confirm; v2 wai
   await dock(p).click();
   await p.waitForURL(/discover\/scope/);
   await p.locator('.rv31-trail li.here', { hasText: 'Scope' }).waitFor();
+  await readToEnd(p);
   await dock(p).click();
   await p.waitForURL(/sell\/economics/);
   await p.locator('.rv31-trail li.here', { hasText: 'Economics' }).waitFor();

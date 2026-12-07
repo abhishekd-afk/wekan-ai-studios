@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ChevronDown, FlaskConical, RotateCcw, Sparkles, SquareDashed, X } from 'lucide-react';
+import { ChevronDown, LayoutDashboard, RotateCcw, SlidersHorizontal, SquareDashed, X } from 'lucide-react';
 import { defaultCapabilities, templateById } from './catalogue';
 import { Playground } from './Playground';
 import { kindLabel, type Kind } from './discovery';
@@ -30,11 +30,22 @@ export function App() {
   const [status, setStatus] = useState('');
   const [dialog, setDialog] = useState<'' | 'restart' | 'workspace'>('');
   useEffect(() => { document.title = 'WeKan AI Studios'; }, []);
+  // A status belongs to the page it arrived on: it goes when the person navigates on, and its 7 s only count while the tab is visible.
+  const here = useRef(path);
+  here.current = path;
+  const shownOn = useRef<string | null>(null);
   useEffect(() => {
+    shownOn.current = null;
     if (!status) return;
-    const id = window.setTimeout(() => setStatus(''), 7000);
-    return () => clearTimeout(id);
+    const settle = window.setTimeout(() => { shownOn.current = here.current; }, 300);
+    let left = 7000, since = Date.now(), id = 0;
+    const run = () => { since = Date.now(); id = window.setTimeout(() => setStatus(''), left); };
+    const vis = () => { if (document.hidden) { clearTimeout(id); left -= Date.now() - since; } else run(); };
+    if (!document.hidden) run();
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearTimeout(settle); clearTimeout(id); document.removeEventListener('visibilitychange', vis); };
   }, [status]);
+  useEffect(() => { if (status && shownOn.current !== null && shownOn.current !== path) setStatus(''); }, [path]);
 
   const link = (p = '') => '#/' + (mode === 'onboarding' ? 'saved' : mode) + (p ? '/' + p : '');
   function edit(fn: (s: Workspace) => void) {
@@ -149,7 +160,7 @@ function PrototypeMenu({ onChoose, compact }: { onChoose: (o: 'restart' | 'works
   const items = [
     { id: 'restart' as const, label: 'Restart onboarding', detail: 'Start the first-run flow again', icon: RotateCcw },
     { id: 'workspace' as const, label: 'Open empty workspace', detail: 'A separate workspace that starts empty', icon: SquareDashed },
-    { id: 'demo' as const, label: 'Load populated demo workspace', detail: 'Fresh fictional sample agency', icon: Sparkles },
+    { id: 'demo' as const, label: 'Load populated demo workspace', detail: 'Fresh fictional sample agency', icon: LayoutDashboard },
   ];
   function key(e: React.KeyboardEvent) {
     const all = [...(wrap.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
@@ -159,7 +170,7 @@ function PrototypeMenu({ onChoose, compact }: { onChoose: (o: 'restart' | 'works
     if (e.key === 'ArrowUp') { e.preventDefault(); all[(i - 1 + all.length) % all.length]?.focus(); }
   }
   return <div className="proto" ref={wrap} onKeyDown={key}>
-    <button ref={button} className={'proto-btn' + (compact ? ' compact' : '')} aria-haspopup="menu" aria-expanded={open} aria-label="Prototype controls" title="Prototype controls" onClick={() => setOpen(!open)}><FlaskConical size={14} aria-hidden="true"/>{!compact && <>Prototype<ChevronDown size={14} aria-hidden="true"/></>}</button>
+    <button ref={button} className={'proto-btn' + (compact ? ' compact' : '')} aria-haspopup="menu" aria-expanded={open} aria-label="Prototype controls" title="Prototype controls" onClick={() => setOpen(!open)}><SlidersHorizontal size={14} aria-hidden="true"/>{!compact && <>Prototype<ChevronDown size={14} aria-hidden="true"/></>}</button>
     {open && <div className="proto-menu" role="menu" aria-label="Prototype states">{items.map(item => { const Icon = item.icon; return <button key={item.id} role="menuitem" onClick={() => { setOpen(false); onChoose(item.id); }}>
       <Icon size={16} aria-hidden="true"/><span><strong>{item.label}</strong><small>{item.detail}</small></span></button>; })}</div>}
   </div>;
